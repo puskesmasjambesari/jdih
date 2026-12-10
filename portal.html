@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Portal Karyawan &amp; Pohon Akreditasi — JDIH Puskesmas</title>
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/viewer.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="brand-logo">INT</div>
+        <div>
+          <div class="brand-title" id="brandInstansi">Portal Pengendalian Dokumen Internal</div>
+          <div class="brand-sub" id="userSubtitle">Memverifikasi sesi...</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="year-switcher-wrap">
+          <span>📅 Tahun:</span>
+          <select id="yearSwitcher" aria-label="Pilih Tahun Dokumen"></select>
+        </div>
+        <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
+        <a href="./admin.html" id="btnGoAdmin" class="btn btn-warning btn-sm hidden">⚙️ Panel Admin</a>
+        <button type="button" id="btnChangePwd" class="btn btn-ghost-light btn-sm">🔑 Sandi</button>
+        <button type="button" id="btnLogout" class="btn btn-danger btn-sm">🚪 Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="archiveBanner" class="archive-banner hidden"></div>
+
+  <main class="page-container">
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
+      <div class="mode-tabs" role="tablist">
+        <button type="button" class="mode-tab active" id="tabModeKatalog">📚 Mode Katalog Klaster</button>
+        <button type="button" class="mode-tab" id="tabModeAkreditasi">🏅 Mode Pohon Akreditasi (5 Tingkat)</button>
+      </div>
+      <span class="badge badge-draf" id="portalStdBadge">Memuat standar...</span>
+    </div>
+
+    <!-- MODE 1: KATALOG KLASTER -->
+    <section id="viewKatalog">
+      <div id="intKlasterPills" class="cluster-pills"></div>
+      <div class="filter-bar">
+        <input type="text" id="intSearch" class="input" placeholder="Cari nomor dokumen, judul, sub-unit, atau kode EP...">
+        <select id="intJenis" class="select"></select>
+        <select id="intKlasifikasi" class="select"></select>
+        <select id="intStatus" class="select">
+          <option value="ALL">Semua Dokumen Terkendali</option>
+          <option value="AKREDITASI">Khusus Akreditasi</option>
+          <option value="EXPIRING">Mendekati Kadaluarsa (≤30 hr)</option>
+        </select>
+        <button type="button" id="intReset" class="btn btn-outline">Reset</button>
+      </div>
+      <div class="form-hint" id="intCountInfo" style="margin-bottom:10px;"></div>
+      <div id="intDocGrid" class="doc-grid"></div>
+      <nav id="intPagination" class="pagination"></nav>
+    </section>
+
+    <!-- MODE 2: POHON HIRARKI AKREDITASI 5 TINGKAT -->
+    <section id="viewAkreditasi" class="hidden"></section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/auth.js"></script>
+  <script src="./js/viewer.js"></script>
+  <script src="./js/catalog.js"></script>
+  <script src="./js/akreditasi-tree.js"></script>
+  <script src="./js/ai-assistant.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      const U = JDIH.Utils;
+      const user = await JDIH.Auth.requirePageRole(['KARYAWAN', 'ADMIN', 'SUPER_ADMIN']);
+      if (!user) return;
+
+      document.getElementById('userSubtitle').textContent =
+        user.nama_lengkap + ' (' + user.username_nip + ') • ' + user.role + ' • Akses: ' + user.level_akses;
+      if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') {
+        document.getElementById('btnGoAdmin').classList.remove('hidden');
+      }
+
+      document.getElementById('btnChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
+      document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
+
+      // Sakelar Mode Katalog vs Pohon Akreditasi
+      const tabKat = document.getElementById('tabModeKatalog');
+      const tabAkr = document.getElementById('tabModeAkreditasi');
+      const viewKat = document.getElementById('viewKatalog');
+      const viewAkr = document.getElementById('viewAkreditasi');
+
+      function switchMode(mode) {
+        const isAkr = mode === 'akreditasi';
+        tabKat.classList.toggle('active', !isAkr);
+        tabAkr.classList.toggle('active', isAkr);
+        viewKat.classList.toggle('hidden', isAkr);
+        viewAkr.classList.toggle('hidden', !isAkr);
+        if (isAkr) {
+          JDIH.AkreditasiTree.renderDashboard(viewAkr, JDIH.State.activeStandard, JDIH.State.documents, { surveyorMode: false });
+        }
+      }
+      tabKat.addEventListener('click', function () { switchMode('katalog'); });
+      tabAkr.addEventListener('click', function () { switchMode('akreditasi'); });
+
+      let catalog = null;
+
+      async function loadYearData(targetYear) {
+        U.setLoading(true, 'Memuat dokumen terkendali tahun ' + (targetYear || '') + '...');
+        try {
+          await JDIH.API.loadBootstrap(targetYear);
+          document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA + ' — Portal Karyawan';
+          JDIH.API.renderYearSwitcher(
+            document.getElementById('yearSwitcher'),
+            document.getElementById('archiveBanner'),
+            loadYearData
+          );
+
+          const stdTitle = JDIH.State.activeStandard?.standard?.nama_standar || '-';
+          document.getElementById('portalStdBadge').textContent = '🏅 Standar ' + JDIH.State.activeYear + ': ' + stdTitle;
+
+          const listRes = await JDIH.API.call('list_documents', { mode: 'catalog' }, { tahun: JDIH.State.activeYear });
+          JDIH.State.documents = listRes.documents || [];
+
+          if (!catalog) {
+            catalog = JDIH.Catalog.create({
+              pillsEl: document.getElementById('intKlasterPills'),
+              searchEl: document.getElementById('intSearch'),
+              jenisEl: document.getElementById('intJenis'),
+              klasifikasiEl: document.getElementById('intKlasifikasi'),
+              statusEl: document.getElementById('intStatus'),
+              resetBtnEl: document.getElementById('intReset'),
+              gridEl: document.getElementById('intDocGrid'),
+              paginationEl: document.getElementById('intPagination'),
+              countEl: document.getElementById('intCountInfo'),
+              isInternal: true
+            });
+          } else {
+            catalog.refreshOptions();
+          }
+          catalog.setDocuments(JDIH.State.documents);
+
+          if (!viewAkr.classList.contains('hidden')) {
+            JDIH.AkreditasiTree.renderDashboard(viewAkr, JDIH.State.activeStandard, JDIH.State.documents, { surveyorMode: false });
+          }
+        } catch (err) {
+          U.showToast(err.message || 'Gagal memuat data.', 'error');
+        } finally {
+          U.setLoading(false);
+        }
+      }
+
+      JDIH.AIAssistant.mount();
+      await loadYearData();
+    });
+  </script>
+</body>
+</html>
