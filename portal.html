@@ -76,78 +76,106 @@
   <script>
     document.addEventListener('DOMContentLoaded', async function () {
       const U = JDIH.Utils;
-      const user = await JDIH.Auth.requirePageRole(['KARYAWAN', 'ADMIN', 'SUPER_ADMIN']);
-      if (!user) return;
 
-      document.getElementById('userSubtitle').textContent =
-        user.nama_lengkap + ' (' + user.username_nip + ') • ' + user.role + ' • Akses: ' + user.level_akses;
-      if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') {
-        document.getElementById('btnGoAdmin').classList.remove('hidden');
+      // Cek cepat token lokal sebelum menghubungi server (0 ms)
+      if (!JDIH.Auth.getToken()) {
+        window.location.href = './index.html?needLogin=1';
+        return;
       }
 
-      document.getElementById('btnChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
-      document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
-
-      // Sakelar Mode Katalog vs Pohon Akreditasi
       const tabKat = document.getElementById('tabModeKatalog');
       const tabAkr = document.getElementById('tabModeAkreditasi');
       const viewKat = document.getElementById('viewKatalog');
       const viewAkr = document.getElementById('viewAkreditasi');
+      let catalog = null;
 
-      function switchMode(mode) {
+      function applyUserHeader(u) {
+        if (!u) return;
+        document.getElementById('userSubtitle').textContent =
+          u.nama_lengkap + ' (' + u.username_nip + ') • ' + u.role + ' • Akses: ' + u.level_akses;
+        if (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN') {
+          document.getElementById('btnGoAdmin').classList.remove('hidden');
+        }
+      }
+
+      applyUserHeader(JDIH.Auth.getUser());
+      document.getElementById('btnChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
+      document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
+
+      async function switchMode(mode) {
         const isAkr = mode === 'akreditasi';
         tabKat.classList.toggle('active', !isAkr);
         tabAkr.classList.toggle('active', isAkr);
         viewKat.classList.toggle('hidden', isAkr);
         viewAkr.classList.toggle('hidden', !isAkr);
         if (isAkr) {
-          JDIH.AkreditasiTree.renderDashboard(viewAkr, JDIH.State.activeStandard, JDIH.State.documents, { surveyorMode: false });
+          U.setLoading(true, 'Menyiapkan Pohon Akreditasi 5 Tingkat...');
+          try {
+            const stdBundle = await JDIH.API.ensureStandardLoaded();
+            JDIH.AkreditasiTree.renderDashboard(viewAkr, stdBundle, JDIH.State.documents, { surveyorMode: false });
+          } catch (err) {
+            U.showToast(err.message, 'error');
+          } finally {
+            U.setLoading(false);
+          }
         }
       }
       tabKat.addEventListener('click', function () { switchMode('katalog'); });
       tabAkr.addEventListener('click', function () { switchMode('akreditasi'); });
 
-      let catalog = null;
+      function paintPortalUI() {
+        document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA + ' — Portal Karyawan';
+        JDIH.API.renderYearSwitcher(
+          document.getElementById('yearSwitcher'),
+          document.getElementById('archiveBanner'),
+          loadYearData
+        );
+
+        const activeEntry = (JDIH.State.years || []).find(function (y) { return Number(y.tahun) === Number(JDIH.State.activeYear); });
+        const stdObj = (JDIH.State.standards || []).find(function (s) { return activeEntry && s.standard_id === activeEntry.standard_id; });
+        document.getElementById('portalStdBadge').textContent = '🏅 Standar ' + JDIH.State.activeYear + ': ' + (stdObj ? stdObj.nama_standar : '-');
+
+        if (!catalog) {
+          catalog = JDIH.Catalog.create({
+            pillsEl: document.getElementById('intKlasterPills'),
+            searchEl: document.getElementById('intSearch'),
+            jenisEl: document.getElementById('intJenis'),
+            klasifikasiEl: document.getElementById('intKlasifikasi'),
+            statusEl: document.getElementById('intStatus'),
+            resetBtnEl: document.getElementById('intReset'),
+            gridEl: document.getElementById('intDocGrid'),
+            paginationEl: document.getElementById('intPagination'),
+            countEl: document.getElementById('intCountInfo'),
+            isInternal: true
+          });
+        } else {
+          catalog.refreshOptions();
+        }
+        catalog.setDocuments(JDIH.State.documents);
+      }
 
       async function loadYearData(targetYear) {
-        U.setLoading(true, 'Memuat dokumen terkendali tahun ' + (targetYear || '') + '...');
+        const isAkrOpen = !viewAkr.classList.contains('hidden');
+        U.setLoading(true, 'Memuat dokumen terkendali...');
         try {
-          await JDIH.API.loadBootstrap(targetYear);
-          document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA + ' — Portal Karyawan';
-          JDIH.API.renderYearSwitcher(
-            document.getElementById('yearSwitcher'),
-            document.getElementById('archiveBanner'),
-            loadYearData
-          );
-
-          const stdTitle = JDIH.State.activeStandard?.standard?.nama_standar || '-';
-          document.getElementById('portalStdBadge').textContent = '🏅 Standar ' + JDIH.State.activeYear + ': ' + stdTitle;
-
-          const listRes = await JDIH.API.call('list_documents', { mode: 'catalog' }, { tahun: JDIH.State.activeYear });
-          JDIH.State.documents = listRes.documents || [];
-
-          if (!catalog) {
-            catalog = JDIH.Catalog.create({
-              pillsEl: document.getElementById('intKlasterPills'),
-              searchEl: document.getElementById('intSearch'),
-              jenisEl: document.getElementById('intJenis'),
-              klasifikasiEl: document.getElementById('intKlasifikasi'),
-              statusEl: document.getElementById('intStatus'),
-              resetBtnEl: document.getElementById('intReset'),
-              gridEl: document.getElementById('intDocGrid'),
-              paginationEl: document.getElementById('intPagination'),
-              countEl: document.getElementById('intCountInfo'),
-              isInternal: true
-            });
-          } else {
-            catalog.refreshOptions();
-          }
-          catalog.setDocuments(JDIH.State.documents);
-
-          if (!viewAkr.classList.contains('hidden')) {
-            JDIH.AkreditasiTree.renderDashboard(viewAkr, JDIH.State.activeStandard, JDIH.State.documents, { surveyorMode: false });
+          const res = await JDIH.API.initWorkspace({
+            tahun: targetYear,
+            mode: 'catalog',
+            requireRoles: ['KARYAWAN', 'ADMIN', 'SUPER_ADMIN'],
+            wantStandard: isAkrOpen,
+            onCachedData: function () {
+              U.setLoading(false);
+              paintPortalUI();
+            }
+          });
+          applyUserHeader(res.user);
+          paintPortalUI();
+          if (isAkrOpen) {
+            const stdBundle = await JDIH.API.ensureStandardLoaded(res.standard_id);
+            JDIH.AkreditasiTree.renderDashboard(viewAkr, stdBundle, JDIH.State.documents, { surveyorMode: false });
           }
         } catch (err) {
+          if (err.code === 401) { window.location.href = './index.html?needLogin=1'; return; }
           U.showToast(err.message || 'Gagal memuat data.', 'error');
         } finally {
           U.setLoading(false);
