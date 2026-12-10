@@ -25,7 +25,8 @@
 
   function isEligibleFastPublicPdf(docMeta, fileType, intent) {
     if (!docMeta || fileType !== 'pdf_sah') return false;
-    if (intent === 'print') return false; // Cetak selalu pakai PDF.js agar bersih & mendukung watermark
+    if (intent === 'print') return false;
+    if (!docMeta.can_download_pdf_sah) return false; // Jika unduh dikunci -> wajib PDF.js + Watermark!
     const klas = String(docMeta.klasifikasi_keamanan || '').toUpperCase();
     const status = String(docMeta.status_berkas || '').toUpperCase();
     return klas === 'BIASA' && status === 'AKTIF' && Boolean(docMeta.public_preview_url);
@@ -65,6 +66,7 @@
       '      <button type="button" class="btn btn-accent btn-sm" id="viewerDownloadBtn">⬇️ Unduh PDF</button>',
       '    </div>',
       '  </div>',
+      '  <div id="viewerPinBanner" class="viewer-pin-bar hidden"></div>',
       '  <div class="viewer-stage" id="viewerStage"></div>',
       '</div>'
     ].join('');
@@ -135,6 +137,26 @@
     if (stage) stage.innerHTML = '';
   }
 
+  function renderViewerPinBanner(modal, docMeta) {
+    const pinEl = modal.querySelector('#viewerPinBanner');
+    if (!pinEl) return;
+    const st = String((docMeta && docMeta.status_berkas) || 'AKTIF').toUpperCase();
+    if (st === 'KADALUARSA') {
+      pinEl.className = 'viewer-pin-bar viewer-pin-kadaluarsa';
+      pinEl.textContent = '📌 PIN ARSIP: DOKUMEN INI TELAH KADALUARSA (' +
+        JDIH.Utils.formatDateID(docMeta.tanggal_kadaluarsa) + ') — TIDAK BERLAKU UNTUK PELAYANAN';
+    } else if (st === 'INAKTIF') {
+      pinEl.className = 'viewer-pin-bar viewer-pin-inaktif';
+      pinEl.textContent = '📌 PIN ARSIP: DOKUMEN INI BERSTATUS INAKTIF (SUDAH DITARIK / DIGANTI VERSI BARU)';
+    } else if (st === 'DRAF') {
+      pinEl.className = 'viewer-pin-bar viewer-pin-draf';
+      pinEl.textContent = '📌 DRAF DOKUMEN: BELUM DISAHKAN — BUKAN DOKUMEN BERLAKU';
+    } else {
+      pinEl.className = 'viewer-pin-bar hidden';
+      pinEl.textContent = '';
+    }
+  }
+
   function triggerDirectUrlDownload(url, fileName) {
     const a = document.createElement('a');
     a.href = url;
@@ -151,20 +173,25 @@
     const user = JDIH.Auth.getUser();
     const klas = String(docMeta.klasifikasi_keamanan || 'BIASA').toUpperCase();
     const status = String(docMeta.status_berkas || 'AKTIF').toUpperCase();
+    const isDownloadLocked = docMeta.can_download_pdf_sah === false;
     const stampTime = new Date().toLocaleString('id-ID', {
       day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
     });
 
     let footerText = '';
-    if (klas !== 'BIASA' || user) {
+    if (klas !== 'BIASA' || user || isDownloadLocked || status !== 'AKTIF') {
       const actorStr = user ? (user.nama_lengkap + ' (' + user.username_nip + ')') : 'Portal JDIH Publik';
-      footerText = 'SALINAN TERKENDALI [' + klas + '] — ' + actorStr + ' | ' + stampTime;
+      const lockNote = isDownloadLocked ? ' | CETAK TERKENDALI' : '';
+      footerText = 'SALINAN TERKENDALI [' + klas + lockNote + '] — ' + actorStr + ' | ' + stampTime;
     }
 
     let diagonalText = '';
     let isDangerStamp = false;
-    if (status === 'INAKTIF' || status === 'KADALUARSA') {
-      diagonalText = 'DOKUMEN ' + status + ' — HANYA ARSIP';
+    if (status === 'KADALUARSA') {
+      diagonalText = 'DOKUMEN KADALUARSA — TIDAK BERLAKU';
+      isDangerStamp = true;
+    } else if (status === 'INAKTIF') {
+      diagonalText = 'DOKUMEN INAKTIF — HANYA ARSIP';
       isDangerStamp = true;
     } else if (status === 'DRAF') {
       diagonalText = 'DRAF — BELUM DISAHKAN';
@@ -405,6 +432,11 @@
     const type = fileType || 'pdf_sah';
 
     // STRATEGI 5: Unduh langsung tanpa melewati Base64 GAS untuk dokumen Biasa/Publik yang Aktif
+    if (type === 'pdf_sah' && !docMeta.can_download_pdf_sah) {
+      U.showToast('Unduhan file asli dikunci untuk dokumen ini. Gunakan tombol Lihat atau Cetak Ber-Watermark.', 'warning');
+      return;
+    }
+    
     if (
       type === 'pdf_sah' &&
       String(docMeta.klasifikasi_keamanan || '').toUpperCase() === 'BIASA' &&
