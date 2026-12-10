@@ -550,6 +550,7 @@
 .modal-box.modal-xl { max-width: 1180px; }
 
 .modal-header {
+  flex-shrink: 0;
   padding: 14px 18px;
   background: var(--primary);
   color: #ffffff;
@@ -575,13 +576,26 @@
   cursor: pointer;
 }
 
+/* Perbaikan wajib agar form di dalam modal tetap terbatas max-height & bisa di-scroll */
+.modal-box > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0;
+}
+
 .modal-body {
   padding: 18px;
   overflow-y: auto;
-  flex: 1;
+  flex: 1 1 auto;
+  min-height: 0;
+  -webkit-overflow-scrolling: touch;
 }
 
 .modal-footer {
+  flex-shrink: 0;
   padding: 12px 18px;
   border-top: 1px solid var(--border);
   background: var(--bg-subtle);
