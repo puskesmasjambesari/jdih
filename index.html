@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JDIH &amp; Pengendalian Dokumen — UPTD Puskesmas Jambesari</title>
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/viewer.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="brand-logo">JDIH</div>
+        <div>
+          <div class="brand-title" id="brandInstansi">UPTD Puskesmas Jambesari</div>
+          <div class="brand-sub">Jaringan Dokumentasi &amp; Informasi Hukum • Pengendalian Dokumen</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="year-switcher-wrap">
+          <span>📅 Tahun:</span>
+          <select id="yearSwitcher" aria-label="Pilih Tahun Dokumen"></select>
+        </div>
+        <a href="https://puskesmasjambesari.github.io/home/" class="btn btn-ghost-light btn-sm">🏠 Beranda</a>
+        <a href="./portal.html" id="btnGoInternal" class="btn btn-accent btn-sm hidden">📂 Portal Karyawan</a>
+        <a href="./admin.html" id="btnGoAdmin" class="btn btn-warning btn-sm hidden">⚙️ Panel Admin</a>
+        <button type="button" id="btnOpenLogin" class="btn btn-ghost-light btn-sm">🔐 Login Pegawai / Admin</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="archiveBanner" class="archive-banner hidden"></div>
+
+  <main class="page-container">
+    <!-- Panel Hasil Verifikasi QR Code Cetakan (Otomatis tampil bila URL mengandung ?verify=DOC-...) -->
+    <section id="qrVerifyBanner" class="hidden"></section>
+
+    <section class="hero-box">
+      <div>
+        <h1>Portal Publik JDIH Puskesmas</h1>
+        <p>Akses terbuka dokumen regulasi aktif berkategori <strong>Biasa / Publik</strong> (SK, Pedoman, Panduan, SOP, dan Regulasi Eksternal). Pegawai Puskesmas silakan login untuk mengakses dokumen Internal/Terbatas, Rahasia, dan Pohon Akreditasi 5 Tingkat.</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <span class="badge badge-aktif" id="pubTotalBadge">Memuat katalog...</span>
+      </div>
+    </section>
+
+    <div id="pubKlasterPills" class="cluster-pills"></div>
+
+    <div class="filter-bar" style="grid-template-columns:2fr 1fr 1fr auto;">
+      <input type="text" id="pubSearch" class="input" placeholder="Cari nomor surat, judul regulasi, SOP, atau kode EP...">
+      <select id="pubJenis" class="select"></select>
+      <select id="pubStatus" class="select">
+        <option value="ALL">Semua Dokumen Publik</option>
+        <option value="AKREDITASI">Khusus Dokumen Akreditasi</option>
+      </select>
+      <button type="button" id="pubReset" class="btn btn-outline">Reset</button>
+    </div>
+
+    <div class="form-hint" id="pubCountInfo" style="margin-bottom:10px;"></div>
+    <section id="pubDocGrid" class="doc-grid"></section>
+    <nav id="pubPagination" class="pagination"></nav>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/auth.js"></script>
+  <script src="./js/viewer.js"></script>
+  <script src="./js/catalog.js"></script>
+  <script src="./js/akreditasi-tree.js"></script>
+  <script src="./js/ai-assistant.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      const U = JDIH.Utils;
+      let catalog = null;
+
+      function syncAuthButtons() {
+        const user = JDIH.Auth.getUser();
+        const btnLogin = document.getElementById('btnOpenLogin');
+        const btnInt = document.getElementById('btnGoInternal');
+        const btnAdm = document.getElementById('btnGoAdmin');
+        if (user) {
+          btnLogin.textContent = '🚪 Keluar (' + user.nama_lengkap.split(' ')[0] + ')';
+          btnInt.classList.remove('hidden');
+          if (user.role === 'ADMIN' || user.role === 'SUPER_ADMIN') btnAdm.classList.remove('hidden');
+        }
+      }
+
+      document.getElementById('btnOpenLogin').addEventListener('click', function () {
+        if (JDIH.Auth.isLoggedIn()) {
+          JDIH.Auth.logout('./index.html');
+        } else {
+          JDIH.Auth.openLoginModal();
+        }
+      });
+
+      async function checkQrVerifyParam() {
+        const verifyDocId = U.getUrlParam('verify');
+        if (!verifyDocId) return;
+        const vYear = U.getUrlParam('tahun') || JDIH.State.activeYear;
+        const banner = document.getElementById('qrVerifyBanner');
+        try {
+          const res = await JDIH.API.call('verify_document', { doc_id: verifyDocId }, { tahun: vYear });
+          const cls = res.verdict === 'BERLAKU' ? 'verify-valid' : (res.verdict === 'DRAF' ? 'verify-draft' : 'verify-invalid');
+          const icon = res.verdict === 'BERLAKU' ? '✅' : (res.verdict === 'DRAF' ? '📝' : '⛔');
+          banner.className = 'verify-banner ' + cls;
+          banner.innerHTML = '<div style="font-size:15px;font-weight:800;">' + icon + ' HASIL VERIFIKASI QR CETAKAN: ' + U.escapeHtml(res.verdict) + '</div>' +
+            '<div style="margin-top:4px;">' + U.escapeHtml(res.message) + '</div>' +
+            (res.found ? '<div style="margin-top:6px;font-size:12.5px;"><strong>Nomor:</strong> ' + U.escapeHtml(res.nomor_dokumen || '-') +
+              ' | <strong>Judul:</strong> ' + U.escapeHtml(res.judul_dokumen) +
+              ' | <strong>Rev:</strong> ' + U.escapeHtml(res.nomor_revisi) +
+              ' | <strong>Berlaku s.d.:</strong> ' + U.formatDateID(res.tanggal_kadaluarsa) + '</div>' : '');
+        } catch (err) {
+          banner.className = 'verify-banner verify-invalid';
+          banner.textContent = 'Gagal memverifikasi QR Code: ' + err.message;
+        }
+      }
+
+      async function loadYearData(targetYear) {
+        U.setLoading(true, 'Memuat Portal JDIH...');
+        try {
+          await JDIH.API.loadBootstrap(targetYear);
+          document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA;
+          JDIH.API.renderYearSwitcher(
+            document.getElementById('yearSwitcher'),
+            document.getElementById('archiveBanner'),
+            loadYearData
+          );
+
+          const listRes = await JDIH.API.call('list_documents', { mode: 'catalog' }, { tahun: JDIH.State.activeYear });
+          JDIH.State.documents = listRes.documents || [];
+          document.getElementById('pubTotalBadge').textContent = '📄 ' + JDIH.State.documents.length + ' Dokumen Aktif (' + JDIH.State.activeYear + ')';
+
+          if (!catalog) {
+            catalog = JDIH.Catalog.create({
+              pillsEl: document.getElementById('pubKlasterPills'),
+              searchEl: document.getElementById('pubSearch'),
+              jenisEl: document.getElementById('pubJenis'),
+              statusEl: document.getElementById('pubStatus'),
+              resetBtnEl: document.getElementById('pubReset'),
+              gridEl: document.getElementById('pubDocGrid'),
+              paginationEl: document.getElementById('pubPagination'),
+              countEl: document.getElementById('pubCountInfo')
+            });
+          } else {
+            catalog.refreshOptions();
+          }
+          catalog.setDocuments(JDIH.State.documents);
+          await checkQrVerifyParam();
+        } catch (err) {
+          U.showToast(err.message || 'Gagal terhubung ke server.', 'error');
+        } finally {
+          U.setLoading(false);
+        }
+      }
+
+      syncAuthButtons();
+      JDIH.AIAssistant.mount();
+      await loadYearData();
+
+      if (U.getUrlParam('needLogin') === '1' && !JDIH.Auth.isLoggedIn()) {
+        JDIH.Auth.openLoginModal();
+      }
+    });
+  </script>
+</body>
+</html>
