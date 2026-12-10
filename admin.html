@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Panel Admin Pengendalian Dokumen — JDIH Puskesmas</title>
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/viewer.css">
+  <link rel="stylesheet" href="./css/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="brand-logo">ADM</div>
+        <div>
+          <div class="brand-title" id="brandInstansi">Panel Pengendalian Dokumen</div>
+          <div class="brand-sub" id="adminUserSub">Memverifikasi hak akses...</div>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <div class="year-switcher-wrap">
+          <span>📅 Tahun:</span>
+          <select id="yearSwitcher" aria-label="Pilih Tahun Database"></select>
+        </div>
+        <a href="./portal.html" class="btn btn-ghost-light btn-sm">📂 Portal Karyawan</a>
+        <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
+        <button type="button" id="btnChangePwd" class="btn btn-ghost-light btn-sm">🔑 Sandi</button>
+        <button type="button" id="btnLogout" class="btn btn-danger btn-sm">🚪 Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <div id="archiveBanner" class="archive-banner hidden"></div>
+
+  <main class="page-container">
+    <div id="adminStatsRow" class="stats-row"></div>
+
+    <!-- Navigasi Tab (Tab ungu otomatis tersembunyi untuk Admin Biasa) -->
+    <nav class="admin-tabs" id="adminTabNav">
+      <button type="button" class="admin-tab-btn active" data-tab="docs">📑 Kelola Dokumen</button>
+      <button type="button" class="admin-tab-btn" data-tab="akred">🏅 Pohon Akreditasi</button>
+      <button type="button" class="admin-tab-btn" data-tab="remap">🔀 Pemetaan Ulang</button>
+      <button type="button" class="admin-tab-btn" data-tab="did">🖨️ Ekspor &amp; Cetak DID</button>
+      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="trash">🗑️ Kotak Sampah</button>
+      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="users">👥 Pengguna</button>
+      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="years">📅 Tahun &amp; Rollover</button>
+      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="standards">📜 Standar Akreditasi</button>
+      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="referensi">⚙️ Referensi</button>
+      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="audit">🧾 Audit Log</button>
+      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="health">💚 Kesehatan Sistem</button>
+    </nav>
+
+    <!-- TAB 1: KELOLA DOKUMEN -->
+    <section class="admin-pane" id="pane-docs">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">Daftar Kendali Dokumen (3 Format + Dual Mode Replace/Revisi)</h3>
+            <div class="form-hint" id="adminDocsCount">Memuat...</div>
+          </div>
+          <button type="button" class="btn btn-primary" id="btnNewDoc">➕ Unggah Dokumen Baru</button>
+        </div>
+        <div class="card-body">
+          <div class="filter-bar">
+            <input type="text" id="adminSearchInput" class="input" placeholder="Cari nomor, judul, atau kode EP...">
+            <select id="adminFilterKlaster" class="select"></select>
+            <select id="adminFilterStatus" class="select">
+              <option value="ALL">Semua Status</option>
+              <option value="AKTIF">AKTIF</option>
+              <option value="DRAF">DRAF</option>
+              <option value="EXPIRING">Mendekati Kadaluarsa (≤30 hr)</option>
+              <option value="INAKTIF">INAKTIF</option>
+              <option value="KADALUARSA">KADALUARSA</option>
+            </select>
+            <select id="adminFilterKlasifikasi" class="select">
+              <option value="ALL">Semua Klasifikasi</option>
+              <option value="BIASA">Biasa</option>
+              <option value="TERBATAS">Terbatas</option>
+              <option value="RAHASIA">Rahasia</option>
+              <option value="SANGAT_RAHASIA">Sangat Rahasia</option>
+            </select>
+            <button type="button" id="btnAdminRefresh" class="btn btn-outline">🔄 Segarkan</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nomor &amp; Rev</th><th>Judul &amp; Akreditasi</th><th>Klaster / Unit</th>
+                  <th>Status &amp; Keamanan</th><th>Tanggal</th><th>Berkas</th><th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="adminDocsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: POHON AKREDITASI 5 TINGKAT -->
+    <section class="admin-pane hidden" id="pane-akred"><div id="adminAkredTreeRoot"></div></section>
+
+    <!-- TAB 3: PEMETAAN ULANG AKREDITASI MASSAL -->
+    <section class="admin-pane hidden" id="pane-remap">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">🔀 Pemetaan Ulang Kode Akreditasi Massal</h3></div>
+        <div class="card-body" id="adminRemapContainer"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: EKSPOR & CETAK DAFTAR INDUK DOKUMEN (DID) -->
+    <section class="admin-pane hidden" id="pane-did">
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">🖨️ Generator Daftar Induk Dokumen (DID) — Excel/CSV &amp; Cetak A4/F4</h3></div>
+        <div class="card-body">
+          <div class="form-grid-3">
+            <div class="form-group"><label class="form-label">Filter Klaster</label><select id="didKlaster" class="select"></select></div>
+            <div class="form-group">
+              <label class="form-label">Filter Status</label>
+              <select id="didStatus" class="select">
+                <option value="AKTIF">Hanya Dokumen AKTIF</option>
+                <option value="ALL">Semua Status (Kecuali Dihapus)</option>
+                <option value="INAKTIF">Hanya INAKTIF</option>
+                <option value="KADALUARSA">Hanya KADALUARSA</option>
+              </select>
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end;">
+              <label style="cursor:pointer;padding-bottom:8px;"><input type="checkbox" id="didAkredOnly"> Khusus Dokumen Akreditasi Saja</label>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;">
+            <button type="button" class="btn btn-primary" id="btnPrintDID">🖨️ Cetak Langsung DID (Lanskap A4/F4)</button>
+            <button type="button" class="btn btn-accent" id="btnExportDIDCsv">📊 Unduh Rekap DID (CSV / Excel)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5-11: KHUSUS SUPER ADMIN -->
+    <section class="admin-pane hidden" id="pane-trash"><div class="card"><div class="card-header"><h3 class="card-title">🗑️ Kotak Sampah (Soft Delete — Pulihkan atau Hapus Permanen)</h3></div><div class="card-body" id="superTrashContainer"></div></div></section>
+    <section class="admin-pane hidden" id="pane-users"><div class="card"><div class="card-header"><h3 class="card-title">👥 Manajemen Akun Pengguna (RBAC)</h3></div><div class="card-body" id="superUsersContainer"></div></div></section>
+    <section class="admin-pane hidden" id="pane-years"><div id="superYearsContainer"></div></section>
+    <section class="admin-pane hidden" id="pane-standards"><div id="superStandardsContainer"></div></section>
+    <section class="admin-pane hidden" id="pane-referensi"><div id="superRefContainer"></div></section>
+    <section class="admin-pane hidden" id="pane-audit"><div class="card"><div class="card-header"><h3 class="card-title">🧾 Jejak Audit Sistem (Audit Log)</h3></div><div class="card-body" id="superAuditContainer"></div></div></section>
+    <section class="admin-pane hidden" id="pane-health"><div id="superHealthContainer"></div></section>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/auth.js"></script>
+  <script src="./js/viewer.js"></script>
+  <script src="./js/catalog.js"></script>
+  <script src="./js/doc-parser.js"></script>
+  <script src="./js/akreditasi-tree.js"></script>
+  <script src="./js/ai-assistant.js"></script>
+  <script src="./js/export-did.js"></script>
+  <script src="./js/admin-docs.js"></script>
+  <script src="./js/admin-super.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      const U = JDIH.Utils;
+      const user = await JDIH.Auth.requirePageRole(['ADMIN', 'SUPER_ADMIN']);
+      if (!user) return;
+
+      const isSuper = user.role === 'SUPER_ADMIN';
+      document.getElementById('adminUserSub').textContent =
+        user.nama_lengkap + ' (' + user.username_nip + ') • ' + (isSuper ? 'SUPER ADMIN (Akses Penuh)' : 'ADMIN BIASA (Kelola File & Database)');
+
+      if (isSuper) {
+        document.querySelectorAll('.super-only').forEach(function (el) { el.classList.remove('hidden'); });
+      }
+
+      document.getElementById('btnChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
+      document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
+      document.getElementById('btnNewDoc').addEventListener('click', function () { JDIH.AdminDocs.openDocumentModal('create', null); });
+
+      // Filter Tabel Dokumen Admin
+      ['adminSearchInput', 'adminFilterKlaster', 'adminFilterStatus', 'adminFilterKlasifikasi'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener(id === 'adminSearchInput' ? 'input' : 'change', JDIH.AdminDocs.renderDocsTable);
+      });
+
+      // Ekspor & Cetak DID
+      function getDidOpts() {
+        return {
+          klaster: document.getElementById('didKlaster').value,
+          status: document.getElementById('didStatus').value,
+          akreditasiOnly: document.getElementById('didAkredOnly').checked
+        };
+      }
+      document.getElementById('btnPrintDID').addEventListener('click', function () { JDIH.ExportDID.printDID(JDIH.State.documents, getDidOpts()); });
+      document.getElementById('btnExportDIDCsv').addEventListener('click', function () { JDIH.ExportDID.exportCsv(JDIH.State.documents, getDidOpts()); });
+
+      // Navigasi Tab
+      let activeTab = 'docs';
+      document.querySelectorAll('#adminTabNav .admin-tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          activeTab = btn.dataset.tab;
+          document.querySelectorAll('#adminTabNav .admin-tab-btn').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          document.querySelectorAll('.admin-pane').forEach(function (p) { p.classList.add('hidden'); });
+          const pane = document.getElementById('pane-' + activeTab);
+          if (pane) pane.classList.remove('hidden');
+
+          if (activeTab === 'akred') {
+            JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), JDIH.State.activeStandard, JDIH.State.documents, { surveyorMode: false });
+          } else if (isSuper) {
+            if (activeTab === 'trash') JDIH.AdminSuper.loadTrashTab();
+            else if (activeTab === 'users') JDIH.AdminSuper.loadUsersTab();
+            else if (activeTab === 'years') JDIH.AdminSuper.loadYearsTab();
+            else if (activeTab === 'standards') JDIH.AdminSuper.loadStandardsTab();
+            else if (activeTab === 'referensi') JDIH.AdminSuper.loadReferensiTab();
+            else if (activeTab === 'audit') JDIH.AdminSuper.loadAuditTab('doc');
+            else if (activeTab === 'health') JDIH.AdminSuper.loadHealthTab();
+          }
+        });
+      });
+
+      function populateKlasterDropdowns() {
+        const opts = '<option value="ALL">Semua Klaster</option>' + (JDIH.State.referensi.KLASTER || []).map(function (k) {
+          return '<option value="' + U.escapeHtml(k.nilai) + '">' + U.escapeHtml(k.nilai) + '</option>';
+        }).join('');
+        document.getElementById('adminFilterKlaster').innerHTML = opts;
+        document.getElementById('didKlaster').innerHTML = opts;
+      }
+
+      async function reloadAll(targetYear) {
+        U.setLoading(true, 'Memuat data Panel Admin...');
+        try {
+          await JDIH.API.loadBootstrap(targetYear);
+          document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA + ' — Panel Admin';
+          JDIH.API.renderYearSwitcher(
+            document.getElementById('yearSwitcher'),
+            document.getElementById('archiveBanner'),
+            reloadAll
+          );
+          populateKlasterDropdowns();
+
+          const res = await JDIH.API.call('list_documents', { mode: 'admin' }, { tahun: JDIH.State.activeYear });
+          JDIH.State.documents = res.documents || [];
+          JDIH.AdminDocs.init(JDIH.State.documents, function () { return reloadAll(JDIH.State.activeYear); });
+
+          if (activeTab === 'akred') {
+            JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), JDIH.State.activeStandard, JDIH.State.documents, { surveyorMode: false });
+          }
+        } catch (err) {
+          U.showToast(err.message || 'Gagal memuat data admin.', 'error');
+        } finally {
+          U.setLoading(false);
+        }
+      }
+
+      document.getElementById('btnAdminRefresh').addEventListener('click', function () { reloadAll(JDIH.State.activeYear); });
+      JDIH.AdminSuper.setReloadCallback(function () { return reloadAll(JDIH.State.activeYear); });
+      JDIH.AIAssistant.mount();
+      await reloadAll();
+    });
+  </script>
+</body>
+</html>
