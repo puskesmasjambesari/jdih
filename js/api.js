@@ -146,10 +146,12 @@
       // Otomatis bersihkan cache browser jika ada operasi tulis/ubah data
       if (SYS_WRITE_ACTIONS.indexOf(action) !== -1) {
         clearAllBrowserCaches();
+        purgePublicEdgeCacheAsync(tahun);
       } else if (DOC_WRITE_ACTIONS.indexOf(action) !== -1) {
         clearDocSwrCache();
+        purgePublicEdgeCacheAsync(tahun);
       }
-
+      
       return json.data;
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -164,6 +166,44 @@
   /**
    * 3-in-1 Workspace Loader dengan Stale-While-Revalidate & LocalStorage Cache
    */
+  function getWorkerBaseUrl() {
+    const u = String(JDIH.CONFIG.AI_WORKER_URL || '').trim();
+    if (!u || u.indexOf('PASTE_URL') !== -1) return '';
+    return u.replace(/\/+$/, '');
+  }
+
+  async function fetchPublicEdgeCatalog(tahun, forceFresh) {
+    const base = getWorkerBaseUrl();
+    if (!base) return null;
+    const qs = [];
+    if (tahun) qs.push('tahun=' + encodeURIComponent(tahun));
+    if (forceFresh) qs.push('fresh=1');
+    const url = base + '/public-catalog' + (qs.length ? '?' + qs.join('&') : '');
+
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 18000);
+    try {
+      const resp = await fetch(url, { method: 'GET', signal: controller.signal });
+      const json = await resp.json();
+      if (!resp.ok || !json.ok || !json.data) return null;
+      return json.data;
+    } catch (e) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function purgePublicEdgeCacheAsync(tahun) {
+    const base = getWorkerBaseUrl();
+    if (!base) return;
+    fetch(base + '/purge-public-cache', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tahun: tahun || getSelectedYear() || '' })
+    }).catch(function () {});
+  }
+  
   async function initWorkspace(opts) {
     const cfg = Object.assign({
       tahun: null,
@@ -207,19 +247,32 @@
       cfg.onCachedData(cachedSnap);
     }
 
-    // 3. Satu panggilan gabungan ke GAS untuk data terbaru & verifikasi sesi
-    const needRefs = !cachedRefs;
-    const needStandard = Boolean(cfg.wantStandard && !cachedStd);
+    // 3. Jika pengunjung publik anonim -> coba jalur Edge Cache Cloudflare dulu (0,2-0,4 detik!)
+    const isAnonymousPublic =
+      cfg.mode === 'catalog' &&
+      !cfg.requireRoles &&
+      !cfg.wantStandard &&
+      !(JDIH.Auth && JDIH.Auth.getToken && JDIH.Auth.getToken());
 
-    const res = await callGAS('init_workspace', {
-      mode: cfg.mode,
-      require_roles: cfg.requireRoles || null,
-      include_refs: needRefs,
-      include_standard: needStandard
-    }, {
-      tahun: targetYear,
-      silentAuthError: Boolean(cfg.requireRoles)
-    });
+    let res = null;
+    if (isAnonymousPublic) {
+      res = await fetchPublicEdgeCatalog(targetYear, cfg.forceFresh);
+    }
+
+    // Fallback atau request internal/admin -> panggil GAS init_workspace (3-in-1)
+    if (!res) {
+      const needRefs = !cachedRefs;
+      const needStandard = Boolean(cfg.wantStandard && !cachedStd);
+      res = await callGAS('init_workspace', {
+        mode: cfg.mode,
+        require_roles: cfg.requireRoles || null,
+        include_refs: needRefs,
+        include_standard: needStandard
+      }, {
+        tahun: targetYear,
+        silentAuthError: Boolean(cfg.requireRoles)
+      });
+    }
 
     if (res.user && JDIH.Auth && JDIH.Auth.syncVerifiedUser) {
       JDIH.Auth.syncVerifiedUser(res.user);
