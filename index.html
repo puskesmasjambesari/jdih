@@ -119,39 +119,51 @@
         }
       }
 
+      function paintPublicUI() {
+        document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA;
+        JDIH.API.renderYearSwitcher(
+          document.getElementById('yearSwitcher'),
+          document.getElementById('archiveBanner'),
+          loadYearData
+        );
+        document.getElementById('pubTotalBadge').textContent =
+          '📄 ' + JDIH.State.documents.length + ' Dokumen Aktif (' + JDIH.State.activeYear + ')';
+
+        if (!catalog) {
+          catalog = JDIH.Catalog.create({
+            pillsEl: document.getElementById('pubKlasterPills'),
+            searchEl: document.getElementById('pubSearch'),
+            jenisEl: document.getElementById('pubJenis'),
+            statusEl: document.getElementById('pubStatus'),
+            resetBtnEl: document.getElementById('pubReset'),
+            gridEl: document.getElementById('pubDocGrid'),
+            paginationEl: document.getElementById('pubPagination'),
+            countEl: document.getElementById('pubCountInfo')
+          });
+        } else {
+          catalog.refreshOptions();
+        }
+        catalog.setDocuments(JDIH.State.documents);
+      }
+
       async function loadYearData(targetYear) {
+        let hasInstantCache = false;
         U.setLoading(true, 'Memuat Portal JDIH...');
         try {
-          await JDIH.API.loadBootstrap(targetYear);
-          document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA;
-          JDIH.API.renderYearSwitcher(
-            document.getElementById('yearSwitcher'),
-            document.getElementById('archiveBanner'),
-            loadYearData
-          );
-
-          const listRes = await JDIH.API.call('list_documents', { mode: 'catalog' }, { tahun: JDIH.State.activeYear });
-          JDIH.State.documents = listRes.documents || [];
-          document.getElementById('pubTotalBadge').textContent = '📄 ' + JDIH.State.documents.length + ' Dokumen Aktif (' + JDIH.State.activeYear + ')';
-
-          if (!catalog) {
-            catalog = JDIH.Catalog.create({
-              pillsEl: document.getElementById('pubKlasterPills'),
-              searchEl: document.getElementById('pubSearch'),
-              jenisEl: document.getElementById('pubJenis'),
-              statusEl: document.getElementById('pubStatus'),
-              resetBtnEl: document.getElementById('pubReset'),
-              gridEl: document.getElementById('pubDocGrid'),
-              paginationEl: document.getElementById('pubPagination'),
-              countEl: document.getElementById('pubCountInfo')
-            });
-          } else {
-            catalog.refreshOptions();
-          }
-          catalog.setDocuments(JDIH.State.documents);
+          await JDIH.API.initWorkspace({
+            tahun: targetYear,
+            mode: 'catalog',
+            wantStandard: false,
+            onCachedData: function () {
+              hasInstantCache = true;
+              U.setLoading(false);
+              paintPublicUI();
+            }
+          });
+          paintPublicUI();
           await checkQrVerifyParam();
         } catch (err) {
-          U.showToast(err.message || 'Gagal terhubung ke server.', 'error');
+          if (!hasInstantCache) U.showToast(err.message || 'Gagal terhubung ke server.', 'error');
         } finally {
           U.setLoading(false);
         }
