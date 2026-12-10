@@ -11,6 +11,35 @@
 
   const JDIH = global.JDIH;
 
+  const ACCESS_RANK = { BIASA: 1, TERBATAS: 2, RAHASIA: 3, SANGAT_RAHASIA: 4 };
+
+  function canCurrentAdminModifyDoc(doc) {
+    const u = JDIH.Auth.getUser();
+    if (!u) return false;
+    if (u.role === 'SUPER_ADMIN') return true;
+    const uRank = ACCESS_RANK[String(u.level_akses || 'TERBATAS').toUpperCase()] || 2;
+    const dRank = ACCESS_RANK[String((doc && doc.klasifikasi_keamanan) || 'BIASA').toUpperCase()] || 1;
+    return dRank <= uRank;
+  }
+
+  function buildAllowedKlasifikasiOptions(selectedVal) {
+    const u = JDIH.Auth.getUser();
+    const isSuper = u && u.role === 'SUPER_ADMIN';
+    const maxRank = isSuper ? 4 : (ACCESS_RANK[String((u && u.level_akses) || 'TERBATAS').toUpperCase()] || 2);
+    const allOpts = [
+      { val: 'BIASA', rank: 1, label: 'Biasa (Publik / JDIH)' },
+      { val: 'TERBATAS', rank: 2, label: 'Terbatas (Internal Karyawan)' },
+      { val: 'RAHASIA', rank: 3, label: 'Rahasia (Streaming Privat)' },
+      { val: 'SANGAT_RAHASIA', rank: 4, label: 'Sangat Rahasia (Pimpinan / Super Admin)' }
+    ];
+    return allOpts
+      .filter(function (o) { return o.rank <= maxRank; })
+      .map(function (o) {
+        const sel = String(selectedVal || 'BIASA').toUpperCase() === o.val ? ' selected' : '';
+        return '<option value="' + o.val + '"' + sel + '>' + o.label + '</option>';
+      }).join('');
+  }
+  
   const state = {
     docs: [],
     onReloadCallback: null,
@@ -56,6 +85,7 @@
   }
 
   function renderDocsTable() {
+    const canModify = !locked && canCurrentAdminModifyDoc(d);
     const tbody = document.getElementById('adminDocsTbody');
     if (!tbody) return;
     const U = JDIH.Utils;
@@ -101,21 +131,26 @@
           (d.jenis_bukti_akreditasi ? '<span class="badge badge-rdows">' + U.escapeHtml(d.jenis_bukti_akreditasi) + '</span>' : '') + '</div>'
         : '';
 
+      const pinRowHtml = d.status_berkas === 'KADALUARSA'
+  ? '<div style="margin-top:3px;"><span class="badge badge-kadaluarsa">📌 PIN KADALUARSA</span></div>'
+  : (d.status_berkas === 'INAKTIF' ? '<div style="margin-top:3px;"><span class="badge badge-inaktif">📌 PIN INAKTIF</span></div>' : '');
+      
       return [
         '<tr>',
         '  <td><div class="doc-number">' + U.escapeHtml(d.nomor_dokumen || '-') + '</div><div class="form-hint">Rev. ' + U.escapeHtml(d.nomor_revisi) + '</div></td>',
         '  <td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong><div class="form-hint">' + U.escapeHtml(d.jenis_dokumen) + '</div>' + akredTag + '</td>',
         '  <td>' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? '<div class="form-hint">' + U.escapeHtml(d.sub_unit_program) + '</div>' : '') + '</td>',
-        '  <td>' + U.statusBadgeHtml(d.status_berkas) + expTag + '<div style="margin-top:4px;">' + U.klasifikasiBadgeHtml(d.klasifikasi_keamanan) + '</div></td>',
+        '  <td>' + U.statusBadgeHtml(d.status_berkas) + expTag + pinRowHtml + '<div style="margin-top:4px;">' + U.klasifikasiBadgeHtml(d.klasifikasi_keamanan) + '</div></td>',
         '  <td><div class="form-hint">Terbit: ' + U.formatDateID(d.tanggal_terbit) + '</div><div class="form-hint">Exp: ' + U.formatDateID(d.tanggal_kadaluarsa) + '</div></td>',
         '  <td><div style="display:flex;gap:4px;flex-wrap:wrap;">' + (filesHtml || '-') + '</div></td>',
         '  <td>',
         '    <div style="display:flex;gap:4px;flex-wrap:wrap;">',
         '      <button type="button" class="btn btn-outline btn-xs" data-act="detail" data-id="' + U.escapeHtml(d.doc_id) + '">Detail</button>',
         '      <button type="button" class="btn btn-outline btn-xs" data-act="reads" data-id="' + U.escapeHtml(d.doc_id) + '" title="Lihat Rekap Konfirmasi Baca">Baca</button>',
-        (!locked ? '<button type="button" class="btn btn-warning btn-xs" data-act="replace" data-id="' + U.escapeHtml(d.doc_id) + '" title="Mode 1: Koreksi / Ralat tanpa naik revisi">✏️ Koreksi</button>' : ''),
-        (!locked ? '<button type="button" class="btn btn-accent btn-xs" data-act="revise" data-id="' + U.escapeHtml(d.doc_id) + '" title="Mode 2: Pembaruan Revisi Versi Baru">🔄 Revisi</button>' : ''),
-        (!locked ? '<button type="button" class="btn btn-danger btn-xs" data-act="delete" data-id="' + U.escapeHtml(d.doc_id) + '" title="Pindah ke Kotak Sampah (Soft Delete)">🗑️</button>' : ''),
+        (canModify ? '<button type="button" class="btn btn-outline btn-xs" data-act="quick-status" data-id="' + U.escapeHtml(d.doc_id) + '" title="Ubah status (Aktif/Inaktif/Kadaluarsa) tanpa unggah file baru">📌 Status</button>' : ''),
+        (canModify ? '<button type="button" class="btn btn-warning btn-xs" data-act="replace" data-id="' + U.escapeHtml(d.doc_id) + '" title="Mode 1: Koreksi / Ralat tanpa naik revisi">✏️ Koreksi</button>' : ''),
+        (canModify ? '<button type="button" class="btn btn-accent btn-xs" data-act="revise" data-id="' + U.escapeHtml(d.doc_id) + '" title="Mode 2: Pembaruan Revisi Versi Baru">🔄 Revisi</button>' : ''),
+        (canModify ? '<button type="button" class="btn btn-danger btn-xs" data-act="delete" data-id="' + U.escapeHtml(d.doc_id) + '" title="Pindah ke Kotak Sampah (Soft Delete)">🗑️</button>' : ''),
         '    </div>',
         '  </td>',
         '</tr>'
@@ -135,6 +170,7 @@
         else if (act === 'replace') openDocumentModal('replace', doc);
         else if (act === 'revise') openDocumentModal('revise', doc);
         else if (act === 'delete') confirmSoftDelete(doc);
+        else if (act === 'quick-status') openQuickStatusModal(doc);
       });
     });
   }
@@ -148,6 +184,11 @@
       return;
     }
 
+    if (doc && !canCurrentAdminModifyDoc(doc)) {
+  JDIH.Utils.showToast('Akses ditolak: Klasifikasi dokumen ini melebihi level akses akun Anda.', 'error');
+  return;
+}
+    
     const U = JDIH.Utils;
     const refs = JDIH.State.referensi || {};
     state.selectedFiles = { csv: null, pdf_draft: null, pdf_sah: null };
@@ -267,13 +308,9 @@
       '          </select>',
       '        </div>',
       '        <div class="form-group">',
-      '          <label class="form-label" for="fKlasifikasi">Klasifikasi Keamanan</label>',
-      '          <select id="fKlasifikasi" class="select">',
-      '            <option value="BIASA"' + (!doc || doc.klasifikasi_keamanan === 'BIASA' ? ' selected' : '') + '>Biasa (Publik / JDIH)</option>',
-      '            <option value="TERBATAS"' + (doc && doc.klasifikasi_keamanan === 'TERBATAS' ? ' selected' : '') + '>Terbatas (Internal Karyawan)</option>',
-      '            <option value="RAHASIA"' + (doc && doc.klasifikasi_keamanan === 'RAHASIA' ? ' selected' : '') + '>Rahasia (Streaming Privat)</option>',
-      '            <option value="SANGAT_RAHASIA"' + (doc && doc.klasifikasi_keamanan === 'SANGAT_RAHASIA' ? ' selected' : '') + '>Sangat Rahasia (Pimpinan/Super Admin)</option>',
-      '          </select>',
+      '        <label class="form-label" for="fKlasifikasi">Klasifikasi Keamanan</label>',
+     '          <select id="fKlasifikasi" class="select">' + buildAllowedKlasifikasiOptions(doc ? doc.klasifikasi_keamanan : 'BIASA') + '</select>',
+     (!JDIH.Auth.isSuperAdmin() ? '<div class="form-hint">Plafon akun Anda: maks. <strong>' + U.escapeHtml((JDIH.Auth.getUser() || {}).level_akses || 'TERBATAS') + '</strong></div>' : ''),
       '        </div>',
       '        <div class="form-group"><label class="form-label" for="fAksesKhusus">Akses Khusus (NIP/Unit, pisah koma)</label><input type="text" id="fAksesKhusus" class="input" placeholder="Khusus Rahasia (opsional)" value="' + U.escapeHtml(doc ? doc.akses_khusus : '') + '"></div>',
       '      </div>',
@@ -609,6 +646,99 @@
     }
   }
 
+  /**
+   * Modal Quick Status: Tandai Kadaluarsa / Inaktif / Aktif / Draf tanpa unggah file baru
+   */
+  function openQuickStatusModal(doc) {
+    const U = JDIH.Utils;
+    if (isYearLocked()) {
+      U.showToast('Tahun ini berstatus ARSIP TERKUNCI.', 'warning');
+      return;
+    }
+    if (!canCurrentAdminModifyDoc(doc)) {
+      U.showToast('Klasifikasi dokumen melebihi plafon akses Anda.', 'error');
+      return;
+    }
+
+    let modal = document.getElementById('quickStatusModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'quickStatusModal';
+      modal.className = 'modal-backdrop';
+      document.body.appendChild(modal);
+    }
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    modal.innerHTML = [
+      '<div class="modal-box" style="max-width:500px;">',
+      '  <div class="modal-header">',
+      '    <h3>📌 Ubah Status Dokumen (Tanpa Unggah File Baru)</h3>',
+      '    <button type="button" class="modal-close" id="closeQsModal">&times;</button>',
+      '  </div>',
+      '  <form id="quickStatusForm">',
+      '    <div class="modal-body">',
+      '      <div style="margin-bottom:10px;">',
+      '        <span class="doc-number">' + U.escapeHtml(doc.nomor_dokumen || 'Tanpa No.') + '</span>',
+      '        <div style="font-weight:700;margin-top:4px;">' + U.escapeHtml(doc.judul_dokumen) + '</div>',
+      '        <div class="form-hint">Status saat ini: <strong>' + U.escapeHtml(doc.status_berkas) + '</strong></div>',
+      '      </div>',
+      '      <div class="form-group">',
+      '        <label class="form-label" for="qsNewStatus">Status Pemberkasan Baru *</label>',
+      '        <select id="qsNewStatus" class="select" required>',
+      '          <option value="KADALUARSA"' + (doc.status_berkas === 'KADALUARSA' ? ' selected' : '') + '>📌 KADALUARSA (Pasang Pin Merah + Watermark Tidak Berlaku)</option>',
+      '          <option value="INAKTIF"' + (doc.status_berkas === 'INAKTIF' ? ' selected' : '') + '>📌 INAKTIF (Pasang Pin Arsip + Watermark Hanya Arsip)</option>',
+      '          <option value="AKTIF"' + (doc.status_berkas === 'AKTIF' ? ' selected' : '') + '>✅ AKTIF (Berlaku untuk Pelayanan)</option>',
+      '          <option value="DRAF"' + (doc.status_berkas === 'DRAF' ? ' selected' : '') + '>📝 DRAF (Belum Disahkan)</option>',
+      '        </select>',
+      '      </div>',
+      '      <div class="form-group" id="qsExpDateGroup">',
+      '        <label class="form-label" for="qsExpDate">Tanggal Kadaluarsa / Penarikan (Opsional)</label>',
+      '        <input type="date" id="qsExpDate" class="input" value="' + U.escapeHtml(doc.tanggal_kadaluarsa || todayStr) + '">',
+      '        <div class="form-hint">Saat diubah ke KADALUARSA/INAKTIF, akses publik Drive otomatis dicabut dan unduh mentah dikunci.</div>',
+      '      </div>',
+      '      <div class="form-group">',
+      '        <label class="form-label" for="qsAlasan">Alasan / Catatan Perubahan Status *</label>',
+      '        <textarea id="qsAlasan" class="textarea" required placeholder="Contoh: Masa berlaku habis, atau ditarik sesuai kebijakan baru..."></textarea>',
+      '      </div>',
+      '    </div>',
+      '    <div class="modal-footer">',
+      '      <button type="button" class="btn btn-outline" id="cancelQsBtn">Batal</button>',
+      '      <button type="submit" class="btn btn-primary" id="saveQsBtn">💾 Terapkan Status</button>',
+      '    </div>',
+      '  </form>',
+      '</div>'
+    ].join('');
+
+    modal.classList.remove('hidden');
+    const closeFn = function () { modal.classList.add('hidden'); };
+    modal.querySelector('#closeQsModal').addEventListener('click', closeFn);
+    modal.querySelector('#cancelQsBtn').addEventListener('click', closeFn);
+
+    modal.querySelector('#quickStatusForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const btn = modal.querySelector('#saveQsBtn');
+      btn.disabled = true;
+      U.setLoading(true, 'Memperbarui status & menyinkronkan keamanan Drive...');
+      try {
+        await JDIH.API.call('quick_change_status', {
+          tahun_dokumen: JDIH.State.activeYear,
+          doc_id: doc.doc_id,
+          status_berkas: modal.querySelector('#qsNewStatus').value,
+          tanggal_kadaluarsa: modal.querySelector('#qsExpDate').value,
+          alasan: modal.querySelector('#qsAlasan').value.trim()
+        });
+        U.showToast('Status dokumen berhasil diperbarui!', 'success');
+        closeFn();
+        if (typeof state.onReloadCallback === 'function') await state.onReloadCallback();
+      } catch (err) {
+        U.showToast(err.message || 'Gagal mengubah status.', 'error');
+      } finally {
+        U.setLoading(false);
+        btn.disabled = false;
+      }
+    });
+  }
+  
   async function openReadReceiptsModal(doc) {
     const U = JDIH.Utils;
     U.setLoading(true, 'Memuat rekap konfirmasi baca...');
