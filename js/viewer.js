@@ -1,9 +1,10 @@
 /**
  * ============================================================================
  * FILE: js/viewer.js
- * Penampil PDF.js Terkendali (Secure Streaming Base64), Zoom (Fit Lebar,
- * 75%, 85%, 100% default), Watermark Dinamis, Cap Status Inaktif/Kadaluarsa,
- * Cetak Langsung (Watermark Menyatu ke Canvas) & Unduh Terkendali
+ * Strategi 5 Hybrid Viewer:
+ * - PDF Sah Publik (BIASA + AKTIF): Pratinjau & Unduh Cepat langsung Google Drive
+ * - PDF Terbatas/Rahasia/Draf/Inaktif/Kadaluarsa & Cetak Langsung:
+ *   Secure Streaming Base64 + PDF.js + Watermark Dinamis & Cap Status
  * ============================================================================
  */
 
@@ -15,10 +16,20 @@
   const viewerState = {
     pdfDoc: null,
     docMeta: null,
+    fileType: 'pdf_sah',
     streamData: null,
-    zoomMode: '100', // 'fit' | '75' | '85' | '100' (default 100%)
+    zoomMode: '100',
+    mode: 'pdfjs', // 'fast_public' | 'pdfjs'
     rendering: false
   };
+
+  function isEligibleFastPublicPdf(docMeta, fileType, intent) {
+    if (!docMeta || fileType !== 'pdf_sah') return false;
+    if (intent === 'print') return false; // Cetak selalu pakai PDF.js agar bersih & mendukung watermark
+    const klas = String(docMeta.klasifikasi_keamanan || '').toUpperCase();
+    const status = String(docMeta.status_berkas || '').toUpperCase();
+    return klas === 'BIASA' && status === 'AKTIF' && Boolean(docMeta.public_preview_url);
+  }
 
   function ensureViewerModal() {
     let modal = document.getElementById('jdihPdfViewerModal');
@@ -37,13 +48,17 @@
       '    <button type="button" class="modal-close" id="viewerCloseBtn">&times;</button>',
       '  </div>',
       '  <div class="viewer-toolbar">',
-      '    <div class="viewer-controls">',
+      '    <div class="viewer-controls" id="viewerZoomControls">',
       '      <span style="font-size:12px;color:#cbd5e1;">Zoom:</span>',
       '      <button type="button" class="btn btn-ghost-light btn-xs" data-zoom="fit">Fit Lebar</button>',
       '      <button type="button" class="btn btn-ghost-light btn-xs" data-zoom="75">75%</button>',
       '      <button type="button" class="btn btn-ghost-light btn-xs" data-zoom="85">85%</button>',
       '      <button type="button" class="btn btn-accent btn-xs" data-zoom="100">100%</button>',
       '      <span id="viewerPageInfo" style="margin-left:8px;font-size:12px;color:#e2e8f0;"></span>',
+      '    </div>',
+      '    <div class="viewer-controls hidden" id="viewerFastControls">',
+      '      <span class="viewer-fast-pill">⚡ Mode Cepat Publik (Direct Preview)</span>',
+      '      <button type="button" class="btn btn-ghost-light btn-xs" id="viewerSwitchPdfJsBtn">Buka dengan PDF.js</button>',
       '    </div>',
       '    <div class="viewer-controls">',
       '      <button type="button" class="btn btn-ghost-light btn-sm" id="viewerPrintBtn">🖨️ Cetak Langsung</button>',
@@ -64,11 +79,26 @@
       });
     });
 
+    modal.querySelector('#viewerSwitchPdfJsBtn').addEventListener('click', function () {
+      if (viewerState.docMeta) {
+        openSecurePdfJsViewer(viewerState.docMeta, viewerState.fileType, 'view');
+      }
+    });
+
     modal.querySelector('#viewerPrintBtn').addEventListener('click', function () {
-      printCurrentDocument();
+      if (viewerState.mode === 'fast_public' && viewerState.docMeta) {
+        // Beralih mulus ke PDF.js lalu langsung memicu cetak presisi
+        openSecurePdfJsViewer(viewerState.docMeta, viewerState.fileType, 'print');
+      } else {
+        printCurrentDocument();
+      }
     });
 
     modal.querySelector('#viewerDownloadBtn').addEventListener('click', function () {
+      if (viewerState.mode === 'fast_public' && viewerState.docMeta && viewerState.docMeta.public_download_url) {
+        triggerDirectUrlDownload(viewerState.docMeta.public_download_url, viewerState.docMeta.nama_file_pdf_sah);
+        return;
+      }
       if (!viewerState.streamData || !viewerState.streamData.can_download) {
         JDIH.Utils.showToast('Unduhan file asli dikunci untuk dokumen klasifikasi ini.', 'warning');
         return;
@@ -105,9 +135,18 @@
     if (stage) stage.innerHTML = '';
   }
 
-  /**
-   * Menghitung teks Watermark & Cap Diagonal berdasarkan klasifikasi, status, dan identitas user
-   */
+  function triggerDirectUrlDownload(url, fileName) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    if (fileName) a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    JDIH.Utils.showToast('Memulai unduhan langsung ' + (fileName || 'PDF') + '...', 'success');
+  }
+
   function getWatermarkConfig(docMeta) {
     const user = JDIH.Auth.getUser();
     const klas = String(docMeta.klasifikasi_keamanan || 'BIASA').toUpperCase();
@@ -118,9 +157,7 @@
 
     let footerText = '';
     if (klas !== 'BIASA' || user) {
-      const actorStr = user
-        ? (user.nama_lengkap + ' (' + user.username_nip + ')')
-        : 'Portal JDIH Publik';
+      const actorStr = user ? (user.nama_lengkap + ' (' + user.username_nip + ')') : 'Portal JDIH Publik';
       footerText = 'SALINAN TERKENDALI [' + klas + '] — ' + actorStr + ' | ' + stampTime;
     }
 
@@ -140,9 +177,6 @@
     return { footerText: footerText, diagonalText: diagonalText, isDangerStamp: isDangerStamp };
   }
 
-  /**
-   * Menggambar watermark langsung ke dalam Canvas (sehingga ikut tercetak permanen saat print)
-   */
   function paintWatermarkOnCanvas(ctx, width, height, wm) {
     ctx.save();
     if (wm.diagonalText) {
@@ -176,9 +210,49 @@
   }
 
   /**
-   * Membuka pratinjau PDF (dan otomatis memicu cetak bila intent === 'print')
+   * Entry Point Utama: Memilih Otomatis Mode Cepat Publik vs Mode Aman PDF.js
    */
   async function openViewer(docMeta, fileType, intent) {
+    const type = fileType || 'pdf_sah';
+    if (isEligibleFastPublicPdf(docMeta, type, intent || 'view')) {
+      openFastPublicPreview(docMeta, type);
+      return;
+    }
+    await openSecurePdfJsViewer(docMeta, type, intent || 'view');
+  }
+
+  /**
+   * STRATEGI 5: Pratinjau Cepat PDF Publik via Google Drive Preview (0 beban GAS)
+   */
+  function openFastPublicPreview(docMeta, fileType) {
+    const U = JDIH.Utils;
+    const modal = ensureViewerModal();
+    const stage = modal.querySelector('#viewerStage');
+
+    viewerState.mode = 'fast_public';
+    viewerState.docMeta = docMeta;
+    viewerState.fileType = fileType;
+    viewerState.pdfDoc = null;
+    viewerState.streamData = null;
+
+    modal.querySelector('#viewerDocTitle').textContent = docMeta.judul_dokumen || 'Dokumen Publik';
+    modal.querySelector('#viewerDocSub').textContent =
+      (docMeta.nomor_dokumen || 'Tanpa Nomor') + ' • ' + (docMeta.nama_file_pdf_sah || 'PDF Sah Publik') +
+      (docMeta.ukuran_total_kb ? ' (' + U.formatSizeKB(docMeta.ukuran_total_kb) + ')' : '');
+
+    modal.querySelector('#viewerZoomControls').classList.add('hidden');
+    modal.querySelector('#viewerFastControls').classList.remove('hidden');
+    modal.querySelector('#viewerDownloadBtn').classList.remove('hidden');
+
+    stage.style.padding = '8px';
+    stage.innerHTML = '<iframe class="viewer-iframe-frame" src="' + U.escapeHtml(docMeta.public_preview_url) + '" allow="autoplay" title="Pratinjau PDF Publik"></iframe>';
+    modal.classList.remove('hidden');
+  }
+
+  /**
+   * Jalur Aman Base64 + PDF.js (Dokumen Internal/Rahasia/Arsip & Cetak Ber-Watermark)
+   */
+  async function openSecurePdfJsViewer(docMeta, fileType, intent) {
     const U = JDIH.Utils;
     if (!global.pdfjsLib) {
       U.showToast('Pustaka PDF.js gagal dimuat. Periksa koneksi internet Anda.', 'error');
@@ -198,6 +272,8 @@
         intent: intent || 'view'
       });
 
+      viewerState.mode = 'pdfjs';
+      viewerState.fileType = type;
       viewerState.docMeta = Object.assign({}, docMeta, {
         status_berkas: stream.status_berkas || docMeta.status_berkas,
         klasifikasi_keamanan: stream.klasifikasi_keamanan || docMeta.klasifikasi_keamanan
@@ -209,13 +285,13 @@
       modal.querySelector('#viewerDocSub').textContent =
         (stream.nomor_dokumen || 'Tanpa Nomor') + ' • ' + stream.file_name + ' (' + U.formatSizeKB(stream.size_kb) + ')';
 
-      if (stream.can_download) {
-        dlBtn.classList.remove('hidden');
-      } else {
-        dlBtn.classList.add('hidden');
-      }
+      modal.querySelector('#viewerZoomControls').classList.remove('hidden');
+      modal.querySelector('#viewerFastControls').classList.add('hidden');
+      if (stream.can_download) dlBtn.classList.remove('hidden');
+      else dlBtn.classList.add('hidden');
 
       updateZoomButtons(modal);
+      stage.style.padding = '18px';
       modal.classList.remove('hidden');
       stage.innerHTML = '<div style="color:#ffffff;padding:24px;">Merender halaman PDF...</div>';
 
@@ -251,7 +327,7 @@
         const page = await viewerState.pdfDoc.getPage(pageNum);
         const baseViewport = page.getViewport({ scale: 1.0 });
 
-        let scale = 1.25; // 100% nyaman dibaca di layar desktop
+        let scale = 1.25;
         if (viewerState.zoomMode === 'fit') {
           scale = availableWidth / baseViewport.width;
         } else {
@@ -279,9 +355,6 @@
     }
   }
 
-  /**
-   * Cetak Langsung PDF dari Browser dengan Watermark Tertanam di Setiap Halaman
-   */
   async function printCurrentDocument() {
     if (!viewerState.pdfDoc) return;
     const U = JDIH.Utils;
@@ -297,7 +370,7 @@
       printRoot.innerHTML = '';
 
       const wm = getWatermarkConfig(viewerState.docMeta);
-      const printScale = 1.8; // Resolusi tajam untuk cetak A4/F4
+      const printScale = 1.8;
 
       for (let pageNum = 1; pageNum <= viewerState.pdfDoc.numPages; pageNum++) {
         const page = await viewerState.pdfDoc.getPage(pageNum);
@@ -320,24 +393,29 @@
       }
 
       U.setLoading(false);
-      setTimeout(function () {
-        window.print();
-      }, 250);
+      setTimeout(function () { window.print(); }, 250);
     } catch (err) {
       U.setLoading(false);
       U.showToast('Gagal menyiapkan cetak: ' + err.message, 'error');
     }
   }
 
-  /**
-   * Unduh Langsung Berkas (PDF Sah / PDF Draf / CSV Master) sesuai RBAC
-   */
   async function downloadDirect(docMeta, fileType) {
     const U = JDIH.Utils;
     const type = fileType || 'pdf_sah';
 
-    // Jika dokumen publik aktif & punya tautan langsung, tetap bisa unduh cepat atau via stream
-    U.setLoading(true, 'Menyiapkan unduhan berkas...');
+    // STRATEGI 5: Unduh langsung tanpa melewati Base64 GAS untuk dokumen Biasa/Publik yang Aktif
+    if (
+      type === 'pdf_sah' &&
+      String(docMeta.klasifikasi_keamanan || '').toUpperCase() === 'BIASA' &&
+      String(docMeta.status_berkas || '').toUpperCase() === 'AKTIF' &&
+      docMeta.public_download_url
+    ) {
+      triggerDirectUrlDownload(docMeta.public_download_url, docMeta.nama_file_pdf_sah);
+      return;
+    }
+
+    U.setLoading(true, 'Menyiapkan unduhan berkas aman...');
     try {
       const stream = await JDIH.API.call('stream_file', {
         doc_id: docMeta.doc_id,
