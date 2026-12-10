@@ -50,9 +50,12 @@
         <select id="intJenis" class="select"></select>
         <select id="intKlasifikasi" class="select"></select>
         <select id="intStatus" class="select">
-          <option value="ALL">Semua Dokumen Terkendali</option>
-          <option value="AKREDITASI">Khusus Akreditasi</option>
+          <option value="AKTIF" selected>Dokumen AKTIF (Berlaku)</option>
+          <option value="AKREDITASI">Khusus Dokumen Akreditasi</option>
           <option value="EXPIRING">Mendekati Kadaluarsa (≤30 hr)</option>
+          <option value="INAKTIF">📌 Arsip INAKTIF (Ber-Watermark)</option>
+          <option value="KADALUARSA">📌 Arsip KADALUARSA (Ber-Watermark)</option>
+          <option value="ALL">Semua Status (Aktif + Arsip)</option>
         </select>
         <button type="button" id="intReset" class="btn btn-outline">Reset</button>
       </div>
@@ -146,6 +149,7 @@
             gridEl: document.getElementById('intDocGrid'),
             paginationEl: document.getElementById('intPagination'),
             countEl: document.getElementById('intCountInfo'),
+            defaultStatus: 'AKTIF',
             isInternal: true
           });
         } else {
