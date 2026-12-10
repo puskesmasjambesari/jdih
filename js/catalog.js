@@ -11,6 +11,21 @@
 
   const JDIH = global.JDIH;
 
+  function buildStatusPinHtml(d) {
+    const st = String((d && d.status_berkas) || '').toUpperCase();
+    if (st === 'KADALUARSA') {
+      return '<div class="doc-pin-banner doc-pin-kadaluarsa">📌 PIN KADALUARSA — Masa berlaku habis (' +
+        JDIH.Utils.formatDateID(d.tanggal_kadaluarsa) + '). Hanya untuk arsip, tidak berlaku di layanan.</div>';
+    }
+    if (st === 'INAKTIF') {
+      return '<div class="doc-pin-banner doc-pin-inaktif">📌 PIN INAKTIF — Dokumen telah ditarik atau digantikan versi terbaru.</div>';
+    }
+    if (st === 'DRAF') {
+      return '<div class="doc-pin-banner doc-pin-draf">📌 DRAF — Belum disahkan Kepala Puskesmas.</div>';
+    }
+    return '';
+  }
+  
   function createCatalogController(opts) {
     const cfg = Object.assign({
       pillsEl: null,
@@ -23,6 +38,7 @@
       paginationEl: null,
       countEl: null,
       isInternal: false,
+      defaultStatus: 'ALL',
       pageSize: JDIH.CONFIG.PAGE_SIZE || 12
     }, opts || {});
 
@@ -166,8 +182,9 @@
           : (d.has_pdf_sah ? '<span class="badge badge-rahasia" title="Unduh file asli dikunci oleh kebijakan klasifikasi">🔒 View Only</span>' : '');
 
         return [
-          '<article class="doc-card">',
-          '  <div>',
+          '<article class="doc-card' + cardExtraCls + '">',
+     '  <div>',
+     '    ' + buildStatusPinHtml(d),
           '    <div class="doc-card-top">',
           '      <span class="doc-number">' + U.escapeHtml(d.nomor_dokumen || 'Tanpa Nomor') + '</span>',
           '      <div style="display:flex;gap:4px;flex-wrap:wrap;">',
@@ -196,6 +213,12 @@
       }).join('');
 
       // Bind aksi pada setiap kartu
+      const cardExtraCls = d.status_berkas === 'KADALUARSA'
+     ? ' doc-card-expired'
+     : (d.status_berkas === 'INAKTIF' ? ' doc-card-inactive' : '');
+   const btnDl = (d.has_pdf_sah && d.can_download_pdf_sah)
+     ? '<button type="button" class="btn btn-accent btn-sm" data-act="download" data-id="' + U.escapeHtml(d.doc_id) + '">⬇️ Unduh</button>'
+     : (d.has_pdf_sah ? '<span class="badge badge-terbatas" title="Unduh dikunci; gunakan Lihat atau Cetak Ber-Watermark">🔒 Cetak Saja</span>' : '');
       cfg.gridEl.querySelectorAll('button[data-act]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           const act = btn.dataset.act;
@@ -272,7 +295,7 @@
           if (cfg.searchEl) cfg.searchEl.value = '';
           if (cfg.jenisEl) cfg.jenisEl.value = 'ALL';
           if (cfg.klasifikasiEl) cfg.klasifikasiEl.value = 'ALL';
-          if (cfg.statusEl) cfg.statusEl.value = 'ALL';
+          if (cfg.statusEl) cfg.statusEl.value = cfg.defaultStatus || 'ALL';
           populateFilterOptions();
           applyFilters();
         });
@@ -356,6 +379,7 @@
         '    <button type="button" class="modal-close" id="closeDetailModal">&times;</button>',
         '  </div>',
         '  <div class="modal-body">',
+        '    ' + buildStatusPinHtml(d),
         '    <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px;">',
         '      <span class="doc-number">' + U.escapeHtml(d.nomor_dokumen || 'Tanpa Nomor') + '</span>',
         '      ' + U.statusBadgeHtml(d.status_berkas),
