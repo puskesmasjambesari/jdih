@@ -85,7 +85,6 @@
   }
 
   function renderDocsTable() {
-    const canModify = !locked && canCurrentAdminModifyDoc(d);
     const tbody = document.getElementById('adminDocsTbody');
     if (!tbody) return;
     const U = JDIH.Utils;
@@ -119,6 +118,8 @@
     }
 
     tbody.innerHTML = list.map(function (d) {
+      const canModify = !locked && canCurrentAdminModifyDoc(d);
+
       const filesHtml = [
         d.has_csv ? '<button type="button" class="btn btn-outline btn-xs" data-act="dl-csv" data-id="' + U.escapeHtml(d.doc_id) + '" title="Unduh CSV untuk revisi di generator">CSV</button>' : '',
         d.has_pdf_draft ? '<button type="button" class="btn btn-outline btn-xs" data-act="view-draft" data-id="' + U.escapeHtml(d.doc_id) + '">Draf</button>' : '',
@@ -126,15 +127,14 @@
       ].filter(Boolean).join(' ');
 
       const expTag = d.expiring_soon ? ' <span class="badge badge-warning">⏳ ' + d.days_to_expiry + 'h</span>' : '';
+      const pinRowHtml = d.status_berkas === 'KADALUARSA'
+        ? '<div style="margin-top:3px;"><span class="badge badge-kadaluarsa">📌 PIN KADALUARSA</span></div>'
+        : (d.status_berkas === 'INAKTIF' ? '<div style="margin-top:3px;"><span class="badge badge-inaktif">📌 PIN INAKTIF</span></div>' : '');
       const akredTag = d.is_akreditasi === 'YA'
         ? '<div style="margin-top:4px;"><span class="badge badge-akred">' + U.escapeHtml(d.kode_akreditasi || 'Belum Dipetakan') + '</span> ' +
           (d.jenis_bukti_akreditasi ? '<span class="badge badge-rdows">' + U.escapeHtml(d.jenis_bukti_akreditasi) + '</span>' : '') + '</div>'
         : '';
 
-      const pinRowHtml = d.status_berkas === 'KADALUARSA'
-  ? '<div style="margin-top:3px;"><span class="badge badge-kadaluarsa">📌 PIN KADALUARSA</span></div>'
-  : (d.status_berkas === 'INAKTIF' ? '<div style="margin-top:3px;"><span class="badge badge-inaktif">📌 PIN INAKTIF</span></div>' : '');
-      
       return [
         '<tr>',
         '  <td><div class="doc-number">' + U.escapeHtml(d.nomor_dokumen || '-') + '</div><div class="form-hint">Rev. ' + U.escapeHtml(d.nomor_revisi) + '</div></td>',
@@ -167,10 +167,10 @@
         else if (act === 'view-sah') JDIH.Viewer.open(doc, 'pdf_sah', 'view');
         else if (act === 'detail') JDIH.Catalog.openDetailModal(doc.doc_id, JDIH.State.activeYear);
         else if (act === 'reads') openReadReceiptsModal(doc);
+        else if (act === 'quick-status') openQuickStatusModal(doc);
         else if (act === 'replace') openDocumentModal('replace', doc);
         else if (act === 'revise') openDocumentModal('revise', doc);
         else if (act === 'delete') confirmSoftDelete(doc);
-        else if (act === 'quick-status') openQuickStatusModal(doc);
       });
     });
   }
