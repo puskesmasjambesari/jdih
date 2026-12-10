@@ -162,28 +162,38 @@
   <script>
     document.addEventListener('DOMContentLoaded', async function () {
       const U = JDIH.Utils;
-      const user = await JDIH.Auth.requirePageRole(['ADMIN', 'SUPER_ADMIN']);
-      if (!user) return;
 
-      const isSuper = user.role === 'SUPER_ADMIN';
-      document.getElementById('adminUserSub').textContent =
-        user.nama_lengkap + ' (' + user.username_nip + ') • ' + (isSuper ? 'SUPER ADMIN (Akses Penuh)' : 'ADMIN BIASA (Kelola File & Database)');
-
-      if (isSuper) {
-        document.querySelectorAll('.super-only').forEach(function (el) { el.classList.remove('hidden'); });
+      if (!JDIH.Auth.getToken()) {
+        window.location.href = './index.html?needLogin=1';
+        return;
       }
 
+      let isSuper = false;
+      let activeTab = 'docs';
+
+      function applyAdminHeader(u) {
+        if (!u) return;
+        isSuper = u.role === 'SUPER_ADMIN';
+        document.getElementById('adminUserSub').textContent =
+          u.nama_lengkap + ' (' + u.username_nip + ') • ' + (isSuper ? 'SUPER ADMIN (Akses Penuh)' : 'ADMIN BIASA (Kelola File & Database)');
+        if (isSuper) {
+          document.querySelectorAll('.super-only').forEach(function (el) { el.classList.remove('hidden'); });
+        }
+      }
+
+      applyAdminHeader(JDIH.Auth.getUser());
       document.getElementById('btnChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
       document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
-      document.getElementById('btnNewDoc').addEventListener('click', function () { JDIH.AdminDocs.openDocumentModal('create', null); });
+      document.getElementById('btnNewDoc').addEventListener('click', async function () {
+        await JDIH.API.ensureStandardLoaded();
+        JDIH.AdminDocs.openDocumentModal('create', null);
+      });
 
-      // Filter Tabel Dokumen Admin
       ['adminSearchInput', 'adminFilterKlaster', 'adminFilterStatus', 'adminFilterKlasifikasi'].forEach(function (id) {
         const el = document.getElementById(id);
         if (el) el.addEventListener(id === 'adminSearchInput' ? 'input' : 'change', JDIH.AdminDocs.renderDocsTable);
       });
 
-      // Ekspor & Cetak DID
       function getDidOpts() {
         return {
           klaster: document.getElementById('didKlaster').value,
@@ -194,10 +204,8 @@
       document.getElementById('btnPrintDID').addEventListener('click', function () { JDIH.ExportDID.printDID(JDIH.State.documents, getDidOpts()); });
       document.getElementById('btnExportDIDCsv').addEventListener('click', function () { JDIH.ExportDID.exportCsv(JDIH.State.documents, getDidOpts()); });
 
-      // Navigasi Tab
-      let activeTab = 'docs';
       document.querySelectorAll('#adminTabNav .admin-tab-btn').forEach(function (btn) {
-        btn.addEventListener('click', function () {
+        btn.addEventListener('click', async function () {
           activeTab = btn.dataset.tab;
           document.querySelectorAll('#adminTabNav .admin-tab-btn').forEach(function (b) { b.classList.remove('active'); });
           btn.classList.add('active');
@@ -206,7 +214,8 @@
           if (pane) pane.classList.remove('hidden');
 
           if (activeTab === 'akred') {
-            JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), JDIH.State.activeStandard, JDIH.State.documents, { surveyorMode: false });
+            const stdBundle = await JDIH.API.ensureStandardLoaded();
+            JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), stdBundle, JDIH.State.documents, { surveyorMode: false });
           } else if (isSuper) {
             if (activeTab === 'trash') JDIH.AdminSuper.loadTrashTab();
             else if (activeTab === 'users') JDIH.AdminSuper.loadUsersTab();
@@ -227,36 +236,54 @@
         document.getElementById('didKlaster').innerHTML = opts;
       }
 
-      async function reloadAll(targetYear) {
+      function paintAdminUI() {
+        document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA + ' — Panel Admin';
+        JDIH.API.renderYearSwitcher(
+          document.getElementById('yearSwitcher'),
+          document.getElementById('archiveBanner'),
+          function (yr) { return reloadAll(yr, false); }
+        );
+        populateKlasterDropdowns();
+        JDIH.AdminDocs.init(JDIH.State.documents, function () { return reloadAll(JDIH.State.activeYear, true); });
+      }
+
+      async function reloadAll(targetYear, forceFresh) {
         U.setLoading(true, 'Memuat data Panel Admin...');
         try {
-          await JDIH.API.loadBootstrap(targetYear);
-          document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA + ' — Panel Admin';
-          JDIH.API.renderYearSwitcher(
-            document.getElementById('yearSwitcher'),
-            document.getElementById('archiveBanner'),
-            reloadAll
-          );
-          populateKlasterDropdowns();
-
-          const res = await JDIH.API.call('list_documents', { mode: 'admin' }, { tahun: JDIH.State.activeYear });
-          JDIH.State.documents = res.documents || [];
-          JDIH.AdminDocs.init(JDIH.State.documents, function () { return reloadAll(JDIH.State.activeYear); });
+          const res = await JDIH.API.initWorkspace({
+            tahun: targetYear,
+            mode: 'admin',
+            requireRoles: ['ADMIN', 'SUPER_ADMIN'],
+            wantStandard: true,
+            forceFresh: Boolean(forceFresh),
+            onCachedData: function () {
+              U.setLoading(false);
+              paintAdminUI();
+            }
+          });
+          applyAdminHeader(res.user);
+          paintAdminUI();
 
           if (activeTab === 'akred') {
-            JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), JDIH.State.activeStandard, JDIH.State.documents, { surveyorMode: false });
+            const stdBundle = await JDIH.API.ensureStandardLoaded(res.standard_id);
+            JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), stdBundle, JDIH.State.documents, { surveyorMode: false });
           }
         } catch (err) {
+          if (err.code === 401) { window.location.href = './index.html?needLogin=1'; return; }
+          if (err.code === 403) { window.location.href = './portal.html'; return; }
           U.showToast(err.message || 'Gagal memuat data admin.', 'error');
         } finally {
           U.setLoading(false);
         }
       }
 
-      document.getElementById('btnAdminRefresh').addEventListener('click', function () { reloadAll(JDIH.State.activeYear); });
-      JDIH.AdminSuper.setReloadCallback(function () { return reloadAll(JDIH.State.activeYear); });
+      document.getElementById('btnAdminRefresh').addEventListener('click', function () {
+        JDIH.API.clearAllBrowserCaches();
+        reloadAll(JDIH.State.activeYear, true);
+      });
+      JDIH.AdminSuper.setReloadCallback(function () { return reloadAll(JDIH.State.activeYear, true); });
       JDIH.AIAssistant.mount();
-      await reloadAll();
+      await reloadAll(null, false);
     });
   </script>
 </body>
