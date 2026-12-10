@@ -20,8 +20,8 @@
 
   const DOC_WRITE_ACTIONS = [
     'create_document', 'replace_document', 'revise_document',
-    'soft_delete_document', 'restore_document', 'hard_delete_document',
-    'bulk_remap_akreditasi'
+    'quick_change_status', 'soft_delete_document', 'restore_document',
+    'hard_delete_document', 'bulk_remap_akreditasi'
   ];
 
   const SYS_WRITE_ACTIONS = [
