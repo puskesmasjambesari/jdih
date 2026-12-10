@@ -48,6 +48,12 @@
     startIdleWatcher();
   }
 
+  function syncVerifiedUser(user) {
+    if (!user) return;
+    sessionStorage.setItem(USER_KEY, JSON.stringify(user));
+    startIdleWatcher();
+  }
+  
   function clearLocalSession() {
     sessionStorage.removeItem(TOKEN_KEY);
     sessionStorage.removeItem(USER_KEY);
@@ -301,6 +307,7 @@
     verifySessionWithServer: verifySessionWithServer,
     requirePageRole: requirePageRole,
     openLoginModal: openLoginModal,
-    openChangePasswordModal: openChangePasswordModal
+    openChangePasswordModal: openChangePasswordModal,
+    syncVerifiedUser: syncVerifiedUser
   };
 })(window);
