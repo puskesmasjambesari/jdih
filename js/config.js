@@ -10,7 +10,7 @@
 
   const CONFIG = {
     // 1. WAJIB ISI: URL Web App Google Apps Script (/exec) hasil Deploy Batch 3
-    GAS_API_URL: 'https://script.google.com/macros/s/AKfycbxJLvF__abBpQm0THvOoMg2euBr5UY29dcy6VR2HDX0TbGgHCZ088nbDg1vL1H9x45xNA/exec',
+    GAS_API_URL: 'https://script.google.com/macros/s/AKfycbxZLO_oOGgZAsVDrP3rFBBtHiXg_Bex8EznlW2zE0htRCth9wJAs7kF8Kx8WmS4T4RNcw/exec',
 
     // 2. OPSIONAL (ISI JIKA WORKER SUDAH AKTIF): URL Cloudflare Worker AI Read-Only Batch 4
     AI_WORKER_URL: 'https://jdih-puskesmas-ai.sip-puskesmas-jambesari.workers.dev',
