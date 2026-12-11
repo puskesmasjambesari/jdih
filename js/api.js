@@ -1,9 +1,10 @@
 /**
  * ============================================================================
- * FILE: js/api.js (Versi Utuh v3.0)
+ * FILE: js/api.js (Versi Utuh v3.1)
  * Klien API GAS (Anti-CORS), Bundled initWorkspace (3-in-1),
- * Edge Cache Cloudflare (Publik), LocalStorage Cache v3 (24 Jam),
- * SWR SessionStorage, State Wajib Baca, Helper Bidang/Sub-Unit & Generator Links
+ * Edge Cache Cloudflare (Publik), LocalStorage Cache v3.1 (24 Jam),
+ * SWR SessionStorage, State Wajib Baca, Helper Bidang/Sub-Unit,
+ * Generator Links & Master Ruangan Distribusi Fisik
  * ============================================================================
  */
 
@@ -12,10 +13,10 @@
 
   const JDIH = global.JDIH;
   const YEAR_STORAGE_KEY = 'JDIH_SELECTED_YEAR';
-  const REFS_CACHE_KEY = 'JDIH_CACHE_REFS_v3';
-  const STD_CACHE_PREFIX = 'JDIH_CACHE_STD_v3_';
-  const ORG_CACHE_PREFIX = 'JDIH_CACHE_ORG_v3_';
-  const SWR_DOCS_PREFIX = 'JDIH_SWR_DOCS_v3_';
+  const REFS_CACHE_KEY = 'JDIH_CACHE_REFS_v31';
+  const STD_CACHE_PREFIX = 'JDIH_CACHE_STD_v31_';
+  const ORG_CACHE_PREFIX = 'JDIH_CACHE_ORG_v31_';
+  const SWR_DOCS_PREFIX = 'JDIH_SWR_DOCS_v31_';
 
   const REFS_TTL_MS = 24 * 60 * 60 * 1000; // 24 jam
   const SWR_TTL_MS = 10 * 60 * 1000;       // 10 menit
@@ -23,7 +24,9 @@
   const DOC_WRITE_ACTIONS = [
     'create_document', 'replace_document', 'revise_document',
     'quick_change_status', 'soft_delete_document', 'restore_document',
-    'hard_delete_document', 'bulk_remap_akreditasi'
+    'hard_delete_document', 'bulk_remap_akreditasi',
+    'record_review', 'save_physical_distribution',
+    'update_physical_copy_status', 'sync_register_book'
   ];
 
   const SYS_WRITE_ACTIONS = [
@@ -34,7 +37,7 @@
     'save_crosswalk', 'delete_crosswalk', 'save_notification_settings'
   ];
 
-  // Pastikan seluruh properti State v3.0 selalu terdefinisi
+  // Pastikan seluruh properti State v3.1 selalu terdefinisi
   JDIH.State.orgStructures = JDIH.State.orgStructures || [];
   JDIH.State.activeOrgStructure = JDIH.State.activeOrgStructure || null;
   JDIH.State.userReadDocIds = JDIH.State.userReadDocIds || [];
@@ -144,9 +147,6 @@
     }).catch(function () {});
   }
 
-  /**
-   * Tandai doc_id sebagai sudah dibaca secara lokal & pancarkan event agar Papan Wajib Baca langsung ter-update
-   */
   function markDocReadLocal(docId) {
     const id = String(docId || '').trim();
     if (!id) return;
@@ -234,7 +234,7 @@
   }
 
   /**
-   * 3-in-1 Workspace Loader (Edge Cache Publik + SWR + LocalStorage v3 + Status Baca User)
+   * 3-in-1 Workspace Loader (Edge Cache Publik + SWR + LocalStorage v3.1 + Status Baca User)
    */
   async function initWorkspace(opts) {
     const cfg = Object.assign({
@@ -425,7 +425,7 @@
   }
 
   /* ==========================================================================
-   * HELPER STRUKTUR ORGANISASI & PINTASAN GENERATOR DOKUMEN (v3.0)
+   * HELPER STRUKTUR ORGANISASI, GENERATOR LINKS & RUANGAN DISTRIBUSI (v3.1)
    * ========================================================================== */
   function getOrgMeta() {
     const st = JDIH.State.activeOrgStructure && JDIH.State.activeOrgStructure.structure;
@@ -467,10 +467,6 @@
     return found && Array.isArray(found.sub_units) ? found.sub_units : [];
   }
 
-  /**
-   * Mengembalikan daftar tautan pintas aplikasi Generator Dokumen (SOP, KAP/KAK, Mutu/Regulasi)
-   * yang URL-nya telah diisi pada Referensi Master kategori GENERATOR_LINK
-   */
   function getGeneratorLinks() {
     const list = (JDIH.State.referensi && JDIH.State.referensi.GENERATOR_LINK) || [];
     return list
@@ -485,6 +481,35 @@
           url: String(g.keterangan).trim()
         };
       });
+  }
+
+  /**
+   * Mengembalikan daftar ruangan/unit pelayanan untuk pelacakan Distribusi Fisik (v3.1)
+   */
+  function getDistributionRooms() {
+    const list = (JDIH.State.referensi && JDIH.State.referensi.RUANGAN_DISTRIBUSI) || [];
+    const active = list
+      .filter(function (r) { return String(r.aktif || 'YA').toUpperCase() === 'YA' && r.nilai; })
+      .map(function (r) {
+        return { kode: r.kode, nama: r.nilai, keterangan: r.keterangan || '' };
+      });
+
+    if (active.length > 0) return active;
+
+    return [
+      { kode: 'RUANG_TU', nama: 'Ruang Tata Usaha & Manajemen', keterangan: '' },
+      { kode: 'RUANG_MUTU', nama: 'Ruang Tim Mutu / Pengendali Dokumen', keterangan: '' },
+      { kode: 'RUANG_PENDAFTARAN', nama: 'Loket Pendaftaran & Rekam Medis', keterangan: '' },
+      { kode: 'RUANG_UGD', nama: 'Ruang UGD / Tindakan Gawat Darurat', keterangan: '' },
+      { kode: 'RUANG_POLI_UMUM', nama: 'Poli Umum / Layanan Klaster 3', keterangan: '' },
+      { kode: 'RUANG_KIA_KB', nama: 'Poli KIA, KB & Layanan Klaster 2', keterangan: '' },
+      { kode: 'RUANG_GIGI', nama: 'Poli Kesehatan Gigi & Mulut', keterangan: '' },
+      { kode: 'RUANG_FARMASI', nama: 'Ruang Farmasi & Gudang Obat', keterangan: '' },
+      { kode: 'RUANG_LAB', nama: 'Ruang Laboratorium', keterangan: '' },
+      { kode: 'RUANG_PERSALINAN', nama: 'Ruang Persalinan / Rawat Inap / PONED', keterangan: '' },
+      { kode: 'RUANG_GIZI_P2', nama: 'Ruang Gizi, Imunisasi, P2P & Kesling', keterangan: '' },
+      { kode: 'RUANG_PUSTU', nama: 'Pustu / Polindes / Jaringan Pelayanan', keterangan: '' }
+    ];
   }
 
   async function callAIWorker(body) {
@@ -585,6 +610,7 @@
     getOrgLevel1List: getOrgLevel1List,
     getOrgSubUnits: getOrgSubUnits,
     getGeneratorLinks: getGeneratorLinks,
+    getDistributionRooms: getDistributionRooms,
     markDocReadLocal: markDocReadLocal,
     clearAllBrowserCaches: clearAllBrowserCaches,
     callAIWorker: callAIWorker,
