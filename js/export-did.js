@@ -1,7 +1,8 @@
 /**
  * ============================================================================
- * FILE: js/export-did.js
- * Ekspor & Cetak Daftar Induk Dokumen (DID) ke CSV/Excel dan Cetak A4/F4
+ * FILE: js/export-did.js (Versi Utuh Patch 2C)
+ * Ekspor & Cetak Daftar Induk Dokumen (DID) dengan Label Dinamis Bidang/Klaster
+ * + Filter Sub-Unit/Program ke CSV/Excel dan Cetak Lanskap A4/F4
  * ============================================================================
  */
 
@@ -15,11 +16,13 @@
     return (docs || []).filter(function (d) {
       if (String(d.status_berkas).toUpperCase() === 'DIHAPUS') return false;
       if (o.klaster && o.klaster !== 'ALL' && d.klaster !== o.klaster) return false;
+      if (o.subUnit && o.subUnit !== 'ALL' && String(d.sub_unit_program || '').trim() !== o.subUnit) return false;
       if (o.status && o.status !== 'ALL' && String(d.status_berkas).toUpperCase() !== o.status) return false;
       if (o.akreditasiOnly && String(d.is_akreditasi).toUpperCase() !== 'YA') return false;
       return true;
     }).sort(function (a, b) {
       return String(a.klaster).localeCompare(String(b.klaster)) ||
+             String(a.sub_unit_program || '').localeCompare(String(b.sub_unit_program || '')) ||
              String(a.jenis_dokumen).localeCompare(String(b.jenis_dokumen)) ||
              String(a.nomor_dokumen).localeCompare(String(b.nomor_dokumen));
     });
@@ -37,9 +40,10 @@
       return;
     }
 
+    const orgMeta = JDIH.API.getOrgMeta();
     const headers = [
       'No', 'Nomor Dokumen', 'Judul Dokumen', 'Jenis Dokumen', 'Revisi',
-      'Klaster', 'Sub Unit/Program', 'Klasifikasi', 'Status',
+      orgMeta.label1, orgMeta.label2, 'Klasifikasi', 'Status',
       'Tanggal Terbit', 'Tanggal Efektif', 'Tanggal Kadaluarsa',
       'Akreditasi', 'Kode Instrumen', 'Jenis Bukti', 'Lokasi Simpan', 'Format Tersedia'
     ];
@@ -88,8 +92,15 @@
       document.body.appendChild(printRoot);
     }
 
+    const orgMeta = JDIH.API.getOrgMeta();
     const tahun = JDIH.State.activeYear || new Date().getFullYear();
-    const scopeLabel = (opts && opts.klaster && opts.klaster !== 'ALL') ? opts.klaster : 'Seluruh Klaster';
+    let scopeLabel = (opts && opts.klaster && opts.klaster !== 'ALL')
+      ? opts.klaster
+      : ('Seluruh ' + orgMeta.label1);
+    if (opts && opts.subUnit && opts.subUnit !== 'ALL') {
+      scopeLabel += ' › ' + opts.subUnit;
+    }
+
     const user = JDIH.Auth.getUser();
     const tglCetak = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
 
@@ -101,7 +112,7 @@
         '  <td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong></td>',
         '  <td>' + U.escapeHtml(d.jenis_dokumen) + '</td>',
         '  <td style="text-align:center;">' + U.escapeHtml(d.nomor_revisi) + '</td>',
-        '  <td>' + U.escapeHtml(d.klaster) + '</td>',
+        '  <td>' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? '<br><small>' + U.escapeHtml(d.sub_unit_program) + '</small>' : '') + '</td>',
         '  <td style="text-align:center;">' + U.escapeHtml(d.klasifikasi_keamanan) + '</td>',
         '  <td style="text-align:center;">' + U.escapeHtml(d.status_berkas) + '</td>',
         '  <td style="text-align:center;">' + U.formatDateID(d.tanggal_terbit) + '</td>',
@@ -124,7 +135,7 @@
       '    <thead>',
       '      <tr>',
       '        <th style="width:28px;">No</th><th>Nomor Dokumen</th><th>Judul Dokumen</th><th>Jenis</th>',
-      '        <th>Rev</th><th>Klaster</th><th>Klasifikasi</th><th>Status</th>',
+      '        <th>Rev</th><th>' + U.escapeHtml(orgMeta.label1) + ' / ' + U.escapeHtml(orgMeta.label2) + '</th><th>Klasifikasi</th><th>Status</th>',
       '        <th>Terbit</th><th>Kadaluarsa</th><th>Kode EP</th>',
       '      </tr>',
       '    </thead>',
