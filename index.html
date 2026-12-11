@@ -34,7 +34,6 @@
   <div id="archiveBanner" class="archive-banner hidden"></div>
 
   <main class="page-container">
-    <!-- Panel Hasil Verifikasi QR Code Cetakan (Otomatis tampil bila URL mengandung ?verify=DOC-...) -->
     <section id="qrVerifyBanner" class="hidden"></section>
 
     <section class="hero-box">
@@ -49,8 +48,9 @@
 
     <div id="pubKlasterPills" class="cluster-pills"></div>
 
-    <div class="filter-bar" style="grid-template-columns:2fr 1fr 1fr auto;">
+    <div class="filter-bar">
       <input type="text" id="pubSearch" class="input" placeholder="Cari nomor surat, judul regulasi, SOP, atau kode EP...">
+      <select id="pubSubUnit" class="select"></select>
       <select id="pubJenis" class="select"></select>
       <select id="pubStatus" class="select">
         <option value="ALL">Semua Dokumen Publik</option>
@@ -133,6 +133,7 @@
           catalog = JDIH.Catalog.create({
             pillsEl: document.getElementById('pubKlasterPills'),
             searchEl: document.getElementById('pubSearch'),
+            subUnitEl: document.getElementById('pubSubUnit'),
             jenisEl: document.getElementById('pubJenis'),
             statusEl: document.getElementById('pubStatus'),
             resetBtnEl: document.getElementById('pubReset'),
