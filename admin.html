@@ -45,6 +45,8 @@
     <nav class="admin-tabs" id="adminTabNav">
       <button type="button" class="admin-tab-btn active" data-tab="docs">📑 Kelola Dokumen</button>
       <button type="button" class="admin-tab-btn" data-tab="akred">🏅 Pohon Akreditasi</button>
+      <button type="button" class="admin-tab-btn" data-tab="control">🗂️ Kendali &amp; Register</button>
+      <button type="button" class="admin-tab-btn" data-tab="surveyor">📁 Meja Surveior</button>
       <button type="button" class="admin-tab-btn" data-tab="remap">🔀 Pemetaan Ulang</button>
       <button type="button" class="admin-tab-btn" data-tab="compliance">📋 Kepatuhan Baca</button>
       <button type="button" class="admin-tab-btn" data-tab="did">🖨️ DID, Stiker QR &amp; BA</button>
@@ -63,7 +65,7 @@
       <div class="card">
         <div class="card-header">
           <div>
-            <h3 class="card-title">Daftar Kendali Dokumen (3 Format + Dual Mode Replace/Revisi + Quick Status)</h3>
+            <h3 class="card-title">Daftar Kendali Dokumen (3 Format + Dual Mode Replace/Revisi + Tinjau/Fisik)</h3>
             <div class="form-hint" id="adminDocsCount">Memuat...</div>
           </div>
           <button type="button" class="btn btn-primary" id="btnNewDoc">➕ Unggah Dokumen Baru</button>
@@ -113,7 +115,13 @@
     <!-- TAB 2: POHON AKREDITASI 5 TINGKAT + GAP ANALYSIS RTM -->
     <section class="admin-pane hidden" id="pane-akred"><div id="adminAkredTreeRoot"></div></section>
 
-    <!-- TAB 3: PEMETAAN ULANG AKREDITASI MASSAL -->
+    <!-- TAB 3 (v3.1): KENDALI & REGISTER (TINJAUAN BERKALA, DISTRIBUSI FISIK & BUKU REGISTER) -->
+    <section class="admin-pane hidden" id="pane-control"><div id="adminControlContainer"></div></section>
+
+    <!-- TAB 4 (v3.1): PAKET MEJA SURVEIOR DRIVE -->
+    <section class="admin-pane hidden" id="pane-surveyor"><div id="adminSurveyorContainer"></div></section>
+
+    <!-- TAB 5: PEMETAAN ULANG AKREDITASI MASSAL -->
     <section class="admin-pane hidden" id="pane-remap">
       <div class="card">
         <div class="card-header"><h3 class="card-title">🔀 Pemetaan Ulang Kode Akreditasi Massal</h3></div>
@@ -121,7 +129,7 @@
       </div>
     </section>
 
-    <!-- TAB 4: MATRIKS KEPATUHAN BACA / BUKTI SOSIALISASI (v3.0) -->
+    <!-- TAB 6: MATRIKS KEPATUHAN BACA / BUKTI SOSIALISASI -->
     <section class="admin-pane hidden" id="pane-compliance">
       <div class="card">
         <div class="card-header">
@@ -134,7 +142,7 @@
       </div>
     </section>
 
-    <!-- TAB 5: EKSPOR DID, STIKER QR MASSAL A4 & BERITA ACARA PENARIKAN/PEMUSNAHAN -->
+    <!-- TAB 7: EKSPOR DID, STIKER QR MASSAL A4 & BERITA ACARA PENARIKAN/PEMUSNAHAN -->
     <section class="admin-pane hidden" id="pane-did">
       <div class="card" style="margin-bottom:16px;">
         <div class="card-header"><h3 class="card-title">🖨️ 1. Generator Daftar Induk Dokumen (DID) — Excel/CSV &amp; Cetak A4/F4</h3></div>
@@ -183,7 +191,7 @@
       </div>
     </section>
 
-    <!-- TAB 6-13: KHUSUS SUPER ADMIN -->
+    <!-- TAB 8-15: KHUSUS SUPER ADMIN -->
     <section class="admin-pane hidden" id="pane-trash"><div class="card"><div class="card-header"><h3 class="card-title">🗑️ Kotak Sampah (Soft Delete — Pulihkan atau Hapus Permanen)</h3></div><div class="card-body" id="superTrashContainer"></div></div></section>
     <section class="admin-pane hidden" id="pane-users"><div class="card"><div class="card-header"><h3 class="card-title">👥 Manajemen Akun Pengguna (RBAC, Plafon Akses &amp; Impor CSV)</h3></div><div class="card-body" id="superUsersContainer"></div></div></section>
     <section class="admin-pane hidden" id="pane-years"><div id="superYearsContainer"></div></section>
@@ -204,6 +212,7 @@
   <script src="./js/akreditasi-tree.js"></script>
   <script src="./js/ai-assistant.js"></script>
   <script src="./js/export-did.js"></script>
+  <script src="./js/admin-control.js"></script>
   <script src="./js/admin-docs.js"></script>
   <script src="./js/admin-super.js"></script>
   <script>
@@ -334,6 +343,10 @@
           if (activeTab === 'akred') {
             const stdBundle = await JDIH.API.ensureStandardLoaded();
             JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), stdBundle, JDIH.State.documents, { surveyorMode: false });
+          } else if (activeTab === 'control') {
+            JDIH.AdminControl.loadControlHub();
+          } else if (activeTab === 'surveyor') {
+            JDIH.AdminControl.loadSurveyorTab();
           } else if (activeTab === 'compliance') {
             JDIH.AdminDocs.loadComplianceTab();
           } else if (activeTab === 'did') {
@@ -382,6 +395,10 @@
           if (activeTab === 'akred') {
             const stdBundle = await JDIH.API.ensureStandardLoaded(res.standard_id);
             JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), stdBundle, JDIH.State.documents, { surveyorMode: false });
+          } else if (activeTab === 'control') {
+            JDIH.AdminControl.loadControlHub();
+          } else if (activeTab === 'surveyor') {
+            JDIH.AdminControl.loadSurveyorTab();
           } else if (activeTab === 'compliance') {
             JDIH.AdminDocs.loadComplianceTab();
           }
@@ -399,6 +416,7 @@
         reloadAll(JDIH.State.activeYear, true);
       });
       JDIH.AdminSuper.setReloadCallback(function () { return reloadAll(JDIH.State.activeYear, true); });
+      JDIH.AdminControl.setReloadCallback(function () { return reloadAll(JDIH.State.activeYear, true); });
       JDIH.AIAssistant.mount();
       await reloadAll(null, false);
     });
