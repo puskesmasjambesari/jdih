@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * FILE: js/catalog.js
- * Mesin Katalog Dokumen, Filter Multi-Kriteria, Klaster ILP Pills, Paginasi,
- * Pin Peringatan Kadaluarsa/Inaktif, Modal Detail + Riwayat Versi & QR Code
+ * FILE: js/catalog.js (Versi Utuh Patch 2C)
+ * Mesin Katalog Dokumen dengan Label Dinamis (Bidang/Klaster + Sub-Unit Cascading),
+ * Pin Peringatan Kadaluarsa/Inaktif, Kunci Unduh, Modal Detail + Riwayat Versi & QR
  * ============================================================================
  */
 
@@ -30,6 +30,7 @@
     const cfg = Object.assign({
       pillsEl: null,
       searchEl: null,
+      subUnitEl: null,
       jenisEl: null,
       klasifikasiEl: null,
       statusEl: null,
@@ -49,17 +50,77 @@
       page: 1
     };
 
-    function populateFilterOptions() {
-      const refs = JDIH.State.referensi || {};
+    function populateSubUnitFilter() {
+      if (!cfg.subUnitEl) return;
+      const U = JDIH.Utils;
+      const orgMeta = JDIH.API.getOrgMeta();
+      const prevVal = cfg.subUnitEl.value || 'ALL';
+      let html = '<option value="ALL">Semua ' + U.escapeHtml(orgMeta.label2) + '</option>';
 
-      // 1. Pintasan Filter Klaster ILP
+      if (state.selectedKlaster === 'ALL') {
+        const grouped = JDIH.API.getOrgSubUnits('ALL');
+        grouped.forEach(function (g) {
+          if (!g.subUnits || g.subUnits.length === 0) return;
+          html += '<optgroup label="' + U.escapeHtml(g.parentName) + '">';
+          g.subUnits.forEach(function (sub) {
+            html += '<option value="' + U.escapeHtml(sub.nama_unit) + '">' + U.escapeHtml(sub.nama_unit) + '</option>';
+          });
+          html += '</optgroup>';
+        });
+      } else {
+        const subs = JDIH.API.getOrgSubUnits(state.selectedKlaster);
+        subs.forEach(function (sub) {
+          html += '<option value="' + U.escapeHtml(sub.nama_unit) + '">' + U.escapeHtml(sub.nama_unit) + '</option>';
+        });
+      }
+
+      // Sertakan nilai sub_unit_program historis yang mungkin sudah ada di dokumen tetapi tidak ada di master baru
+      const knownValues = {};
+      cfg.subUnitEl.innerHTML = html;
+      Array.from(cfg.subUnitEl.options).forEach(function (o) { knownValues[o.value] = true; });
+      const extraSubs = [];
+      state.allDocs.forEach(function (d) {
+        const s = String(d.sub_unit_program || '').trim();
+        if (!s || knownValues[s]) return;
+        if (state.selectedKlaster !== 'ALL' && String(d.klaster) !== state.selectedKlaster) return;
+        knownValues[s] = true;
+        extraSubs.push(s);
+      });
+      if (extraSubs.length > 0) {
+        let extraHtml = '<optgroup label="Lainnya (Data Historis)">';
+        extraSubs.sort().forEach(function (s) {
+          extraHtml += '<option value="' + U.escapeHtml(s) + '">' + U.escapeHtml(s) + '</option>';
+        });
+        extraHtml += '</optgroup>';
+        cfg.subUnitEl.innerHTML += extraHtml;
+      }
+
+      // Pertahankan pilihan sebelumnya jika masih tersedia
+      if (Array.from(cfg.subUnitEl.options).some(function (o) { return o.value === prevVal; })) {
+        cfg.subUnitEl.value = prevVal;
+      } else {
+        cfg.subUnitEl.value = 'ALL';
+      }
+    }
+
+    function populateFilterOptions() {
+      const U = JDIH.Utils;
+      const refs = JDIH.State.referensi || {};
+      const orgMeta = JDIH.API.getOrgMeta();
+      const level1List = JDIH.API.getOrgLevel1List();
+
+      // 1. Pintasan Filter Level 1 (Klaster / Bidang Dinamis)
       if (cfg.pillsEl) {
-        const klasters = refs.KLASTER || [];
-        let html = '<button type="button" class="pill-btn' + (state.selectedKlaster === 'ALL' ? ' active' : '') + '" data-klaster="ALL">Semua Klaster</button>';
-        klasters.forEach(function (k) {
-          const val = JDIH.Utils.escapeHtml(k.nilai);
-          const act = state.selectedKlaster === k.nilai ? ' active' : '';
-          html += '<button type="button" class="pill-btn' + act + '" data-klaster="' + val + '">' + val + '</button>';
+        const validNames = level1List.map(function (u) { return u.nama_unit; });
+        if (state.selectedKlaster !== 'ALL' && validNames.indexOf(state.selectedKlaster) === -1) {
+          state.selectedKlaster = 'ALL';
+        }
+
+        let html = '<button type="button" class="pill-btn' + (state.selectedKlaster === 'ALL' ? ' active' : '') + '" data-klaster="ALL">Semua ' + U.escapeHtml(orgMeta.label1) + '</button>';
+        level1List.forEach(function (u) {
+          const val = U.escapeHtml(u.nama_unit);
+          const act = state.selectedKlaster === u.nama_unit ? ' active' : '';
+          html += '<button type="button" class="pill-btn' + act + '" data-klaster="' + val + '" title="' + U.escapeHtml(u.keterangan || '') + '">' + val + '</button>';
         });
         cfg.pillsEl.innerHTML = html;
 
@@ -69,22 +130,32 @@
             state.page = 1;
             cfg.pillsEl.querySelectorAll('.pill-btn').forEach(function (b) { b.classList.remove('active'); });
             btn.classList.add('active');
+            if (cfg.subUnitEl) cfg.subUnitEl.value = 'ALL';
+            populateSubUnitFilter();
             applyFilters();
           });
         });
       }
 
-      // 2. Dropdown Jenis Dokumen
+      // 2. Dropdown Cascading Sub-Unit / Program (Level 2)
+      populateSubUnitFilter();
+
+      // 3. Dropdown Jenis Dokumen
       if (cfg.jenisEl) {
+        const prevJ = cfg.jenisEl.value || 'ALL';
         const jenisList = refs.JENIS_DOKUMEN || [];
         cfg.jenisEl.innerHTML = '<option value="ALL">Semua Jenis Dokumen</option>' +
           jenisList.map(function (j) {
-            return '<option value="' + JDIH.Utils.escapeHtml(j.nilai) + '">' + JDIH.Utils.escapeHtml(j.nilai) + '</option>';
+            return '<option value="' + U.escapeHtml(j.nilai) + '">' + U.escapeHtml(j.nilai) + '</option>';
           }).join('');
+        if (Array.from(cfg.jenisEl.options).some(function (o) { return o.value === prevJ; })) {
+          cfg.jenisEl.value = prevJ;
+        }
       }
 
-      // 3. Dropdown Klasifikasi Keamanan (khusus portal internal)
+      // 4. Dropdown Klasifikasi Keamanan (khusus portal internal)
       if (cfg.klasifikasiEl) {
+        const prevK = cfg.klasifikasiEl.value || 'ALL';
         cfg.klasifikasiEl.innerHTML = [
           '<option value="ALL">Semua Klasifikasi</option>',
           '<option value="BIASA">Biasa (Publik / JDIH)</option>',
@@ -92,23 +163,27 @@
           '<option value="RAHASIA">Rahasia</option>',
           '<option value="SANGAT_RAHASIA">Sangat Rahasia</option>'
         ].join('');
+        cfg.klasifikasiEl.value = prevK;
       }
     }
 
     function setDocuments(docs) {
       state.allDocs = Array.isArray(docs) ? docs : [];
       state.page = 1;
+      populateSubUnitFilter();
       applyFilters();
     }
 
     function applyFilters() {
       const q = cfg.searchEl ? cfg.searchEl.value.trim().toLowerCase() : '';
+      const subUnit = cfg.subUnitEl ? cfg.subUnitEl.value : 'ALL';
       const jenis = cfg.jenisEl ? cfg.jenisEl.value : 'ALL';
       const klas = cfg.klasifikasiEl ? cfg.klasifikasiEl.value : 'ALL';
       const status = cfg.statusEl ? cfg.statusEl.value : 'ALL';
 
       state.filteredDocs = state.allDocs.filter(function (d) {
         if (state.selectedKlaster !== 'ALL' && String(d.klaster) !== state.selectedKlaster) return false;
+        if (subUnit !== 'ALL' && String(d.sub_unit_program || '').trim() !== subUnit) return false;
         if (jenis !== 'ALL' && String(d.jenis_dokumen) !== jenis) return false;
         if (klas !== 'ALL' && String(d.klasifikasi_keamanan).toUpperCase() !== klas) return false;
         if (status !== 'ALL') {
@@ -140,6 +215,7 @@
 
       const start = (state.page - 1) * cfg.pageSize;
       const pageItems = state.filteredDocs.slice(start, start + cfg.pageSize);
+      const orgMeta = JDIH.API.getOrgMeta();
 
       if (cfg.countEl) {
         cfg.countEl.textContent = 'Menampilkan ' + pageItems.length + ' dari ' + total + ' dokumen (Total tersedia: ' + state.allDocs.length + ')';
@@ -152,7 +228,7 @@
           '<div class="empty-state" style="grid-column:1/-1;">',
           '  <div style="font-size:28px;margin-bottom:6px;">📂</div>',
           '  <strong>Tidak ada dokumen yang cocok dengan filter saat ini.</strong>',
-          '  <div class="form-hint">Coba ubah kata kunci pencarian, pilih klaster lain, atau ganti tahun dokumen di bilah atas.</div>',
+          '  <div class="form-hint">Coba ubah kata kunci pencarian, pilih ' + JDIH.Utils.escapeHtml(orgMeta.label1.toLowerCase()) + ' / ' + JDIH.Utils.escapeHtml(orgMeta.label2.toLowerCase()) + ' lain, atau ganti tahun dokumen di bilah atas.</div>',
           '</div>'
         ].join('');
         renderPagination(total, totalPages);
@@ -200,7 +276,7 @@
           '    <h3 class="doc-title">' + U.escapeHtml(d.judul_dokumen) + '</h3>',
           '    <div class="doc-meta" style="margin-top:8px;">',
           '      <span>📁 ' + U.escapeHtml(d.jenis_dokumen) + '</span>',
-          '      <span>🏷️ ' + U.escapeHtml(d.klaster) + '</span>',
+          '      <span>🏷️ ' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? ' › ' + U.escapeHtml(d.sub_unit_program) : '') + '</span>',
           '      <span>🔄 Rev. ' + U.escapeHtml(d.nomor_revisi) + '</span>',
           '      <span>📅 Terbit: ' + U.formatDateID(d.tanggal_terbit) + '</span>',
           (d.tanggal_kadaluarsa ? '<span>🗓️ Berlaku s.d.: ' + U.formatDateID(d.tanggal_kadaluarsa) + '</span>' : ''),
@@ -278,7 +354,7 @@
           }, 180);
         });
       }
-      [cfg.jenisEl, cfg.klasifikasiEl, cfg.statusEl].forEach(function (el) {
+      [cfg.subUnitEl, cfg.jenisEl, cfg.klasifikasiEl, cfg.statusEl].forEach(function (el) {
         if (el) {
           el.addEventListener('change', function () {
             state.page = 1;
@@ -291,6 +367,7 @@
           state.selectedKlaster = 'ALL';
           state.page = 1;
           if (cfg.searchEl) cfg.searchEl.value = '';
+          if (cfg.subUnitEl) cfg.subUnitEl.value = 'ALL';
           if (cfg.jenisEl) cfg.jenisEl.value = 'ALL';
           if (cfg.klasifikasiEl) cfg.klasifikasiEl.value = 'ALL';
           if (cfg.statusEl) cfg.statusEl.value = cfg.defaultStatus || 'ALL';
@@ -324,6 +401,7 @@
       const versions = res.versions || [];
       const user = JDIH.Auth.getUser();
       const isAdmin = JDIH.Auth.isAdmin();
+      const orgMeta = JDIH.API.getOrgMeta();
 
       let modal = document.getElementById('jdihDetailModal');
       if (!modal) {
@@ -338,7 +416,7 @@
 
       const readReceiptSection = (user && d.status_berkas === 'AKTIF') ? [
         '<div style="margin-top:12px;padding:10px 12px;border-radius:8px;background:#f0fdf4;border:1px solid #86efac;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;">',
-        '  <div><strong>Konfirmasi Baca Karyawan:</strong> ' + (res.user_has_read ? '<span style="color:#15803d;font-weight:700;">✅ Anda telah mengonfirmasi membaca dokumen ini.</span>' : 'Konfirmasikan bahwa Anda telah membaca & memahami dokumen terkendali ini.') + '</div>',
+        '  <div><strong>Konfirmasi Baca Karyawan:</strong> ' + (res.user_has_read ? '<span style="color:#15803d;font-weight:700;">✅ Anda telah mengonfirmasi membaca dokumen ini.</span>' : 'Konfirmasikan bahwa Anda telah membaca &amp; memahami dokumen terkendali ini.') + '</div>',
         (!res.user_has_read ? '<button type="button" class="btn btn-success btn-sm" id="btnConfirmRead">✅ Saya Telah Membaca Dokumen Ini</button>' : ''),
         '</div>'
       ].join('') : '';
@@ -390,7 +468,7 @@
         '      <table class="data-table">',
         '        <tbody>',
         '          <tr><th style="width:210px;">Jenis Dokumen</th><td>' + U.escapeHtml(d.jenis_dokumen) + '</td></tr>',
-        '          <tr><th>Klaster / Unit Program</th><td>' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? ' — ' + U.escapeHtml(d.sub_unit_program) : '') + '</td></tr>',
+        '          <tr><th>' + U.escapeHtml(orgMeta.label1) + ' / ' + U.escapeHtml(orgMeta.label2) + '</th><td>' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? ' — <strong>' + U.escapeHtml(d.sub_unit_program) + '</strong>' : '') + '</td></tr>',
         '          <tr><th>Tanggal Terbit / Efektif / Berlaku</th><td>Terbit: <strong>' + U.formatDateID(d.tanggal_terbit) + '</strong> | Efektif: <strong>' + U.formatDateID(d.tanggal_efektif) + '</strong> | Kadaluarsa: <strong>' + U.formatDateID(d.tanggal_kadaluarsa) + '</strong></td></tr>',
         '          <tr><th>Pemetaan Akreditasi</th><td>' + (d.is_akreditasi === 'YA'
           ? '<span class="badge badge-akred">' + U.escapeHtml(d.kode_akreditasi || 'Belum dipetakan') + '</span> ' +
