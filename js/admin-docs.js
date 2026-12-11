@@ -1,13 +1,12 @@
 /**
  * ============================================================================
- * FILE: js/admin-docs.js (Versi Utuh v3.0)
+ * FILE: js/admin-docs.js (Versi Utuh v3.1)
  * Modul Operasional Admin & Super Admin:
- * - CRUD 3 File + Auto-Nomor & OCR + Smart Picker Akreditasi
+ * - CRUD 3 File + Auto-Nomor & OCR + Fallback Nomor (hanya jika tanpa nomor bawaan)
  * - Cascading Dropdown Bidang/Klaster -> Sub-Unit/Program (Label Dinamis)
  * - Dual Mode Koreksi/Replace vs Revisi Versi Baru + Jembatan Generator CSV
- * - Quick Status + Pin, Plafon Keamanan Admin, Soft Delete & Remap Massal
- * - Tab Matriks Kepatuhan Baca (Bukti Sosialisasi)
- * - Panel Stiker QR Massal A4 & Berita Acara Penarikan/Pemusnahan
+ * - Quick Status + Pin, Tombol Cepat Tinjau Berkala & Distribusi Fisik Ruangan
+ * - Tab Matriks Kepatuhan Baca + Panel Stiker QR Massal A4 & Berita Acara (Rata Kiri)
  * ============================================================================
  */
 
@@ -29,7 +28,7 @@
     selectedFiles: { csv: null, pdf_draft: null, pdf_sah: null },
     akredTags: [],
     lastComplianceData: null,
-    complianceSubTab: 'docs', // 'docs' | 'users'
+    complianceSubTab: 'docs',
     baTrashCache: []
   };
 
@@ -181,6 +180,8 @@
         '    <div style="display:flex;gap:4px;flex-wrap:wrap;">',
         '      <button type="button" class="btn btn-outline btn-xs" data-act="detail" data-id="' + U.escapeHtml(d.doc_id) + '">Detail</button>',
         '      <button type="button" class="btn btn-outline btn-xs" data-act="reads" data-id="' + U.escapeHtml(d.doc_id) + '" title="Lihat Rekap Konfirmasi Baca">Baca</button>',
+        (canModify ? '<button type="button" class="btn btn-outline btn-xs" data-act="review" data-id="' + U.escapeHtml(d.doc_id) + '" title="Catat Evaluasi / Tinjauan Berkala (EP 1.2.2)">📅 Tinjau</button>' : ''),
+        (canModify ? '<button type="button" class="btn btn-outline btn-xs" data-act="physical" data-id="' + U.escapeHtml(d.doc_id) + '" title="Kelola Distribusi Salinan Cetak Fisik per Ruangan">📍 Fisik</button>' : ''),
         (canModify ? '<button type="button" class="btn btn-outline btn-xs" data-act="quick-status" data-id="' + U.escapeHtml(d.doc_id) + '" title="Ubah status (Aktif/Inaktif/Kadaluarsa) tanpa unggah file baru">📌 Status</button>' : ''),
         (canModify ? '<button type="button" class="btn btn-warning btn-xs" data-act="replace" data-id="' + U.escapeHtml(d.doc_id) + '" title="Mode 1: Koreksi / Ralat tanpa naik revisi">✏️ Koreksi</button>' : ''),
         (canModify ? '<button type="button" class="btn btn-accent btn-xs" data-act="revise" data-id="' + U.escapeHtml(d.doc_id) + '" title="Mode 2: Pembaruan Revisi Versi Baru">🔄 Revisi</button>' : ''),
@@ -201,6 +202,8 @@
         else if (act === 'view-sah') JDIH.Viewer.open(doc, 'pdf_sah', 'view');
         else if (act === 'detail') JDIH.Catalog.openDetailModal(doc.doc_id, JDIH.State.activeYear);
         else if (act === 'reads') openReadReceiptsModal(doc);
+        else if (act === 'review' && JDIH.AdminControl) JDIH.AdminControl.openReviewModal(doc);
+        else if (act === 'physical' && JDIH.AdminControl) JDIH.AdminControl.openDistributionModal(doc);
         else if (act === 'quick-status') openQuickStatusModal(doc);
         else if (act === 'replace') openDocumentModal('replace', doc);
         else if (act === 'revise') openDocumentModal('revise', doc);
@@ -291,7 +294,7 @@
     const bannerHtml = isReplace
       ? '<div class="detect-status detect-warn" style="margin-bottom:12px;"><strong>Mode 1 — Koreksi / Replace:</strong> Mengubah metadata atau menimpa berkas pada baris <code>' + U.escapeHtml(doc.doc_id) + '</code> (Rev. ' + U.escapeHtml(doc.nomor_revisi) + '). Berkas lama yang diganti otomatis diamankan di folder Karantina.</div>'
       : (isRevise
-        ? '<div class="detect-status detect-ok" style="margin-bottom:12px;"><strong>Mode 2 — Pembaruan / Update Versi:</strong> Membuat baris versi baru (naik revisi dari Rev. ' + U.escapeHtml(doc.nomor_revisi) + '). Jika langsung disetel AKTIF, versi lama otomatis berubah menjadi <strong>INAKTIF</strong>.</div>'
+        ? '<div class="detect-status detect-ok" style="margin-bottom:12px;"><strong>Mode 2 — Pembaruan / Update Versi:</strong> Membuat baris versi baru (naik revisi dari Rev. ' + U.escapeHtml(doc.nomor_revisi) + '). Jika langsung disetel AKTIF, versi lama otomatis berubah menjadi <strong>INAKTIF</strong> dan salinan fisiknya di ruangan ditandai <strong>PERLU DITARIK</strong>.</div>'
         : '');
 
     const bridgeHtml = buildGeneratorBridgeHtml(mode, doc);
@@ -377,11 +380,13 @@
       '      <div style="font-weight:700;color:var(--primary);margin-bottom:8px;">2. Identitas &amp; Metadata Pengendalian Dokumen</div>',
       '      <div class="form-grid-2">',
       '        <div class="form-group">',
-      '          <label class="form-label" for="fNomor">Nomor Surat / Dokumen (Otomatis terdeteksi &amp; tetap bisa diedit/diisi manual)</label>',
-      '          <div style="display:flex;gap:6px;">',
+      '          <label class="form-label" for="fNomor">Nomor Surat / Dokumen (Gunakan nomor bawaan; otomatis tercatat di Buku Register)</label>',
+      '          <div style="display:flex;gap:5px;">',
       '            <input type="text" id="fNomor" class="input" placeholder="Contoh: 400.7.2/012/PKM/2026" value="' + U.escapeHtml(doc ? doc.nomor_dokumen : '') + '">',
       '            <button type="button" class="btn btn-outline btn-sm" id="btnCheckDup" title="Cek duplikasi nomor pada tahun ini">Cek</button>',
+      '            <button type="button" class="btn btn-outline btn-sm" id="btnGenFallbackNum" title="Buat nomor internal otomatis KHUSUS jika dokumen tidak memiliki nomor bawaan">🎲 Fallback</button>',
       '          </div>',
+      '          <div class="form-hint">Klik <strong>🎲 Fallback</strong> hanya bila dokumen tidak mempunyai nomor surat bawaan.</div>',
       '          <div id="dupCheckMsg" class="form-hint"></div>',
       '        </div>',
       '        <div class="form-group">',
@@ -496,6 +501,27 @@
       runDuplicateCheck(modal, isReplace && doc ? doc.doc_id : '');
     });
 
+    modal.querySelector('#btnGenFallbackNum').addEventListener('click', async function () {
+      const numInp = modal.querySelector('#fNomor');
+      if (numInp.value.trim() && !confirm('Kolom nomor sudah terisi ("' + numInp.value.trim() + '"). Ganti dengan nomor internal Fallback?')) {
+        return;
+      }
+      const btn = this;
+      btn.disabled = true;
+      try {
+        const res = await JDIH.API.call('generate_fallback_number', {
+          jenis_dokumen: modal.querySelector('#fJenis').value
+        });
+        numInp.value = res.fallback_number;
+        U.showToast('Nomor fallback dibuat: ' + res.fallback_number, 'info');
+        runDuplicateCheck(modal, isReplace && doc ? doc.doc_id : '');
+      } catch (err) {
+        U.showToast(err.message || 'Gagal membuat nomor fallback.', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     const chkAkred = modal.querySelector('#fIsAkred');
     const akredArea = modal.querySelector('#akredInputArea');
     chkAkred.addEventListener('change', function () {
@@ -542,7 +568,7 @@
       e.preventDefault();
       const btn = modal.querySelector('#submitAdminDocBtn');
       btn.disabled = true;
-      U.setLoading(true, 'Mengunggah berkas & menyimpan ke Google Drive...');
+      U.setLoading(true, 'Mengunggah berkas & mencatat ke Buku Register...');
 
       try {
         const payload = {
@@ -601,8 +627,8 @@
           payload.parent_doc_id = doc.doc_id;
         }
 
-        await JDIH.API.call(actionName, payload, { timeoutMs: 90000 });
-        U.showToast('Dokumen berhasil disimpan!', 'success');
+        const saved = await JDIH.API.call(actionName, payload, { timeoutMs: 90000 });
+        U.showToast('Dokumen tersimpan' + (saved && saved.nomor_register ? ' (Buku Register: ' + saved.nomor_register + ')' : '!'), 'success');
         closeFn();
         if (typeof state.onReloadCallback === 'function') await state.onReloadCallback();
       } catch (err) {
@@ -683,7 +709,7 @@
               banner.innerHTML = '<span>✅ OCR berhasil mendeteksi nomor: <code>' + JDIH.Utils.escapeHtml(ocrRes.nomor) + '</code> (silakan verifikasi).</span>';
               runDuplicateCheck(modal, '');
             } else {
-              banner.innerHTML = '<span>ℹ️ OCR selesai tetapi pola nomor surat tidak ditemukan otomatis. Silakan isi nomor surat secara manual.</span>';
+              banner.innerHTML = '<span>ℹ️ OCR selesai tetapi pola nomor surat tidak ditemukan otomatis. Silakan isi nomor surat secara manual (atau klik 🎲 Fallback bila tanpa nomor bawaan).</span>';
             }
           } catch (err) {
             JDIH.Utils.showToast(err.message, 'error');
@@ -693,7 +719,7 @@
         });
       } else {
         banner.className = 'detect-status detect-warn';
-        banner.innerHTML = '<span>ℹ️ Nomor surat tidak terdeteksi otomatis dari berkas ini. Silakan ketik manual pada kolom Nomor Surat.</span>';
+        banner.innerHTML = '<span>ℹ️ Nomor surat tidak terdeteksi otomatis dari berkas ini. Silakan ketik nomor bawaan secara manual (atau klik 🎲 Fallback bila dokumen tanpa nomor bawaan).</span>';
         banner.classList.remove('hidden');
       }
     });
@@ -749,7 +775,7 @@
     JDIH.Utils.setLoading(true, 'Memindahkan ke Kotak Sampah...');
     try {
       await JDIH.API.call('soft_delete_document', { doc_id: doc.doc_id, alasan: alasan || 'Dihapus Admin' });
-      JDIH.Utils.showToast('Dokumen dipindahkan ke Kotak Sampah (dapat dipulihkan Super Admin).', 'success');
+      JDIH.Utils.showToast('Dokumen dipindahkan ke Kotak Sampah (salinan fisiknya ditandai Perlu Ditarik).', 'success');
       if (typeof state.onReloadCallback === 'function') await state.onReloadCallback();
     } catch (err) {
       JDIH.Utils.showToast(err.message, 'error');
@@ -794,8 +820,8 @@
       '      <div class="form-group">',
       '        <label class="form-label" for="qsNewStatus">Status Pemberkasan Baru *</label>',
       '        <select id="qsNewStatus" class="select" required>',
-      '          <option value="KADALUARSA"' + (doc.status_berkas === 'KADALUARSA' ? ' selected' : '') + '>📌 KADALUARSA (Pasang Pin Merah + Watermark Tidak Berlaku)</option>',
-      '          <option value="INAKTIF"' + (doc.status_berkas === 'INAKTIF' ? ' selected' : '') + '>📌 INAKTIF (Pasang Pin Arsip + Watermark Hanya Arsip)</option>',
+      '          <option value="KADALUARSA"' + (doc.status_berkas === 'KADALUARSA' ? ' selected' : '') + '>📌 KADALUARSA (Pasang Pin Merah + Tandai Penarikan Fisik)</option>',
+      '          <option value="INAKTIF"' + (doc.status_berkas === 'INAKTIF' ? ' selected' : '') + '>📌 INAKTIF (Pasang Pin Arsip + Tandai Penarikan Fisik)</option>',
       '          <option value="AKTIF"' + (doc.status_berkas === 'AKTIF' ? ' selected' : '') + '>✅ AKTIF (Berlaku untuk Pelayanan)</option>',
       '          <option value="DRAF"' + (doc.status_berkas === 'DRAF' ? ' selected' : '') + '>📝 DRAF (Belum Disahkan)</option>',
       '        </select>',
@@ -803,7 +829,7 @@
       '      <div class="form-group">',
       '        <label class="form-label" for="qsExpDate">Tanggal Kadaluarsa / Penarikan (Opsional)</label>',
       '        <input type="date" id="qsExpDate" class="input" value="' + U.escapeHtml(doc.tanggal_kadaluarsa || todayStr) + '">',
-      '        <div class="form-hint">Saat diubah ke KADALUARSA/INAKTIF, akses publik Drive otomatis dicabut dan unduh mentah dikunci.</div>',
+      '        <div class="form-hint">Saat diubah ke KADALUARSA/INAKTIF, akses publik dicabut &amp; salinan cetak di ruangan otomatis masuk daftar Penarikan Fisik.</div>',
       '      </div>',
       '      <div class="form-group">',
       '        <label class="form-label" for="qsAlasan">Alasan / Catatan Perubahan Status *</label>',
@@ -885,9 +911,7 @@
   }
 
   /**
-   * ==========================================================================
-   * TAB MATRIKS KEPATUHAN BACA / BUKTI SOSIALISASI (v3.0)
-   * ==========================================================================
+   * TAB MATRIKS KEPATUHAN BACA / BUKTI SOSIALISASI
    */
   async function loadComplianceTab(opts) {
     const box = document.getElementById('adminComplianceContainer');
@@ -1020,9 +1044,7 @@
   }
 
   /**
-   * ==========================================================================
-   * PANEL STIKER QR MASSAL A4 & BERITA ACARA PENARIKAN / PEMUSNAHAN (v3.0)
-   * ==========================================================================
+   * PANEL STIKER QR MASSAL A4 & BERITA ACARA PENARIKAN / PEMUSNAHAN (TOMBOL RATA KIRI)
    */
   function renderDidExtras() {
     renderQrStickerBuilder();
@@ -1056,7 +1078,7 @@
       '  <span class="badge badge-draf" id="qrSelectedCount">0 dipilih</span>',
       '</div>',
       '<div id="qrCheckList" class="bulk-check-list"></div>',
-      '<div style="margin-top:12px;display:flex;justify-content:flex-end;">',
+      '<div style="margin-top:12px;display:flex;justify-content:flex-start;">',
       '  <button type="button" class="btn btn-primary" id="btnPrintQrMassal">🖨️ Cetak Lembar Stiker QR (A4)</button>',
       '</div>'
     ].join('');
