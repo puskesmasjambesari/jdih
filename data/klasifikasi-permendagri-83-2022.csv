@@ -1,0 +1,105 @@
+kode,uraian,kelompok,kata_kunci
+000.1.1,Telekomunikasi dan Layanan Komunikasi Kantor,000 - Umum & Ketatausahaan,telepon internet wifi komunikasi kantor
+000.1.2,Perjalanan Dinas Dalam dan Luar Daerah,000 - Umum & Ketatausahaan,sppd surat tugas perjalanan dinas
+000.1.4,Penggunaan Fasilitas dan Ruangan Kantor,000 - Umum & Ketatausahaan,aula ruang rapat pinjam fasilitas gedung
+000.1.5,Rapat Pimpinan / Lokakarya Mini / Notulen Rapat,000 - Umum & Ketatausahaan,rapat notulen lokmin undangan daftar hadir
+000.1.7,Pengurusan dan Pemeliharaan Kendaraan Dinas / Ambulans,000 - Umum & Ketatausahaan,ambulans pusling kendaraan dinas bbm servis
+000.1.8,Pemeliharaan Gedung, Kebersihan dan Pertamanan,000 - Umum & Ketatausahaan,gedung kebersihan 5r sanitasi kantor taman
+000.1.9,Pengelolaan Utilitas Listrik, Air, Genset dan Jaringan,000 - Umum & Ketatausahaan,listrik pdam air genset jaringan lan utilitas
+000.1.10,Ketertiban, Keamanan dan Keselamatan Lingkungan Kantor,000 - Umum & Ketatausahaan,keamanan satpam parkir cctv ketertiban
+000.2.1,Inventarisasi dan Penyimpanan Barang Milik Daerah (BMD),000 - Umum & Perlengkapan,inventaris aset bmd kib barang gudang
+000.2.2,Pemeliharaan Sarana, Prasarana dan Peralatan Kantor,000 - Umum & Perlengkapan,pemeliharaan servis perbaikan barang sarana
+000.2.3,Distribusi dan Penyaluran Barang / Logistik,000 - Umum & Perlengkapan,distribusi atk logistik barang habis pakai
+000.2.4,Penghapusan dan Pemindahtanganan Aset / Barang,000 - Umum & Perlengkapan,penghapusan aset rusak berat bmd lelang
+000.3.1,Perencanaan Pengadaan Barang dan Jasa,000 - Umum & Pengadaan,rup sirup perencanaan pengadaan pbj
+000.3.2,Pelaksanaan Pengadaan Barang dan Jasa,000 - Umum & Pengadaan,ekatalog spk kontrak pengadaan barang jasa
+000.5.1,Kebijakan dan Pembinaan Kearsipan,000 - Umum & Kearsipan,kebijakan arsip kearsipan pembinaan
+000.5.3,Pengelolaan Arsip Dinamis, Tata Naskah dan Pengendalian Dokumen,000 - Umum & Kearsipan,tata naskah pengendalian dokumen did arsip aktif inaktif
+000.5.6,Penyusutan, Penarikan dan Pemusnahan Arsip / Dokumen,000 - Umum & Kearsipan,penyusutan retensi jra penarikan pemusnahan berita acara
+000.7.2,Perencanaan Pembangunan / Renstra / Renja / RUK / RPK,000 - Umum & Perencanaan,renstra renja ruk rpk ptp perencanaan tahunan lima tahunan
+000.7.3,Koordinasi dan Sinkronisasi Perencanaan (Musrenbang / SMD / MMD),000 - Umum & Perencanaan,musrenbang smd mmd sinkronisasi perencanaan
+000.7.4,Monitoring, Evaluasi dan Pelaporan Kinerja (LAKIP / SAKIP),000 - Umum & Perencanaan,monev evaluasi pelaporan lakip sakip triwulan tahunan
+000.8.1,Struktur Organisasi dan Pembentukan Tim / Unit Kerja,000 - Umum & Ortala,sotk struktur organisasi klaster ilp uraian tugas tim
+000.8.2,Uraian Jabatan, Tugas Pokok dan Tata Kerja,000 - Umum & Ortala,tupoksi uraian tugas jabatan tata kerja
+000.8.3,Ketatalaksanaan, SOP, Standar Pelayanan dan Reformasi Birokrasi,000 - Umum & Ortala,sop standar pelayanan maklumat rb budaya kerja
+000.8.4,Analisis Jabatan (Anjab) dan Analisis Beban Kerja (ABK),000 - Umum & Ortala,anjab abk peta jabatan kebutuhan sdm
+000.8.6,Zona Integritas, Pelayanan Publik dan Survei Kepuasan Masyarakat,000 - Umum & Ortala,zi wbk pelayanan publik skm ikm inovasi
+000.9.1,Penelitian, Pengkajian, Kaji Banding dan Inovasi Daerah,000 - Umum & Penelitian,penelitian izin riset kaji banding studi tiru inovasi
+100.3.2,Peraturan Perundang-undangan Daerah (Perda / Perbup / Perwali),100 - Hukum & Regulasi,perda perbup perwali regulasi daerah
+100.3.3,Keputusan / Penetapan (SK Kepala Puskesmas / Kepala Dinas),100 - Hukum & Regulasi,sk surat keputusan penetapan tim penunjukan kebijakan
+100.3.4,Instruksi dan Surat Edaran,100 - Hukum & Regulasi,instruksi surat edaran himbauan pemberitahuan
+100.3.5,Pedoman, Panduan dan Petunjuk Pelaksanaan / Teknis,100 - Hukum & Regulasi,pedoman panduan juklak juknis manual mutu
+100.3.7,Perjanjian Kerja Sama (MoU / PKS) Lintas Sektor dan Pihak Ketiga,100 - Hukum & Regulasi,mou pks perjanjian kerja sama limbah b3 kalibrasi bpjs fkrtl
+100.3.8,Jaringan Dokumentasi dan Informasi Hukum (JDIH),100 - Hukum & Regulasi,jdih dokumentasi hukum katalog regulasi
+100.3.11,Penanganan Pengaduan, Keluhan dan Bantuan Hukum,100 - Hukum & Regulasi,pengaduan keluhan kotak saran lapor hukum
+400.7.1,Kebijakan Bidang Kesehatan Puskesmas / Pemerintah Daerah,400.7 - Kesehatan (Kebijakan & Umum),kebijakan kesehatan visi misi tata nilai hak kewajiban pasien
+400.7.2,Upaya Kesehatan Dasar dan Pelayanan Rawat Jalan,400.7 - Kesehatan (Pelayanan Dasar),ukp pelayanan dasar rawat jalan pemeriksaan umum klaster
+400.7.2.1,Pelayanan Pemeriksaan Umum dan Poli Rawat Jalan,400.7 - Kesehatan (Pelayanan Dasar),poli umum pemeriksaan pasien rawat jalan anamnesis
+400.7.2.2,Pelayanan Kesehatan Gigi dan Mulut (Poli Gigi / UKGS),400.7 - Kesehatan (Pelayanan Dasar),gigi mulut poli gigi ukgs cabut tambal
+400.7.2.3,Pelayanan Kesehatan Indera (Penglihatan dan Pendengaran),400.7 - Kesehatan (Pelayanan Dasar),mata telinga katarak indera skrining penglihatan
+400.7.2.4,Pelayanan Kesehatan Jiwa Dasar dan NAPZA,400.7 - Kesehatan (Pelayanan Dasar),keswa jiwa odgj depresi napza konseling
+400.7.2.5,Pelayanan Kesehatan Tradisional (Kestrad / Toga / Akupresur),400.7 - Kesehatan (Pelayanan Dasar),kestrad battra toga akupresur tradisional
+400.7.2.6,Pelayanan Kesehatan Kerja dan Olahraga (Kesjaor),400.7 - Kesehatan (Pelayanan Dasar),kesjaor kebugaran ukk pos ukk pekerja olahraga
+400.7.2.7,Pelayanan Gawat Darurat (UGD), Triase dan Rujukan,400.7 - Kesehatan (Pelayanan Dasar),ugd igd gawat darurat triase stabilisasi rujukan ambulans sbar
+400.7.2.8,Pelayanan Rawat Inap, Persalinan dan PONED,400.7 - Kesehatan (Pelayanan Dasar),rawat inap ranap persalinan poned nifas pemulangan pasien
+400.7.3,Upaya Kesehatan Rujukan dan Jejaring Fasyankes,400.7 - Kesehatan (Rujukan & Jejaring),rujukan sisrute jejaring pustu posyandu klinik bpm
+400.7.4,Pelayanan Keperawatan, Kebidanan dan Keteknisian Medik,400.7 - Kesehatan (Keperawatan & Klinis),asuhan keperawatan askep kebidanan askeb perkesmas homecare
+400.7.5.1,Pelayanan Laboratorium Kesehatan Puskesmas,400.7 - Kesehatan (Penunjang Medik),laboratorium lab spesimen reagen pmi pme nilai kritis
+400.7.5.2,Sarana, Prasarana dan Alat Kesehatan (ASPAK / Kalibrasi),400.7 - Kesehatan (Penunjang Medik),aspak alkes alat kesehatan kalibrasi uji fungsi pemeliharaan
+400.7.5.3,Pendaftaran, Rekam Medis (RME) dan Sistem Informasi Puskesmas,400.7 - Kesehatan (Penunjang Medik),pendaftaran loket rekam medis rme general consent informed consent sip
+400.7.6.1,Kesehatan Ibu (ANC Terpadu, Persalinan, Nifas dan Kelas Ibu),400.7 - Kesehatan (Klaster 2 - Ibu & Anak),kia ibu hamil anc kelas ibu bersalin nifas p4k klaster 2
+400.7.6.2,Kesehatan Bayi, Balita dan Anak Pra-Sekolah (MTBS / SDIDTK),400.7 - Kesehatan (Klaster 2 - Ibu & Anak),bayi balita neonatus kn1 kn3 mtbs sdidtk buku kia tumbuh kembang
+400.7.6.3,Kesehatan Anak Usia Sekolah dan Remaja (UKS / PKPR),400.7 - Kesehatan (Klaster 2 - Ibu & Anak),uks pkpr remaja penjaringan sekolah ttd rematri posyandu remaja
+400.7.6.4,Kesehatan Reproduksi, Calon Pengantin (Catin) dan KB,400.7 - Kesehatan (Klaster 2 - Ibu & Anak),kespro catin kb kontrasepsi pus iud implan suntik
+400.7.7.1,Kesehatan Usia Produktif / Usia Dewasa,400.7 - Kesehatan (Klaster 3 - Dewasa & Lansia),usia produktif dewasa skrining kesehatan klaster 3
+400.7.7.2,Kesehatan Lanjut Usia (Lansia / Santun Lansia / Geriatri),400.7 - Kesehatan (Klaster 3 - Dewasa & Lansia),lansia geriatri posyandu lansia santun lansia p3g
+400.7.8.1,Pengendalian Penyakit Menular Langsung (TBC, HIV, Hepatitis, Diare, ISPA, Kusta),400.7 - Kesehatan (Klaster 4 - P2M),tb tbc dots investigasi kontak tpt hiv aids hepatitis ispa diare kusta klaster 4
+400.7.8.2,Pengendalian Penyakit Tular Vektor dan Zoonotik (DBD, Malaria, Rabies),400.7 - Kesehatan (Klaster 4 - P2M),dbd dengue jumantik fogging malaria rabies filariasis vektor
+400.7.8.3,Surveilans Epidemiologi, SKDR dan Penanggulangan KLB / Wabah,400.7 - Kesehatan (Klaster 4 - P2M),surveilans skdr pe penyelidikan epidemiologi klb wabah karantina
+400.7.8.4,Pelayanan Imunisasi dan Pengelolaan Rantai Dingin Vaksin,400.7 - Kesehatan (Klaster 4 - P2M),imunisasi vaksin cold chain rantai dingin kipi bias idl
+400.7.9.1,Pencegahan dan Pengendalian Penyakit Tidak Menular (PTM / Pandu / Posbindu),400.7 - Kesehatan (Klaster 3 - PTM & Jiwa),ptm hipertensi diabetes dm ppok iva sadanis posbindu pandu ubm ktr
+400.7.9.2,Pengendalian Masalah Kesehatan Jiwa dan NAPZA Masyarakat,400.7 - Kesehatan (Klaster 3 - PTM & Jiwa),jiwa pasung skrining srq napza kesehatan mental
+400.7.10.1,Penyehatan Air, Sanitasi Dasar dan STBM,400.7 - Kesehatan (Kesehatan Lingkungan),kesling stbm air minum jamban sanitasi ikl inspeksi
+400.7.10.2,Pengelolaan Limbah Medis B3, TPS B3 dan IPAL,400.7 - Kesehatan (Kesehatan Lingkungan),limbah b3 limbah medis ipal tps b3 manifest insinerator
+400.7.10.3,Hygiene Sanitasi Pangan, TFU dan TPP,400.7 - Kesehatan (Kesehatan Lingkungan),tfu tpp pangan laik sehat kantin depot air damiu
+400.7.11.1,Perbaikan Gizi Masyarakat dan Penurunan Stunting / Wasting,400.7 - Kesehatan (Gizi Masyarakat),gizi stunting wasting gizi buruk pmt pemulihan
+400.7.11.2,ASI Eksklusif, MP-ASI, Vitamin A dan Tablet Tambah Darah,400.7 - Kesehatan (Gizi Masyarakat),asi eksklusif mpasi vitamin a ttd anemia balita
+400.7.11.3,Surveilans Gizi, Pemantauan Pertumbuhan dan e-PPGBM,400.7 - Kesehatan (Gizi Masyarakat),eppgbm timbang posyandu surveilans gizi d/s
+400.7.12.1,Pelayanan Kefarmasian, PIO, Konseling Obat dan Keselamatan Obat,400.7 - Kesehatan (Kefarmasian),farmasi apotek resep pio konseling high alert lasa rekonsiliasi obat
+400.7.12.2,Pengelolaan Obat Publik, BMHP, Formularium dan LPLPO,400.7 - Kesehatan (Kefarmasian),gudang obat bmhp lplpo formularium rko kadaluarsa obat
+400.7.13.1,Promosi Kesehatan, KIE, Germas dan PHBS,400.7 - Kesehatan (Promkes & UKM),promkes penyuluhan kie germas phbs media informasi
+400.7.13.2,Pemberdayaan Masyarakat, Posyandu ILP dan UKBM,400.7 - Kesehatan (Promkes & UKM),posyandu kader ukbm desa siaga pemberdayaan
+400.7.13.3,Kemitraan, Advokasi dan Lokakarya Mini Lintas Sektor,400.7 - Kesehatan (Promkes & UKM),lintas sektor linsek lokmin advokasi kemitraan camat desa
+400.7.14.1,Akreditasi Puskesmas, Tata Kelola Mutu dan Integrasi Layanan Primer (ILP),400.7 - Kesehatan (Mutu & Akreditasi),akreditasi ilp pmkp tim mutu bab standar ep surveior
+400.7.14.2,Keselamatan Pasien (SKP, IKP), Indikator Mutu (INM/IMPP/IMPEL) dan Manajemen Risiko,400.7 - Kesehatan (Mutu & Akreditasi),skp ikp insiden keselamatan pasien inm impp impel manajemen risiko fmea rca
+400.7.14.3,Pencegahan dan Pengendalian Infeksi (PPI),400.7 - Kesehatan (Mutu & Akreditasi),ppi cuci tangan apd sterilisasi dekontaminasi hais bundle ppi
+400.7.14.4,Keselamatan dan Kesehatan Kerja (K3) dan Manajemen Fasilitas Keselamatan (MFK),400.7 - Kesehatan (Mutu & Akreditasi),k3 mfk manajemen fasilitas keselamatan apar kebakaran b3 utilitas
+400.7.14.5,Audit Internal dan Rapat Tinjauan Manajemen (RTM),400.7 - Kesehatan (Mutu & Akreditasi),audit internal rtm tinjauan manajemen tl tindak lanjut pdsa pdca
+400.7.14.6,Survei Kepuasan Masyarakat (SKM) dan Pengelolaan Umpan Balik / Pengaduan,400.7 - Kesehatan (Mutu & Akreditasi),skm kepuasan pelanggan umpan balik komplain pengaduan pasien
+400.7.15.1,Jaminan Kesehatan Nasional (JKN / BPJS / Kapitasi / Non-Kapitasi),400.7 - Kesehatan (Pembiayaan Kesehatan),jkn bpjs kapitasi klaim non kapitasi pcare kbkp
+400.7.15.2,Bantuan Operasional Kesehatan (BOK / DAK Non-Fisik),400.7 - Kesehatan (Pembiayaan Kesehatan),bok dak non fisik rka bok puskesmas
+400.7.16.1,Perencanaan, Kredensial dan Rincian Kewenangan Klinis (RKK) SDMK,400.7 - Kesehatan (SDM Kesehatan),kredensial rekredensial rkk kewenangan klinis penugasan klinis sdmk
+400.7.16.2,Orientasi, Pelatihan dan Peningkatan Kompetensi Tenaga Kesehatan,400.7 - Kesehatan (SDM Kesehatan),orientasi pegawai baru pelatihan kompetensi workshop sdmk
+400.7.16.3,Registrasi dan Perizinan Tenaga Kesehatan (STR / SIP / SIK),400.7 - Kesehatan (SDM Kesehatan),str sip sik izin praktik nakes dokter perawat bidan apoteker
+400.7.17.1,Kesiapsiagaan Bencana, Kegawatdaruratan dan Sistem Kode (Code Red / Code Blue),400.7 - Kesehatan (Krisis & Bencana),bencana mitigasi evakuasi code red code blue simulasi kebakaran
+400.7.18.1,Sistem Informasi Kesehatan, Profil Kesehatan dan Pelaporan Program,400.7 - Kesehatan (Data & Evaluasi),profil kesehatan laporan bulanan sik satu sehat simpus
+400.7.18.2,Penilaian Kinerja Puskesmas (PKP) dan Standar Pelayanan Minimal (SPM),400.7 - Kesehatan (Data & Evaluasi),pkp spm capaian kinerja indikator program evaluasi
+400.7.19.1,Perizinan Operasional Puskesmas, Pembinaan Jejaring dan Pustu,400.7 - Kesehatan (Perizinan Fasyankes),izin operasional puskesmas registrasi fasyankes pustu jejaring
+500.12.1,Layanan Informasi Publik (PPID), Website dan Media Sosial,500 - Informasi & SPBE,ppid informasi publik website media sosial publikasi
+500.12.2,Pengelolaan Aplikasi Digital, SPBE dan Keamanan Data / Informasi,500 - Informasi & SPBE,spbe aplikasi simpus keamanan data backup it
+700.1.2,Pemeriksaan, Pengawasan Internal, SPIP dan Tindak Lanjut Audit (LHP),700 - Pengawasan,pengawasan inspektorat bpk spip lhp audit eksternal
+800.1.1,Perencanaan Kebutuhan, Formasi dan Pengadaan Pegawai (ASN / Non-ASN),800 - Kepegawaian,formasi cpns pppk non asn rekruitmen pegawai
+800.1.2,Mutasi, Penugasan, Kenaikan Pangkat dan Pengangkatan Jabatan,800 - Kepegawaian,mutasi surat tugas spmt kenaikan pangkat jabatan
+800.1.3,Pengembangan Kompetensi, Tugas Belajar dan Izin Belajar Pegawai,800 - Kepegawaian,tugas belajar izin belajar pengembangan sdm
+800.1.4,Penilaian Kinerja Pegawai (SKP), Sasaran Kerja dan Evaluasi Staf,800 - Kepegawaian,skp penilaian kinerja ekinerja evaluasi pegawai
+800.1.6,Pembinaan, Disiplin Pegawai dan Kode Etik,800 - Kepegawaian,disiplin kode etik hukuman disiplin apel kehadiran
+800.1.10,Administrasi Kepegawaian, Cuti, Absensi dan Daftar Urut,800 - Kepegawaian,cuti absensi presensi duk jadwal piket jaga shift
+800.1.11,Kesejahteraan, Pemeriksaan Kesehatan Pegawai (MCU) dan Penghargaan,800 - Kepegawaian,mcu pemeriksaan berkala pegawai vaksinasi nakes penghargaan
+800.2.2,Penyelenggaraan Diklat, In House Training (IHT), Magang dan PKL,800 - Kepegawaian,diklat iht seminar magang pkl mahasiswa praktik
+900.1.1,Perencanaan Anggaran (RKA, DPA, RBA BLUD dan Perubahan Anggaran),900 - Keuangan & BLUD,rka dpa rba blud anggaran perencanaan keuangan
+900.1.2,Pelaksanaan Anggaran, Bendahara, SPJ dan Pertanggungjawaban,900 - Keuangan & BLUD,bendahara spj spp spm sp2d belanja pertanggungjawaban
+900.1.3,Pengelolaan Pendapatan, Retribusi dan Tarif Layanan BLUD,900 - Keuangan & BLUD,retribusi tarif layanan kasir pendapatan blud perda tarif
+900.1.4,Akuntansi, Laporan Keuangan BLUD (LRA, Neraca, LO, CaLK),900 - Keuangan & BLUD,akuntansi laporan keuangan blud neraca lra calk
+900.1.7,Pengelolaan Kas, Rekening Bank dan Transaksi Non-Tunai / QRIS,900 - Keuangan & BLUD,kas bank rekening qris non tunai cms
+900.1.13,Administrasi Perpajakan (PPh, PPN dan Pelaporan Pajak),900 - Keuangan & BLUD,pajak pph ppn ebilling npwp
+900.1.15,Pertanggungjawaban Keuangan BOK, JKN dan Operasional BLUD,900 - Keuangan & BLUD,keuangan bok jkn blud verifikasi spj laporan realisasi
