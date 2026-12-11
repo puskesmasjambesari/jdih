@@ -1,13 +1,13 @@
 /**
  * ============================================================================
- * FILE: js/admin-super.js (Versi Utuh v3.0 Final)
+ * FILE: js/admin-super.js (Versi Utuh v3.2 Final)
  * Panel Khusus Super Admin:
  * 1. Kotak Sampah (Restore & Hard Delete + Reference Guard)
  * 2. Manajemen Pengguna (RBAC + Impor Pegawai Massal via CSV)
  * 3. Manajemen Tahun & Rollover (Multi-Standar + Multi-Struktur Unit)
  * 4. Standar Akreditasi Multi-Versi & Pengelola Crosswalk Standar (CRUD + CSV)
  * 5. Struktur Bidang/Klaster & Sub-Unit/Program Hirarkis Multi-Tahun
- * 6. Referensi Master (Instansi, Jenis Dokumen & Tautan Generator CSV)
+ * 6. Referensi Master + Pengelola Kode Klasifikasi Permendagri 83/2022 & Kode Unit
  * 7. Audit Log (Dokumen & Global)
  * 8. Kesehatan Sistem + Notifikasi Proaktif H-30 (Email/Telegram) + Multi-Drive Shard
  * ============================================================================
@@ -447,7 +447,7 @@
   }
 
   /**
-   * 4. MANAJEMEN STANDAR AKREDITASI MULTI-VERSI & PENGELOLA CROSSWALK (v3.0)
+   * 4. MANAJEMEN STANDAR AKREDITASI MULTI-VERSI & PENGELOLA CROSSWALK
    */
   async function loadStandardsTab() {
     const box = document.getElementById('superStandardsContainer');
@@ -919,24 +919,68 @@
   }
 
   /**
-   * 6. MASTER REFERENSI (IDENTITAS INSTANSI, JENIS DOKUMEN & TAUTAN GENERATOR CSV)
+   * 6. MASTER REFERENSI + PENGELOLA KLASIFIKASI PERMENDAGRI 83/2022 & KODE UNIT SURAT (v3.2)
    */
   async function loadReferensiTab() {
     const box = document.getElementById('superRefContainer');
     if (!box) return;
     const U = JDIH.Utils;
-    box.innerHTML = '<div class="empty-state">Memuat Referensi Master...</div>';
+    box.innerHTML = '<div class="empty-state">Memuat Referensi Master &amp; Katalog Klasifikasi Surat...</div>';
     try {
-      const res = await JDIH.API.call('list_referensi', {});
+      const [res, klasCatalog] = await Promise.all([
+        JDIH.API.call('list_referensi', {}),
+        JDIH.Klasifikasi ? JDIH.Klasifikasi.loadCatalog(true) : Promise.resolve({ source: 'CSV_DEFAULT', kode_unit_surat: '430.9.3.15', total: 0 })
+      ]);
+
       const items = (res.items || []).filter(function (r) {
         return String(r.kategori).toUpperCase() !== 'NOTIFIKASI';
       });
+      const kodeUnitCur = (klasCatalog && klasCatalog.kode_unit_surat) || '430.9.3.15';
+      const klasSrcLabel = (klasCatalog && klasCatalog.source === 'DATABASE_SHEET')
+        ? 'Spreadsheet Master_Klasifikasi_Surat (' + klasCatalog.total + ' kode)'
+        : 'CSV Bawaan Permendagri 83/2022 (' + (klasCatalog ? klasCatalog.total : 0) + ' kode)';
+
       box.innerHTML = [
-        '<div class="detect-status detect-ok" style="margin-bottom:12px;">ℹ️ Kelola <strong>Bidang/Klaster &amp; Sub-Unit</strong> di tab <strong>🏛️ Bidang &amp; Sub-Unit</strong>; kelola <strong>Multi-Drive Shard &amp; Notifikasi H-30</strong> di tab <strong>💚 Kesehatan Sistem</strong>. Untuk menghubungkan tombol <strong>Jembatan Revisi CSV</strong> ke generator dokumen Anda, pilih kategori <strong>GENERATOR_LINK</strong> lalu masukkan URL lengkap (<code>https://...</code>) pada kolom Keterangan.</div>',
-        '<div class="card" style="margin-bottom:14px;"><div class="card-header"><h4 class="card-title">⚙️ Tambah / Perbarui Referensi (Instansi, Jenis Dokumen &amp; Tautan Generator)</h4></div>',
+        '<div class="detect-status detect-ok" style="margin-bottom:12px;">ℹ️ Kelola <strong>Bidang/Klaster &amp; Sub-Unit</strong> di tab <strong>🏛️ Bidang &amp; Sub-Unit</strong>; kelola <strong>Multi-Drive Shard &amp; Notifikasi H-30</strong> di tab <strong>💚 Kesehatan Sistem</strong>.</div>',
+
+        /* PANEL KHUSUS v3.2: KLASIFIKASI SURAT PERMENDAGRI 83/2022 & KODE UNIT 430.9.3.15 */
+        '<div class="card" style="margin-bottom:14px;border-left:4px solid #0d9488;">',
+        '  <div class="card-header">',
+        '    <div>',
+        '      <h4 class="card-title">🏷️ Referensi Klasifikasi Surat Permendagri 83/2022 &amp; Kode Unit Surat</h4>',
+        '      <div class="form-hint">Format fallback dokumen tanpa nomor bawaan: <code>{Klasifikasi Permendagri}/{Nomor Urut}/' + U.escapeHtml(kodeUnitCur) + '/' + JDIH.State.activeYear + '</code> • Aktif: <strong>' + U.escapeHtml(klasSrcLabel) + '</strong></div>',
+        '    </div>',
+        '    <div style="display:flex;gap:6px;flex-wrap:wrap;">',
+        '      <button type="button" class="btn btn-outline btn-xs" id="btnDlKlasTpl">⬇️ Template CSV Klasifikasi</button>',
+        '      <button type="button" class="btn btn-accent btn-xs" id="btnTestKlasAiPicker">✨ Uji Pencari AI Klasifikasi</button>',
+        '    </div>',
+        '  </div>',
+        '  <div class="card-body">',
+        '    <div class="form-grid-2" style="margin-bottom:12px;">',
+        '      <form id="formKodeUnitSurat" style="padding:10px 12px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);">',
+        '        <label class="form-label">Kode Unit Kerja pada Nomor Surat (Default: 430.9.3.15)</label>',
+        '        <div style="display:flex;gap:6px;">',
+        '          <input type="text" id="inpKodeUnitSurat" class="input" required value="' + U.escapeHtml(kodeUnitCur) + '" placeholder="430.9.3.15">',
+        '          <button type="submit" class="btn btn-primary btn-sm" style="white-space:nowrap;">💾 Simpan Kode</button>',
+        '        </div>',
+        '        <div class="form-hint">Contoh hasil: <code>400.7.14.3/001/' + U.escapeHtml(kodeUnitCur) + '/' + JDIH.State.activeYear + '</code></div>',
+        '      </form>',
+        '      <form id="formImportKlasCsv" style="padding:10px 12px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);">',
+        '        <label class="form-label">Impor / Perbarui Daftar Kode Klasifikasi Permendagri (CSV)</label>',
+        '        <div style="display:flex;gap:6px;align-items:center;">',
+        '          <input type="file" id="inpKlasCsvFile" class="input" accept=".csv,text/csv" required>',
+        '          <button type="submit" class="btn btn-accent btn-sm" style="white-space:nowrap;">📤 Impor CSV</button>',
+        '        </div>',
+        '        <div style="margin-top:4px;font-size:12px;"><label style="cursor:pointer;"><input type="checkbox" id="chkKlasReplace" checked> Ganti seluruh isi sheet <code>Master_Klasifikasi_Surat</code></label></div>',
+        '      </form>',
+        '    </div>',
+        '  </div>',
+        '</div>',
+
+        '<div class="card" style="margin-bottom:14px;"><div class="card-header"><h4 class="card-title">⚙️ Tambah / Perbarui Referensi (Instansi, Jenis Dokumen, Ruangan &amp; Tautan Generator)</h4></div>',
         '<div class="card-body"><form id="formUpsertRef" class="form-grid-3">',
-        '  <div class="form-group"><label class="form-label">Kategori</label><select id="refKat" class="select"><option value="INSTANSI">INSTANSI</option><option value="JENIS_DOKUMEN">JENIS_DOKUMEN</option><option value="GENERATOR_LINK">GENERATOR_LINK (Pintasan Revisi CSV)</option><option value="PENGATURAN">PENGATURAN</option></select></div>',
-        '  <div class="form-group"><label class="form-label">Kode Unik *</label><input type="text" id="refKode" class="input" placeholder="Misal: GEN_SOP atau NAMA_PUSKESMAS" required></div>',
+        '  <div class="form-group"><label class="form-label">Kategori</label><select id="refKat" class="select"><option value="INSTANSI">INSTANSI</option><option value="JENIS_DOKUMEN">JENIS_DOKUMEN</option><option value="RUANGAN_DISTRIBUSI">RUANGAN_DISTRIBUSI (Distribusi Fisik)</option><option value="GENERATOR_LINK">GENERATOR_LINK (Pintasan Revisi CSV)</option><option value="PENGATURAN">PENGATURAN</option></select></div>',
+        '  <div class="form-group"><label class="form-label">Kode Unik *</label><input type="text" id="refKode" class="input" placeholder="Misal: GEN_SOP atau RUANG_GIZI" required></div>',
         '  <div class="form-group"><label class="form-label">Nama / Nilai *</label><input type="text" id="refNilai" class="input" placeholder="Misal: Generator SOP AP" required></div>',
         '  <div class="form-group" style="grid-column:span 2;"><label class="form-label">Keterangan (Untuk GENERATOR_LINK: isi URL lengkap https://...)</label><input type="text" id="refKet" class="input" placeholder="Contoh: https://puskesmasjambesari.github.io/sop/"></div>',
         '  <div class="form-group" style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary" style="width:100%;">💾 Simpan Referensi</button></div>',
@@ -948,6 +992,72 @@
         }).join(''),
         '</tbody></table></div>'
       ].join('');
+
+      // Handler Panel Klasifikasi Permendagri 83/2022
+      box.querySelector('#btnDlKlasTpl').addEventListener('click', function () {
+        const tpl = [
+          'kode,uraian,kelompok,kata_kunci',
+          '400.7.14.1,Akreditasi Puskesmas dan Tata Kelola Mutu,400.7 - Kesehatan (Mutu & Akreditasi),akreditasi ilp mutu',
+          '400.7.14.3,Pencegahan dan Pengendalian Infeksi (PPI),400.7 - Kesehatan (Mutu & Akreditasi),ppi cuci tangan apd',
+          '100.3.3,Keputusan / Penetapan Kepala Puskesmas,100 - Hukum & Regulasi,sk keputusan tim'
+        ].join('\r\n');
+        const blob = new Blob(['\uFEFF' + tpl], { type: 'text/csv;charset=utf-8;' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'Template_Klasifikasi_Permendagri_83_2022.csv';
+        a.click();
+      });
+
+      box.querySelector('#btnTestKlasAiPicker').addEventListener('click', function () {
+        if (!JDIH.Klasifikasi) return;
+        JDIH.Klasifikasi.openPickerModal({
+          judul: '',
+          jenis: 'SOP',
+          tahun: JDIH.State.activeYear,
+          onApply: function (r) {
+            U.showToast('Hasil uji nomor fallback: ' + r.fallback_number, 'success');
+          }
+        });
+      });
+
+      box.querySelector('#formKodeUnitSurat').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const newCode = box.querySelector('#inpKodeUnitSurat').value.trim();
+        if (!newCode) return;
+        U.setLoading(true, 'Menyimpan Kode Unit Surat...');
+        try {
+          await JDIH.API.call('upsert_referensi', {
+            kategori: 'INSTANSI',
+            kode: 'KODE_UNIT_SURAT',
+            nilai: newCode,
+            keterangan: 'Kode unit kerja baku pada format nomor surat {Klasifikasi}/{NoUrut}/{KodeUnit}/{Tahun}',
+            aktif: 'YA',
+            urutan: 15
+          });
+          if (JDIH.Klasifikasi) JDIH.Klasifikasi.clearCache();
+          U.showToast('Kode Unit Surat diperbarui menjadi ' + newCode, 'success');
+          if (typeof reloadGlobalCb === 'function') await reloadGlobalCb();
+          await loadReferensiTab();
+        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+      });
+
+      box.querySelector('#formImportKlasCsv').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const file = box.querySelector('#inpKlasCsvFile').files[0];
+        if (!file) return;
+        U.setLoading(true, 'Memparsing CSV & menyimpan ke Master_Klasifikasi_Surat...');
+        try {
+          const text = await file.text();
+          const parsed = parseSimpleCsvToObjects(text);
+          const resImp = await JDIH.API.call('import_klasifikasi_surat', {
+            items: parsed,
+            replace_all: box.querySelector('#chkKlasReplace').checked
+          }, { timeoutMs: 90000 });
+          if (JDIH.Klasifikasi) JDIH.Klasifikasi.clearCache();
+          U.showToast('Berhasil mengimpor ' + resImp.imported_count + ' kode klasifikasi surat!', 'success');
+          await loadReferensiTab();
+        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+      });
 
       box.querySelectorAll('button[data-ref-edit]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -979,6 +1089,7 @@
             keterangan: box.querySelector('#refKet').value.trim(),
             aktif: 'YA'
           });
+          if (JDIH.Klasifikasi) JDIH.Klasifikasi.clearCache();
           U.showToast('Referensi Master diperbarui.', 'success');
           await loadReferensiTab();
           if (typeof reloadGlobalCb === 'function') await reloadGlobalCb();
@@ -1074,7 +1185,6 @@
         '  </div></div>',
         '</div>',
 
-        /* PANEL NOTIFIKASI PROAKTIF H-30 KADALUARSA (EMAIL & TELEGRAM) */
         '<div class="card" style="margin-bottom:14px;">',
         '  <div class="card-header"><div><h4 class="card-title">🔔 Notifikasi Proaktif H-30 Kadaluarsa (Email PJ Mutu &amp; Bot Telegram)</h4><div class="form-hint">Trigger harian otomatis mengirim ringkasan dokumen mendekati kadaluarsa setiap hari Senin atau saat ada dokumen baru berstatus kadaluarsa.</div></div></div>',
         '  <div class="card-body">',
@@ -1097,7 +1207,6 @@
         '  </div>',
         '</div>',
 
-        /* PANEL MANAJEMEN MULTI-DRIVE STORAGE (SHARDING) */
         '<div class="card">',
         '  <div class="card-header"><div><h4 class="card-title">🗄️ Manajemen Multi-Drive Storage (Sharding — Ekspansi Ruang Google Drive)</h4><div class="form-hint">Jika Google Drive utama mulai penuh, hubungkan folder dari akun Google ke-2/ke-3 agar dokumen baru disimpan di akun tambahan tersebut.</div></div></div>',
         '  <div class="card-body">',
@@ -1134,11 +1243,11 @@
         try {
           const r = await JDIH.API.call('clear_cache', {});
           JDIH.API.clearAllBrowserCaches();
+          if (JDIH.Klasifikasi) JDIH.Klasifikasi.clearCache();
           U.showToast('Cache dibersihkan (' + r.cleared_keys + ' kunci server + cache browser).', 'success');
         } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
 
-      // Handler Simpan & Uji Notifikasi H-30
       box.querySelector('#formNotifSettings').addEventListener('submit', async function (e) {
         e.preventDefault();
         U.setLoading(true, 'Menyimpan pengaturan notifikasi H-30...');
