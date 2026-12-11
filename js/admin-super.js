@@ -1,15 +1,15 @@
 /**
  * ============================================================================
- * FILE: js/admin-super.js (Versi Utuh Patch 2D)
+ * FILE: js/admin-super.js (Versi Utuh v3.0 Final)
  * Panel Khusus Super Admin:
  * 1. Kotak Sampah (Restore & Hard Delete + Reference Guard)
- * 2. Manajemen Pengguna (RBAC)
+ * 2. Manajemen Pengguna (RBAC + Impor Pegawai Massal via CSV)
  * 3. Manajemen Tahun & Rollover (Multi-Standar + Multi-Struktur Unit)
- * 4. Standar Akreditasi Multi-Versi
- * 5. Struktur Bidang/Klaster & Sub-Unit/Program Hirarkis Multi-Tahun (CRUD Penuh)
- * 6. Referensi Master
+ * 4. Standar Akreditasi Multi-Versi & Pengelola Crosswalk Standar (CRUD + CSV)
+ * 5. Struktur Bidang/Klaster & Sub-Unit/Program Hirarkis Multi-Tahun
+ * 6. Referensi Master (Instansi, Jenis Dokumen & Tautan Generator CSV)
  * 7. Audit Log (Dokumen & Global)
- * 8. Kesehatan Sistem + Panel Manajemen Multi-Drive Storage (Sharding + Tes Editor)
+ * 8. Kesehatan Sistem + Notifikasi Proaktif H-30 (Email/Telegram) + Multi-Drive Shard
  * ============================================================================
  */
 
@@ -70,7 +70,7 @@
   }
 
   /**
-   * 2. MANAJEMEN PENGGUNA (SUPER_ADMIN, ADMIN, KARYAWAN)
+   * 2. MANAJEMEN PENGGUNA (RBAC + IMPOR PEGAWAI MASSAL CSV)
    */
   async function loadUsersTab() {
     const box = document.getElementById('superUsersContainer');
@@ -84,7 +84,10 @@
       box.innerHTML = [
         '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px;">',
         '  <strong>Total Akun Terdaftar: ' + users.length + '</strong>',
-        '  <button type="button" class="btn btn-primary btn-sm" id="btnAddUserModal">➕ Tambah Pengguna Baru</button>',
+        '  <div style="display:flex;gap:6px;flex-wrap:wrap;">',
+        '    <button type="button" class="btn btn-accent btn-sm" id="btnBulkImportUsersModal">📥 Impor Pegawai Massal (CSV)</button>',
+        '    <button type="button" class="btn btn-primary btn-sm" id="btnAddUserModal">➕ Tambah Pengguna Baru</button>',
+        '  </div>',
         '</div>',
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>Username / NIP</th><th>Nama &amp; Jabatan</th><th>' + U.escapeHtml(orgMeta.label1) + '/Unit</th><th>Role &amp; Plafon Akses</th><th>Status</th><th>Login Terakhir</th><th>Aksi</th></tr></thead><tbody>',
         users.map(function (u) {
@@ -101,6 +104,7 @@
       ].join('');
 
       box.querySelector('#btnAddUserModal').addEventListener('click', function () { openUserFormModal(null); });
+      box.querySelector('#btnBulkImportUsersModal').addEventListener('click', openBulkImportUsersModal);
       box.querySelectorAll('button[data-edit-usr]').forEach(function (b) {
         b.addEventListener('click', function () {
           const usr = users.find(function (x) { return x.user_id === b.dataset.editUsr; });
@@ -110,6 +114,117 @@
     } catch (err) {
       box.innerHTML = '<div class="detect-status detect-dup">' + U.escapeHtml(err.message) + '</div>';
     }
+  }
+
+  function openBulkImportUsersModal() {
+    const U = JDIH.Utils;
+    const orgMeta = JDIH.API.getOrgMeta();
+    const firstUnit = (JDIH.API.getOrgLevel1List()[0] || {}).nama_unit || 'Klaster 1 - Manajemen';
+
+    let modal = document.getElementById('superBulkUserModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'superBulkUserModal';
+      modal.className = 'modal-backdrop';
+      document.body.appendChild(modal);
+    }
+
+    modal.innerHTML = [
+      '<div class="modal-box" style="max-width:620px;">',
+      '  <div class="modal-header"><h3>📥 Impor Akun Pegawai Massal via CSV (Maks. 300 baris)</h3><button type="button" class="modal-close" id="closeBuM">&times;</button></div>',
+      '  <form id="superBulkUserForm">',
+      '    <div class="modal-body">',
+      '      <div style="padding:10px 12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;margin-bottom:12px;font-size:12.5px;line-height:1.55;">',
+      '        <strong>Format Kolom CSV:</strong> <code>username_nip, nama_lengkap, jabatan, klaster_unit, role, level_akses, password</code><br>',
+      '        • <code>role</code>: <code>KARYAWAN</code>, <code>ADMIN</code>, atau <code>SUPER_ADMIN</code> (default: KARYAWAN).<br>',
+      '        • <code>level_akses</code>: <code>BIASA</code>, <code>TERBATAS</code>, <code>RAHASIA</code>, atau <code>SANGAT_RAHASIA</code>.<br>',
+      '        • Username/NIP yang sudah terdaftar otomatis <strong>dilewati</strong> (tidak menimpa akun lama).<br>',
+      '        <button type="button" class="btn btn-outline btn-xs" id="btnDlUserCsvTpl" style="margin-top:6px;">⬇️ Unduh Template CSV Pegawai</button>',
+      '      </div>',
+      '      <div class="form-group">',
+      '        <label class="form-label">Sandi Bawaan (Jika kolom password di CSV dikosongkan — min. 8 karakter)</label>',
+      '        <input type="text" id="buDefaultPwd" class="input" placeholder="Misal: Puskesmas#2026" value="Puskesmas#2026">',
+      '      </div>',
+      '      <div class="form-group">',
+      '        <label class="form-label">Pilih File CSV Daftar Pegawai *</label>',
+      '        <input type="file" id="buCsvFile" class="input" accept=".csv,text/csv" required>',
+      '        <div id="buPreviewHint" class="form-hint"></div>',
+      '      </div>',
+      '      <div id="buResultArea" class="hidden"></div>',
+      '    </div>',
+      '    <div class="modal-footer">',
+      '      <button type="button" class="btn btn-outline" id="cancelBuM">Tutup</button>',
+      '      <button type="submit" class="btn btn-primary" id="btnSubmitBuM">📤 Impor Pegawai Sekarang</button>',
+      '    </div>',
+      '  </form>',
+      '</div>'
+    ].join('');
+
+    modal.classList.remove('hidden');
+    let parsedRows = [];
+
+    const closeFn = function () { modal.classList.add('hidden'); };
+    modal.querySelector('#closeBuM').addEventListener('click', closeFn);
+    modal.querySelector('#cancelBuM').addEventListener('click', closeFn);
+
+    modal.querySelector('#btnDlUserCsvTpl').addEventListener('click', function () {
+      const tpl = [
+        'username_nip,nama_lengkap,jabatan,klaster_unit,role,level_akses,password',
+        '199001012020011001,dr. Budi Santoso,Dokter Umum,' + firstUnit + ',KARYAWAN,TERBATAS,Puskesmas#2026',
+        '199205122021022002,Siti Aminah A.Md.Keb,Bidan Pelaksana,' + firstUnit + ',KARYAWAN,TERBATAS,',
+        '198807152019031003,Ahmad Fauzi S.KM,PJ Mutu ' + orgMeta.label1 + ',' + firstUnit + ',ADMIN,TERBATAS,AdminMutu#2026'
+      ].join('\r\n');
+      const blob = new Blob(['\uFEFF' + tpl], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'Template_Impor_Pegawai_JDIH.csv';
+      a.click();
+    });
+
+    modal.querySelector('#buCsvFile').addEventListener('change', async function () {
+      const file = this.files && this.files[0];
+      const hintEl = modal.querySelector('#buPreviewHint');
+      parsedRows = [];
+      if (!file) { hintEl.textContent = ''; return; }
+      try {
+        const text = await file.text();
+        parsedRows = parseSimpleCsvToObjects(text);
+        hintEl.innerHTML = '<span style="color:var(--success);font-weight:700;">✅ Terbaca ' + parsedRows.length + ' baris calon pegawai dari file CSV.</span>';
+      } catch (err) {
+        hintEl.innerHTML = '<span style="color:var(--danger);font-weight:700;">⛔ ' + U.escapeHtml(err.message) + '</span>';
+      }
+    });
+
+    modal.querySelector('#superBulkUserForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (parsedRows.length === 0) {
+        U.showToast('Pilih file CSV yang berisi minimal 1 baris data pegawai.', 'warning');
+        return;
+      }
+      const btn = modal.querySelector('#btnSubmitBuM');
+      btn.disabled = true;
+      U.setLoading(true, 'Mengimpor ' + parsedRows.length + ' akun pegawai ke database...');
+      try {
+        const res = await JDIH.API.call('bulk_import_users', {
+          users: parsedRows,
+          default_password: modal.querySelector('#buDefaultPwd').value.trim()
+        }, { timeoutMs: 90000 });
+
+        const area = modal.querySelector('#buResultArea');
+        area.className = res.error_count > 0 ? 'detect-status detect-warn' : 'detect-status detect-ok';
+        area.innerHTML = '<div><strong>Hasil Impor Massal:</strong> ✅ Ditambahkan: <strong>' + res.created_count + '</strong> | ⏭️ Dilewati (Duplikat): <strong>' + res.skipped_duplicates + '</strong> | ⚠️ Gagal Validasi: <strong>' + res.error_count + '</strong>' +
+          ((res.errors && res.errors.length > 0) ? '<div style="margin-top:6px;font-size:12px;">' + res.errors.map(U.escapeHtml).join('<br>') + '</div>' : '') + '</div>';
+        area.classList.remove('hidden');
+
+        U.showToast('Impor selesai: ' + res.created_count + ' akun baru dibuat.', 'success');
+        await loadUsersTab();
+      } catch (err) {
+        U.showToast(err.message || 'Gagal mengimpor pegawai.', 'error');
+      } finally {
+        U.setLoading(false);
+        btn.disabled = false;
+      }
+    });
   }
 
   function openUserFormModal(user) {
@@ -332,24 +447,49 @@
   }
 
   /**
-   * 4. MANAJEMEN STANDAR AKREDITASI MULTI-VERSI & CROSSWALK
+   * 4. MANAJEMEN STANDAR AKREDITASI MULTI-VERSI & PENGELOLA CROSSWALK (v3.0)
    */
-  function loadStandardsTab() {
+  async function loadStandardsTab() {
     const box = document.getElementById('superStandardsContainer');
     if (!box) return;
     const U = JDIH.Utils;
     const standards = JDIH.State.standards || [];
+
+    box.innerHTML = '<div class="empty-state">Memuat Standar Akreditasi &amp; Tabel Crosswalk...</div>';
+
+    let crosswalkEntries = [];
+    try {
+      const cwRes = await JDIH.API.call('list_crosswalk', {});
+      crosswalkEntries = cwRes.entries || [];
+    } catch (e) {}
 
     const rows = standards.map(function (s) {
       return '<tr><td><code>' + U.escapeHtml(s.standard_id) + '</code></td><td><strong>' + U.escapeHtml(s.nama_standar) + '</strong><div class="form-hint">' + U.escapeHtml(s.dasar_hukum) + '</div></td>' +
         '<td>' + U.escapeHtml((s.label_hirarki || []).join(' → ')) + '</td><td><span class="badge badge-aktif">' + U.escapeHtml(s.status_standar) + '</span></td></tr>';
     }).join('');
 
+    const stdOptionsHtml = standards.map(function (s) {
+      return '<option value="' + U.escapeHtml(s.standard_id) + '">' + U.escapeHtml(s.standard_id) + '</option>';
+    }).join('');
+
+    const cwRows = crosswalkEntries.length > 0 ? crosswalkEntries.map(function (c, i) {
+      return '<tr>' +
+        '<td><code>' + U.escapeHtml(c.from_standard_id) + '</code></td>' +
+        '<td><span class="badge badge-inaktif">' + U.escapeHtml(c.from_code.toUpperCase()) + '</span></td>' +
+        '<td style="text-align:center;">→</td>' +
+        '<td><code>' + U.escapeHtml(c.to_standard_id) + '</code></td>' +
+        '<td><span class="badge badge-akred">' + U.escapeHtml(c.to_code.toUpperCase()) + '</span></td>' +
+        '<td>' + U.escapeHtml(c.catatan_padanan || '-') + '</td>' +
+        '<td><button type="button" class="btn btn-danger btn-xs" data-cw-del="' + i + '">🗑️</button></td>' +
+        '</tr>';
+    }).join('') : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);">Belum ada padanan kode (Crosswalk) antar-standar.</td></tr>';
+
     box.innerHTML = [
       '<div class="card" style="margin-bottom:14px;"><div class="card-header"><h4 class="card-title">🏅 Standar Akreditasi Terdaftar (Multi-Versi)</h4>',
       '<button type="button" class="btn btn-outline btn-sm" id="btnDlStdTemplate">⬇️ Unduh Template CSV Standar Baru</button></div>',
       '<div class="card-body"><div class="table-wrap"><table class="data-table"><thead><tr><th>ID Standar</th><th>Nama &amp; Dasar Hukum</th><th>Hirarki Level</th><th>Status</th></tr></thead><tbody>' + rows + '</tbody></table></div></div></div>',
-      '<div class="card"><div class="card-header"><h4 class="card-title">📥 Impor Standar Akreditasi Baru (Antisipasi KMK Masa Depan — Tanpa Ubah Kode)</h4></div>',
+
+      '<div class="card" style="margin-bottom:14px;"><div class="card-header"><h4 class="card-title">📥 Impor Standar Akreditasi Baru (Antisipasi KMK Masa Depan — Tanpa Ubah Kode)</h4></div>',
       '<div class="card-body"><form id="formImportStd">',
       '  <div class="form-grid-3">',
       '    <div class="form-group"><label class="form-label">ID Standar Baru *</label><input type="text" id="stdIdNew" class="input" placeholder="Misal: STD_KMK_2028_ILP" required></div>',
@@ -361,7 +501,31 @@
       '    <div class="form-group"><label class="form-label">File CSV Master Instrumen *</label><input type="file" id="stdCsvFile" class="input" accept=".csv" required></div>',
       '  </div>',
       '  <button type="submit" class="btn btn-primary">📤 Impor Standar Baru ke Database</button>',
-      '</form></div></div>'
+      '</form></div></div>',
+
+      '<div class="card"><div class="card-header"><div><h4 class="card-title">🔀 Pengelola Crosswalk Standar (Padanan Otomatis Kode EP Saat Ganti Standar)</h4><div class="form-hint">Saat Rollover berganti standar akreditasi, dokumen yang kodenya tercantum di tabel ini akan otomatis dipetakan ke kode standar baru.</div></div>',
+      '<button type="button" class="btn btn-outline btn-sm" id="btnDlCwTemplate">⬇️ Template CSV Crosswalk</button></div>',
+      '<div class="card-body">',
+      '  <form id="formAddCrosswalk" style="padding:12px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);margin-bottom:14px;">',
+      '    <div style="font-weight:700;color:var(--primary);margin-bottom:8px;">Tambah 1 Padanan Kode Crosswalk</div>',
+      '    <div class="form-grid-3">',
+      '      <div class="form-group"><label class="form-label">Dari Standar Lama</label><select id="cwFromStd" class="select">' + stdOptionsHtml + '</select></div>',
+      '      <div class="form-group"><label class="form-label">Kode EP Lama *</label><input type="text" id="cwFromCode" class="input" required placeholder="Misal: 5.2.1.a"></div>',
+      '      <div class="form-group"><label class="form-label">Ke Standar Baru</label><select id="cwToStd" class="select">' + stdOptionsHtml + '</select></div>',
+      '    </div>',
+      '    <div class="form-grid-3">',
+      '      <div class="form-group"><label class="form-label">Kode EP Baru *</label><input type="text" id="cwToCode" class="input" required placeholder="Misal: 4.1.2.b"></div>',
+      '      <div class="form-group"><label class="form-label">Catatan Padanan</label><input type="text" id="cwNote" class="input" placeholder="Opsional..."></div>',
+      '      <div class="form-group" style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary" style="width:100%;">➕ Tambah Padanan</button></div>',
+      '    </div>',
+      '  </form>',
+      '  <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;">',
+      '    <strong style="font-size:13px;">Atau Impor Massal CSV Crosswalk:</strong>',
+      '    <input type="file" id="cwCsvFile" class="input" accept=".csv" style="width:auto;">',
+      '    <button type="button" class="btn btn-accent btn-sm" id="btnImportCwCsv">📤 Impor CSV Crosswalk</button>',
+      '  </div>',
+      '  <div class="table-wrap"><table class="data-table"><thead><tr><th>Standar Lama</th><th>Kode Lama</th><th></th><th>Standar Baru</th><th>Kode Baru</th><th>Catatan</th><th>Hapus</th></tr></thead><tbody>' + cwRows + '</tbody></table></div>',
+      '</div></div>'
     ].join('');
 
     box.querySelector('#btnDlStdTemplate').addEventListener('click', function () {
@@ -376,6 +540,19 @@
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = 'Template_Master_Standar_Akreditasi.csv';
+      a.click();
+    });
+
+    box.querySelector('#btnDlCwTemplate').addEventListener('click', function () {
+      const tpl = [
+        'from_standard_id,from_code,to_standard_id,to_code,catatan_padanan',
+        'STD_KMK_165_2023,1.2.2.c,STD_KMK_2028_ILP,1.1.3.a,Pengendalian dokumen tetap setara',
+        'STD_KMK_165_2023,5.5.1.a,STD_KMK_2028_ILP,5.3.1.a,Program PPI setara'
+      ].join('\r\n');
+      const blob = new Blob(['\uFEFF' + tpl], { type: 'text/csv;charset=utf-8;' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'Template_Crosswalk_Standar.csv';
       a.click();
     });
 
@@ -396,13 +573,62 @@
         }, { timeoutMs: 90000 });
         U.showToast('Berhasil mengimpor standar ' + res.standard_id + ' (' + res.imported_nodes + ' node)!', 'success');
         if (typeof reloadGlobalCb === 'function') await reloadGlobalCb();
-        loadStandardsTab();
+        await loadStandardsTab();
       } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+    });
+
+    box.querySelector('#formAddCrosswalk').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      U.setLoading(true, 'Menyimpan padanan Crosswalk...');
+      try {
+        await JDIH.API.call('save_crosswalk', {
+          entries: [{
+            from_standard_id: box.querySelector('#cwFromStd').value,
+            from_code: box.querySelector('#cwFromCode').value.trim(),
+            to_standard_id: box.querySelector('#cwToStd').value,
+            to_code: box.querySelector('#cwToCode').value.trim(),
+            catatan_padanan: box.querySelector('#cwNote').value.trim()
+          }]
+        });
+        U.showToast('Padanan Crosswalk berhasil ditambahkan.', 'success');
+        await loadStandardsTab();
+      } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+    });
+
+    box.querySelector('#btnImportCwCsv').addEventListener('click', async function () {
+      const file = box.querySelector('#cwCsvFile').files[0];
+      if (!file) { U.showToast('Pilih file CSV Crosswalk terlebih dahulu.', 'warning'); return; }
+      U.setLoading(true, 'Mengimpor CSV Crosswalk...');
+      try {
+        const text = await file.text();
+        const entries = parseSimpleCsvToObjects(text);
+        const res = await JDIH.API.call('save_crosswalk', { entries: entries });
+        U.showToast('Berhasil mengimpor ' + res.inserted + ' baris Crosswalk.', 'success');
+        await loadStandardsTab();
+      } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+    });
+
+    box.querySelectorAll('button[data-cw-del]').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        const entry = crosswalkEntries[Number(b.dataset.cwDel)];
+        if (!entry || !confirm('Hapus padanan ' + entry.from_code + ' → ' + entry.to_code + '?')) return;
+        U.setLoading(true, 'Menghapus padanan Crosswalk...');
+        try {
+          await JDIH.API.call('delete_crosswalk', {
+            from_standard_id: entry.from_standard_id,
+            from_code: entry.from_code,
+            to_standard_id: entry.to_standard_id,
+            to_code: entry.to_code
+          });
+          U.showToast('Padanan Crosswalk dihapus.', 'success');
+          await loadStandardsTab();
+        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+      });
     });
   }
 
   /**
-   * 5. STRUKTUR BIDANG / KLASTER & SUB-UNIT / PROGRAM (HIRARKIS MULTI-TAHUN — PATCH 2)
+   * 5. STRUKTUR BIDANG / KLASTER & SUB-UNIT / PROGRAM (HIRARKIS MULTI-TAHUN)
    */
   async function loadOrgTab(selectedOrgId) {
     const box = document.getElementById('superOrgContainer');
@@ -495,7 +721,7 @@
         '        <div class="form-group" style="grid-column:span 2;"><label class="form-label">Keterangan</label><input type="text" id="orgMetaKet" class="input" value="' + U.escapeHtml(meta.keterangan || '') + '"></div>',
         '        <div class="form-group" style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary" style="width:100%;">💾 Simpan Label &amp; Info</button></div>',
         '      </div>',
-        '      <div class="form-hint">Tip: Mengubah Label Level 1 dari <strong>Klaster</strong> menjadi <strong>Bidang</strong> otomatis memperbarui judul tombol filter, formulir unggah, dan kop Daftar Induk Dokumen (DID) di seluruh halaman.</div>',
+        '      <div class="form-hint">Tip: Mengubah Label Level 1 dari <strong>Klaster</strong> menjadi <strong>Bidang</strong> otomatis memperbarui judul tombol filter, formulir unggah, Pohon Akreditasi, AI Assistant, dan kop Daftar Induk Dokumen (DID).</div>',
         '    </form>',
         '  </div>',
         '</div>',
@@ -506,13 +732,8 @@
         treeCardsHtml
       ].join('');
 
-      box.querySelector('#selOrgStructureVer').addEventListener('change', function (e) {
-        loadOrgTab(e.target.value);
-      });
-
-      box.querySelector('#btnNewOrgVersion').addEventListener('click', function () {
-        openCreateOrgStructureModal(structures);
-      });
+      box.querySelector('#selOrgStructureVer').addEventListener('change', function (e) { loadOrgTab(e.target.value); });
+      box.querySelector('#btnNewOrgVersion').addEventListener('click', function () { openCreateOrgStructureModal(structures); });
 
       box.querySelector('#formOrgMeta').addEventListener('submit', async function (e) {
         e.preventDefault();
@@ -531,9 +752,7 @@
         } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
 
-      box.querySelector('#btnAddOrgLevel1').addEventListener('click', function () {
-        openOrgUnitModal(meta, 1, null, null);
-      });
+      box.querySelector('#btnAddOrgLevel1').addEventListener('click', function () { openOrgUnitModal(meta, 1, null, null); });
 
       box.querySelectorAll('button[data-org-addsub]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -700,7 +919,7 @@
   }
 
   /**
-   * 6. MASTER REFERENSI (IDENTITAS INSTANSI & JENIS DOKUMEN)
+   * 6. MASTER REFERENSI (IDENTITAS INSTANSI, JENIS DOKUMEN & TAUTAN GENERATOR CSV)
    */
   async function loadReferensiTab() {
     const box = document.getElementById('superRefContainer');
@@ -709,23 +928,45 @@
     box.innerHTML = '<div class="empty-state">Memuat Referensi Master...</div>';
     try {
       const res = await JDIH.API.call('list_referensi', {});
-      const items = res.items || [];
+      const items = (res.items || []).filter(function (r) {
+        return String(r.kategori).toUpperCase() !== 'NOTIFIKASI';
+      });
       box.innerHTML = [
-        '<div class="detect-status detect-ok" style="margin-bottom:12px;">ℹ️ Untuk mengelola <strong>Bidang/Klaster &amp; Sub-Unit</strong> gunakan tab <strong>🏛️ Bidang &amp; Sub-Unit</strong>. Untuk menambah penyimpanan <strong>Multi-Drive 15 GB tambahan</strong> gunakan tab <strong>💚 Kesehatan Sistem</strong>.</div>',
-        '<div class="card" style="margin-bottom:14px;"><div class="card-header"><h4 class="card-title">⚙️ Tambah / Perbarui Referensi (Identitas Instansi &amp; Jenis Dokumen)</h4></div>',
+        '<div class="detect-status detect-ok" style="margin-bottom:12px;">ℹ️ Kelola <strong>Bidang/Klaster &amp; Sub-Unit</strong> di tab <strong>🏛️ Bidang &amp; Sub-Unit</strong>; kelola <strong>Multi-Drive Shard &amp; Notifikasi H-30</strong> di tab <strong>💚 Kesehatan Sistem</strong>. Untuk menghubungkan tombol <strong>Jembatan Revisi CSV</strong> ke generator dokumen Anda, pilih kategori <strong>GENERATOR_LINK</strong> lalu masukkan URL lengkap (<code>https://...</code>) pada kolom Keterangan.</div>',
+        '<div class="card" style="margin-bottom:14px;"><div class="card-header"><h4 class="card-title">⚙️ Tambah / Perbarui Referensi (Instansi, Jenis Dokumen &amp; Tautan Generator)</h4></div>',
         '<div class="card-body"><form id="formUpsertRef" class="form-grid-3">',
-        '  <div class="form-group"><label class="form-label">Kategori</label><select id="refKat" class="select"><option value="INSTANSI">INSTANSI</option><option value="JENIS_DOKUMEN">JENIS_DOKUMEN</option><option value="PENGATURAN">PENGATURAN</option></select></div>',
-        '  <div class="form-group"><label class="form-label">Kode Unik *</label><input type="text" id="refKode" class="input" placeholder="Misal: NAMA_PUSKESMAS atau SOP" required></div>',
-        '  <div class="form-group"><label class="form-label">Nilai *</label><input type="text" id="refNilai" class="input" placeholder="Teks tampilan" required></div>',
-        '  <div class="form-group" style="grid-column:span 2;"><label class="form-label">Keterangan</label><input type="text" id="refKet" class="input"></div>',
+        '  <div class="form-group"><label class="form-label">Kategori</label><select id="refKat" class="select"><option value="INSTANSI">INSTANSI</option><option value="JENIS_DOKUMEN">JENIS_DOKUMEN</option><option value="GENERATOR_LINK">GENERATOR_LINK (Pintasan Revisi CSV)</option><option value="PENGATURAN">PENGATURAN</option></select></div>',
+        '  <div class="form-group"><label class="form-label">Kode Unik *</label><input type="text" id="refKode" class="input" placeholder="Misal: GEN_SOP atau NAMA_PUSKESMAS" required></div>',
+        '  <div class="form-group"><label class="form-label">Nama / Nilai *</label><input type="text" id="refNilai" class="input" placeholder="Misal: Generator SOP AP" required></div>',
+        '  <div class="form-group" style="grid-column:span 2;"><label class="form-label">Keterangan (Untuk GENERATOR_LINK: isi URL lengkap https://...)</label><input type="text" id="refKet" class="input" placeholder="Contoh: https://puskesmasjambesari.github.io/sop/"></div>',
         '  <div class="form-group" style="display:flex;align-items:flex-end;"><button type="submit" class="btn btn-primary" style="width:100%;">💾 Simpan Referensi</button></div>',
         '</form></div></div>',
-        '<div class="table-wrap"><table class="data-table"><thead><tr><th>Kategori</th><th>Kode</th><th>Nilai</th><th>Keterangan</th><th>Aktif</th></tr></thead><tbody>',
-        items.map(function (r) {
-          return '<tr><td><span class="badge badge-draf">' + U.escapeHtml(r.kategori) + '</span></td><td><code>' + U.escapeHtml(r.kode) + '</code></td><td><strong>' + U.escapeHtml(r.nilai) + '</strong></td><td>' + U.escapeHtml(r.keterangan) + '</td><td>' + U.escapeHtml(r.aktif) + '</td></tr>';
+        '<div class="table-wrap"><table class="data-table"><thead><tr><th>Kategori</th><th>Kode</th><th>Nilai</th><th>Keterangan / URL</th><th>Aktif</th><th>Edit</th></tr></thead><tbody>',
+        items.map(function (r, idx) {
+          return '<tr><td><span class="badge badge-draf">' + U.escapeHtml(r.kategori) + '</span></td><td><code>' + U.escapeHtml(r.kode) + '</code></td><td><strong>' + U.escapeHtml(r.nilai) + '</strong></td><td>' + U.escapeHtml(r.keterangan) + '</td><td>' + U.escapeHtml(r.aktif) + '</td>' +
+            '<td><button type="button" class="btn btn-outline btn-xs" data-ref-edit="' + idx + '">✏️</button></td></tr>';
         }).join(''),
         '</tbody></table></div>'
       ].join('');
+
+      box.querySelectorAll('button[data-ref-edit]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const item = items[Number(b.dataset.refEdit)];
+          if (!item) return;
+          const katSel = box.querySelector('#refKat');
+          if (!Array.from(katSel.options).some(function (o) { return o.value === item.kategori; })) {
+            const opt = document.createElement('option');
+            opt.value = item.kategori;
+            opt.textContent = item.kategori;
+            katSel.appendChild(opt);
+          }
+          katSel.value = item.kategori;
+          box.querySelector('#refKode').value = item.kode;
+          box.querySelector('#refNilai').value = item.nilai;
+          box.querySelector('#refKet').value = item.keterangan || '';
+          box.querySelector('#refNilai').focus();
+        });
+      });
 
       box.querySelector('#formUpsertRef').addEventListener('submit', async function (e) {
         e.preventDefault();
@@ -761,7 +1002,7 @@
       box.innerHTML = [
         '<div style="display:flex;gap:8px;margin-bottom:10px;">',
         '  <button type="button" class="btn btn-sm ' + (sc === 'doc' ? 'btn-primary' : 'btn-outline') + '" id="btnLogDoc">📄 Audit Dokumen (' + JDIH.State.activeYear + ')</button>',
-        '  <button type="button" class="btn btn-sm ' + (sc === 'global' ? 'btn-primary' : 'btn-outline') + '" id="btnLogGlob">🌐 Audit Global (Login/User/Rollover/Unit)</button>',
+        '  <button type="button" class="btn btn-sm ' + (sc === 'global' ? 'btn-primary' : 'btn-outline') + '" id="btnLogGlob">🌐 Audit Global (Login/User/Rollover/Notif)</button>',
         '</div>',
         '<div class="table-wrap"><table class="data-table"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Target / Nomor</th><th>Rincian</th></tr></thead><tbody>',
         logs.map(function (l) {
@@ -779,13 +1020,13 @@
   }
 
   /**
-   * 8. SYSTEM HEALTH + PANEL MANAJEMEN MULTI-DRIVE STORAGE (SHARDING — PATCH 2)
+   * 8. SYSTEM HEALTH + NOTIFIKASI PROAKTIF H-30 (EMAIL/TELEGRAM) + MULTI-DRIVE SHARDING
    */
   async function loadHealthTab() {
     const box = document.getElementById('superHealthContainer');
     if (!box) return;
     const U = JDIH.Utils;
-    box.innerHTML = '<div class="empty-state">Memeriksa kesehatan sistem, kuota Google Drive &amp; daftar Drive Shard...</div>';
+    box.innerHTML = '<div class="empty-state">Memeriksa kesehatan sistem, kuota Google Drive, Notifikasi H-30 &amp; Drive Shard...</div>';
     try {
       const [h, aiPing] = await Promise.all([
         JDIH.API.call('get_system_health', {}),
@@ -795,6 +1036,7 @@
       const barCls = q.critical ? 'quota-danger' : (q.warning ? 'quota-warn' : '');
       const shards = h.drive_shards || [];
       const sysEmail = h.system_email || '(akun pemilik Apps Script)';
+      const nf = h.notification_settings || { notif_aktif: 'TIDAK', hari_sebelum: 30, email_pj: '', telegram_bot_token: '', telegram_chat_id: '' };
 
       const shardRows = shards.map(function (s) {
         return '<tr>' +
@@ -815,7 +1057,7 @@
         '  <div style="display:flex;justify-content:space-between;font-weight:700;"><span>Terpakai: ' + q.used_gb + ' GB dari ' + q.limit_gb + ' GB</span><span>' + q.percent_used + '%</span></div>',
         '  <div class="quota-bar-track"><div class="quota-bar-fill ' + barCls + '" style="width:' + Math.min(100, q.percent_used) + '%;"></div></div>',
         (q.warning
-          ? '<div class="detect-status detect-warn">⚠️ Ruang Drive Utama sudah mencapai ≥80%. Gunakan panel Multi-Drive Storage di bawah untuk menambah akun Google Drive ke-2 (15 GB gratis tambahan).</div>'
+          ? '<div class="detect-status detect-warn">⚠️ Ruang Drive Utama sudah mencapai ≥80%. Gunakan panel Multi-Drive Storage di bawah untuk menambah penyimpanan Google Drive tambahan.</div>'
           : '<div class="form-hint">Kapasitas ruang penyimpanan dalam kondisi sehat.</div>'),
         '</div></div>',
 
@@ -832,21 +1074,45 @@
         '  </div></div>',
         '</div>',
 
+        /* PANEL NOTIFIKASI PROAKTIF H-30 KADALUARSA (EMAIL & TELEGRAM) */
+        '<div class="card" style="margin-bottom:14px;">',
+        '  <div class="card-header"><div><h4 class="card-title">🔔 Notifikasi Proaktif H-30 Kadaluarsa (Email PJ Mutu &amp; Bot Telegram)</h4><div class="form-hint">Trigger harian otomatis mengirim ringkasan dokumen mendekati kadaluarsa setiap hari Senin atau saat ada dokumen baru berstatus kadaluarsa.</div></div></div>',
+        '  <div class="card-body">',
+        '    <form id="formNotifSettings">',
+        '      <div class="form-grid-3">',
+        '        <div class="form-group"><label class="form-label">Status Notifikasi Otomatis</label><select id="nfAktif" class="select"><option value="YA"' + (nf.notif_aktif === 'YA' ? ' selected' : '') + '>YA (Aktif Otomatis)</option><option value="TIDAK"' + (nf.notif_aktif !== 'YA' ? ' selected' : '') + '>TIDAK (Nonaktif)</option></select></div>',
+        '        <div class="form-group"><label class="form-label">Peringatan H-N Hari Sebelum Habis</label><input type="number" id="nfHari" class="input" min="1" max="180" value="' + Number(nf.hari_sebelum || 30) + '"></div>',
+        '        <div class="form-group"><label class="form-label">Email PJ Mutu / Admin (pisah koma)</label><input type="text" id="nfEmail" class="input" placeholder="mutu@puskesmas.go.id, admin@gmail.com" value="' + U.escapeHtml(nf.email_pj || '') + '"></div>',
+        '      </div>',
+        '      <div class="form-grid-2">',
+        '        <div class="form-group"><label class="form-label">Telegram Bot Token (Opsional — dari @BotFather)</label><input type="password" id="nfTgToken" class="input" placeholder="123456789:AAH..." value="' + U.escapeHtml(nf.telegram_bot_token || '') + '"></div>',
+        '        <div class="form-group"><label class="form-label">Telegram Chat ID Grup / Pribadi (Opsional)</label><input type="text" id="nfTgChat" class="input" placeholder="Misal: -1001234567890" value="' + U.escapeHtml(nf.telegram_chat_id || '') + '"></div>',
+        '      </div>',
+        '      <div id="notifTestResult" class="hidden" style="margin-bottom:10px;"></div>',
+        '      <div style="display:flex;gap:8px;flex-wrap:wrap;">',
+        '        <button type="submit" class="btn btn-primary">💾 Simpan Pengaturan Notifikasi</button>',
+        '        <button type="button" class="btn btn-accent" id="btnTestNotifNow">📨 Kirim Uji Coba Notifikasi Sekarang</button>',
+        '      </div>',
+        '    </form>',
+        '  </div>',
+        '</div>',
+
+        /* PANEL MANAJEMEN MULTI-DRIVE STORAGE (SHARDING) */
         '<div class="card">',
-        '  <div class="card-header"><div><h4 class="card-title">🗄️ Manajemen Multi-Drive Storage (Sharding — Ekspansi Ruang 15 GB Gratis)</h4><div class="form-hint">Jika Google Drive utama mulai penuh, hubungkan folder dari akun Google ke-2/ke-3 agar dokumen baru disimpan di akun tambahan tersebut.</div></div></div>',
+        '  <div class="card-header"><div><h4 class="card-title">🗄️ Manajemen Multi-Drive Storage (Sharding — Ekspansi Ruang Google Drive)</h4><div class="form-hint">Jika Google Drive utama mulai penuh, hubungkan folder dari akun Google ke-2/ke-3 agar dokumen baru disimpan di akun tambahan tersebut.</div></div></div>',
         '  <div class="card-body">',
         '    <div style="padding:10px 12px;border-radius:8px;background:#eff6ff;border:1px solid #bfdbfe;margin-bottom:14px;font-size:12.5px;line-height:1.6;">',
         '      <strong>Panduan 3 Langkah Menambah Drive Tambahan:</strong><br>',
-        '      1. Login ke akun Google kedua (15 GB baru) dan buat satu folder kosong (misal: <code>JDIH_STORAGE_2</code>).<br>',
+        '      1. Login ke akun Google kedua dan buat satu folder kosong (misal: <code>JDIH_STORAGE_2</code>).<br>',
         '      2. Bagikan (<em>Share</em>) folder tersebut dengan hak akses <strong>Editor</strong> ke alamat email sistem ini: <code>' + U.escapeHtml(sysEmail) + '</code> <button type="button" class="btn btn-outline btn-xs" id="btnCopySysEmail">📋 Salin Email</button><br>',
-        '      3. Salin URL folder atau Folder ID tersebut ke form di bawah, klik <strong>🔍 Tes Koneksi</strong>, lalu klik <strong>💾 Simpan Drive Shard</strong>. (Pilihan Drive otomatis muncul pada form unggah dokumen bila tersedia &gt;1 Drive aktif).',
+        '      3. Salin URL folder atau Folder ID tersebut ke form di bawah, klik <strong>🔍 Tes Koneksi</strong>, lalu klik <strong>💾 Simpan Drive Shard</strong>.',
         '    </div>',
         '    <div class="table-wrap" style="margin-bottom:16px;"><table class="data-table"><thead><tr><th>Kode Shard</th><th>Nama Penyimpanan</th><th>Folder ID</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' + shardRows + '</tbody></table></div>',
         '    <form id="formDriveShard" style="padding:12px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);">',
         '      <div style="font-weight:700;color:var(--primary);margin-bottom:8px;">Tambah / Edit Penyimpanan Drive Tambahan</div>',
         '      <div class="form-grid-3">',
         '        <div class="form-group"><label class="form-label">Kode Unik Shard *</label><input type="text" id="shKode" class="input" required placeholder="Misal: DRIVE_B"></div>',
-        '        <div class="form-group"><label class="form-label">Nama Penyimpanan *</label><input type="text" id="shNama" class="input" required placeholder="Misal: Google Drive Cadangan 2 (15 GB)"></div>',
+        '        <div class="form-group"><label class="form-label">Nama Penyimpanan *</label><input type="text" id="shNama" class="input" required placeholder="Misal: Google Drive Cadangan 2"></div>',
         '        <div class="form-group"><label class="form-label">Status</label><select id="shAktif" class="select"><option value="YA">AKTIF (Bisa dipilih saat unggah)</option><option value="TIDAK">NONAKTIF (Hanya baca arsip lama)</option></select></div>',
         '      </div>',
         '      <div class="form-group">',
@@ -870,6 +1136,48 @@
           JDIH.API.clearAllBrowserCaches();
           U.showToast('Cache dibersihkan (' + r.cleared_keys + ' kunci server + cache browser).', 'success');
         } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+      });
+
+      // Handler Simpan & Uji Notifikasi H-30
+      box.querySelector('#formNotifSettings').addEventListener('submit', async function (e) {
+        e.preventDefault();
+        U.setLoading(true, 'Menyimpan pengaturan notifikasi H-30...');
+        try {
+          await JDIH.API.call('save_notification_settings', {
+            notif_aktif: box.querySelector('#nfAktif').value,
+            hari_sebelum: Number(box.querySelector('#nfHari').value || 30),
+            email_pj: box.querySelector('#nfEmail').value.trim(),
+            telegram_bot_token: box.querySelector('#nfTgToken').value.trim(),
+            telegram_chat_id: box.querySelector('#nfTgChat').value.trim()
+          });
+          U.showToast('Pengaturan notifikasi H-30 berhasil disimpan.', 'success');
+        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+      });
+
+      box.querySelector('#btnTestNotifNow').addEventListener('click', async function () {
+        const resEl = box.querySelector('#notifTestResult');
+        U.setLoading(true, 'Menyimpan & mengirim uji coba notifikasi H-30...');
+        try {
+          await JDIH.API.call('save_notification_settings', {
+            notif_aktif: box.querySelector('#nfAktif').value,
+            hari_sebelum: Number(box.querySelector('#nfHari').value || 30),
+            email_pj: box.querySelector('#nfEmail').value.trim(),
+            telegram_bot_token: box.querySelector('#nfTgToken').value.trim(),
+            telegram_chat_id: box.querySelector('#nfTgChat').value.trim()
+          });
+          const res = await JDIH.API.call('test_expiry_notification', { tahun: JDIH.State.activeYear });
+          resEl.className = res.sent ? 'detect-status detect-ok' : 'detect-status detect-warn';
+          resEl.innerHTML = '<span>' + (res.sent ? '✅' : '⚠️') + ' Uji Notifikasi selesai — Email: <strong>' +
+            (res.email_sent ? 'TERKIRIM' : 'Tidak') + '</strong> | Telegram: <strong>' +
+            (res.telegram_sent ? 'TERKIRIM' : 'Tidak') + '</strong> | Dokumen H-N: ' + res.expiring_count +
+            ', Lewat batas: ' + res.overdue_count +
+            ((res.errors && res.errors.length) ? '<br>Catatan: ' + U.escapeHtml(res.errors.join('; ')) : '') + '</span>';
+          resEl.classList.remove('hidden');
+        } catch (err) {
+          resEl.className = 'detect-status detect-dup';
+          resEl.textContent = '⛔ ' + err.message;
+          resEl.classList.remove('hidden');
+        } finally { U.setLoading(false); }
       });
 
       const copyEmailBtn = box.querySelector('#btnCopySysEmail');
@@ -907,9 +1215,7 @@
       });
 
       box.querySelectorAll('button[data-sh-test]').forEach(function (b) {
-        b.addEventListener('click', function () {
-          runShardProbe(b.dataset.shTest);
-        });
+        b.addEventListener('click', function () { runShardProbe(b.dataset.shTest); });
       });
 
       box.querySelectorAll('button[data-sh-edit]').forEach(function (b) {
@@ -945,20 +1251,27 @@
     }
   }
 
+  /**
+   * Parser CSV cerdas: otomatis mendeteksi pemisah koma (,) atau titik koma (;) dari Excel
+   */
   function parseSimpleCsvToObjects(csvText) {
     const lines = String(csvText || '').split(/\r?\n/).filter(function (l) { return l.trim() !== ''; });
     if (lines.length < 2) throw new Error('File CSV minimal harus memiliki 1 baris header dan 1 baris data.');
+    const firstLine = lines[0];
+    const sep = (firstLine.split(';').length > firstLine.split(',').length) ? ';' : ',';
+
     function splitRow(line) {
       const out = []; let cur = ''; let q = false;
       for (let i = 0; i < line.length; i++) {
         const c = line[i];
         if (c === '"') { if (q && line[i + 1] === '"') { cur += '"'; i++; } else q = !q; }
-        else if (c === ',' && !q) { out.push(cur.trim()); cur = ''; }
+        else if (c === sep && !q) { out.push(cur.trim()); cur = ''; }
         else cur += c;
       }
       out.push(cur.trim());
       return out;
     }
+
     const headers = splitRow(lines[0]).map(function (h) { return h.replace(/^\uFEFF/, '').trim(); });
     return lines.slice(1).map(function (ln) {
       const vals = splitRow(ln);
