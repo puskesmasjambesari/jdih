@@ -2,7 +2,7 @@
  * ============================================================================
  * FILE: js/catalog.js
  * Mesin Katalog Dokumen, Filter Multi-Kriteria, Klaster ILP Pills, Paginasi,
- * Modal Detail + Riwayat Versi (Version Stacking), QR Verifikasi & Read Receipt
+ * Pin Peringatan Kadaluarsa/Inaktif, Modal Detail + Riwayat Versi & QR Code
  * ============================================================================
  */
 
@@ -25,7 +25,7 @@
     }
     return '';
   }
-  
+
   function createCatalogController(opts) {
     const cfg = Object.assign({
       pillsEl: null,
@@ -161,6 +161,11 @@
 
       const U = JDIH.Utils;
       cfg.gridEl.innerHTML = pageItems.map(function (d) {
+        const cardExtraCls = d.status_berkas === 'KADALUARSA'
+          ? ' doc-card-expired'
+          : (d.status_berkas === 'INAKTIF' ? ' doc-card-inactive' : '');
+        const pinHtml = buildStatusPinHtml(d);
+
         const akredBadge = d.is_akreditasi === 'YA' && d.kode_akreditasi
           ? '<span class="badge badge-akred" title="Kode Instrumen Akreditasi">🏅 ' + U.escapeHtml(d.kode_akreditasi) + (d.jenis_bukti_akreditasi ? ' (' + U.escapeHtml(d.jenis_bukti_akreditasi) + ')' : '') + '</span>'
           : '';
@@ -179,12 +184,12 @@
           : '';
         const btnDl = (d.has_pdf_sah && d.can_download_pdf_sah)
           ? '<button type="button" class="btn btn-accent btn-sm" data-act="download" data-id="' + U.escapeHtml(d.doc_id) + '">⬇️ Unduh</button>'
-          : (d.has_pdf_sah ? '<span class="badge badge-rahasia" title="Unduh file asli dikunci oleh kebijakan klasifikasi">🔒 View Only</span>' : '');
+          : (d.has_pdf_sah ? '<span class="badge badge-terbatas" title="Unduh dikunci; gunakan Lihat atau Cetak Ber-Watermark">🔒 Cetak Saja</span>' : '');
 
         return [
           '<article class="doc-card' + cardExtraCls + '">',
-     '  <div>',
-     '    ' + buildStatusPinHtml(d),
+          '  <div>',
+          '    ' + pinHtml,
           '    <div class="doc-card-top">',
           '      <span class="doc-number">' + U.escapeHtml(d.nomor_dokumen || 'Tanpa Nomor') + '</span>',
           '      <div style="display:flex;gap:4px;flex-wrap:wrap;">',
@@ -206,19 +211,12 @@
           '  </div>',
           '  <div class="doc-actions">',
           '    ' + btnView + btnPrint + btnDl,
-          '    <button type="button" class="btn btn-outline btn-sm" data-act="detail" data-id="' + U.escapeHtml(d.doc_id) + '">ℹ️ Detail & Versi</button>',
+          '    <button type="button" class="btn btn-outline btn-sm" data-act="detail" data-id="' + U.escapeHtml(d.doc_id) + '">ℹ️ Detail &amp; Versi</button>',
           '  </div>',
           '</article>'
         ].join('');
       }).join('');
 
-      // Bind aksi pada setiap kartu
-      const cardExtraCls = d.status_berkas === 'KADALUARSA'
-     ? ' doc-card-expired'
-     : (d.status_berkas === 'INAKTIF' ? ' doc-card-inactive' : '');
-   const btnDl = (d.has_pdf_sah && d.can_download_pdf_sah)
-     ? '<button type="button" class="btn btn-accent btn-sm" data-act="download" data-id="' + U.escapeHtml(d.doc_id) + '">⬇️ Unduh</button>'
-     : (d.has_pdf_sah ? '<span class="badge badge-terbatas" title="Unduh dikunci; gunakan Lihat atau Cetak Ber-Watermark">🔒 Cetak Saja</span>' : '');
       cfg.gridEl.querySelectorAll('button[data-act]').forEach(function (btn) {
         btn.addEventListener('click', function () {
           const act = btn.dataset.act;
@@ -314,7 +312,7 @@
   }
 
   /**
-   * Modal Detail Dokumen + Riwayat Versi (Version Stacking) + QR Verifikasi + Konfirmasi Baca
+   * Modal Detail Dokumen + Pin Status + Riwayat Versi + QR Verifikasi + Konfirmasi Baca
    */
   async function openDetailModal(docId, tahun) {
     const U = JDIH.Utils;
@@ -400,8 +398,8 @@
             '<span class="form-hint">(Standar: ' + U.escapeHtml(d.standard_id) + ')</span>' +
             (d.riwayat_kode_standar_lama ? '<div class="form-hint">Riwayat standar lama: ' + U.escapeHtml(d.riwayat_kode_standar_lama) + '</div>' : '')
           : 'Bukan dokumen pemetaan akreditasi') + '</td></tr>',
-        '          <tr><th>Ringkasan & Catatan Perubahan</th><td>' + U.escapeHtml(d.ringkasan_isi || '-') + (d.keterangan_perubahan ? '<div class="form-hint">Catatan perubahan: ' + U.escapeHtml(d.keterangan_perubahan) + '</div>' : '') + '</td></tr>',
-        '          <tr><th>Lokasi Simpan Fisik & Ukuran</th><td>' + U.escapeHtml(d.lokasi_simpan_fisik || 'Arsip Digital Google Drive') + ' (' + U.formatSizeKB(d.ukuran_total_kb) + ')</td></tr>',
+        '          <tr><th>Ringkasan &amp; Catatan Perubahan</th><td>' + U.escapeHtml(d.ringkasan_isi || '-') + (d.keterangan_perubahan ? '<div class="form-hint">Catatan perubahan: ' + U.escapeHtml(d.keterangan_perubahan) + '</div>' : '') + '</td></tr>',
+        '          <tr><th>Lokasi Simpan Fisik &amp; Ukuran</th><td>' + U.escapeHtml(d.lokasi_simpan_fisik || 'Arsip Digital Google Drive') + ' (' + U.formatSizeKB(d.ukuran_total_kb) + ')</td></tr>',
         '        </tbody>',
         '      </table>',
         '    </div>',
