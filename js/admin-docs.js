@@ -1157,7 +1157,7 @@
       '  <span class="badge badge-kadaluarsa" id="baSelectedCount">0 dipilih</span>',
       '</div>',
       '<div id="baCheckList" class="bulk-check-list"></div>',
-      '<div style="margin-top:12px;display:flex;justify-content:flex-end;">',
+      '<div style="margin-top:12px;display:flex;justify-content:flex-start;">',
       '  <button type="button" class="btn btn-primary" id="btnPrintBA">🖨️ Cetak Berita Acara (A4)</button>',
       '</div>'
     ].join('');
