@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * FILE: js/admin-control.js (Modul Baru v3.1)
- * 1. Log Evaluasi / Tinjauan Berkala Dokumen (EP 1.2.2) + Modal Cepat Tinjau
- * 2. Pelacakan Distribusi & Penarikan Salinan Fisik per Ruangan + BA Fisik
+ * FILE: js/admin-control.js (Versi Utuh v3.1 + Embedded AI Picker di Modal)
+ * 1. Log Evaluasi / Tinjauan Berkala Dokumen (EP 1.2.2) + AI Pencari File
+ * 2. Pelacakan Distribusi & Penarikan Salinan Fisik Ruangan + AI Pencari File
  * 3. Buku Register Pengendalian Dokumen (Nomor Bawaan + Fallback Jika Kosong)
  * 4. Paket Ekspor "Meja Surveior" Google Drive Terstruktur per Bab / EP
  * ============================================================================
@@ -32,6 +32,297 @@
       return Number(y.tahun) === Number(JDIH.State.activeYear);
     });
     return Boolean(entry && entry.status_tahun === 'ARSIP_TERKUNCI');
+  }
+
+  /**
+   * ==========================================================================
+   * HELPER AI PENCARI DOKUMEN TERPADU DI DALAM MODAL (TINJAUAN & DISTRIBUSI)
+   * ==========================================================================
+   */
+  function rankCandidatesForModal(docs, query, contextType, limit) {
+    const q = String(query || '').toLowerCase().trim();
+    const tokens = q.split(/[\s,.;:!?()\/\-]+/).filter(function (w) { return w.length >= 2; });
+
+    const askExpiring = /(kadaluarsa|kedaluwarsa|habis|expired|tinjau|perbarui|mendekati)/.test(q);
+    const askNoExp = /(tanpa|belum ada|kosong).*(kadaluarsa|berlaku|tanggal)/.test(q);
+    const askWajib = /(wajib baca|sosialisasi|konfirmasi)/.test(q);
+    const askAkred = /(akreditasi|ep|bab|standar|surveior)/.test(q);
+    const askSop = /\bsop\b/.test(q);
+
+    const scored = (docs || []).map(function (d) {
+      const hay = [
+        d.nomor_dokumen, d.judul_dokumen, d.jenis_dokumen,
+        d.klaster, d.sub_unit_program, d.kode_akreditasi,
+        d.status_berkas, d.klasifikasi_keamanan, d.ringkasan_isi
+      ].join(' ').toLowerCase();
+
+      let score = 0;
+      tokens.forEach(function (t) {
+        if (hay.indexOf(t) !== -1) score += 3;
+        if (String(d.judul_dokumen || '').toLowerCase().indexOf(t) !== -1) score += 5;
+        if (String(d.nomor_dokumen || '').toLowerCase().indexOf(t) !== -1) score += 5;
+        if (String(d.sub_unit_program || '').toLowerCase().indexOf(t) !== -1) score += 4;
+        if (String(d.kode_akreditasi || '').toLowerCase().indexOf(t) !== -1) score += 6;
+      });
+
+      if (askExpiring && (d.expiring_soon || d.status_berkas === 'KADALUARSA')) score += 12;
+      if (askNoExp && !String(d.tanggal_kadaluarsa || '').trim()) score += 12;
+      if (askWajib && String(d.wajib_konfirmasi_baca).toUpperCase() === 'YA') score += 10;
+      if (askAkred && String(d.is_akreditasi).toUpperCase() === 'YA') score += 8;
+      if (askSop && String(d.jenis_dokumen || '').toLowerCase().indexOf('sop') !== -1) score += 6;
+
+      if (contextType === 'review') {
+        if (d.expiring_soon) score += 3;
+        if (d.status_berkas === 'KADALUARSA') score += 2;
+      } else if (contextType === 'distribution') {
+        if (d.status_berkas === 'AKTIF') score += 3;
+        if (String(d.jenis_dokumen || '').toLowerCase().indexOf('sop') !== -1) score += 1;
+      }
+
+      return { score: score, doc: d };
+    });
+
+    scored.sort(function (a, b) { return b.score - a.score; });
+
+    return scored.slice(0, limit || 45).map(function (s) {
+      const d = s.doc;
+      return {
+        _score: s.score,
+        doc_id: d.doc_id,
+        nomor_dokumen: d.nomor_dokumen,
+        judul_dokumen: d.judul_dokumen,
+        jenis_dokumen: d.jenis_dokumen,
+        nomor_revisi: d.nomor_revisi,
+        klaster: d.klaster,
+        sub_unit_program: d.sub_unit_program || '',
+        klasifikasi: d.klasifikasi_keamanan,
+        status: d.status_berkas,
+        tanggal_kadaluarsa: d.tanggal_kadaluarsa,
+        expiring_soon: Boolean(d.expiring_soon),
+        days_to_expiry: d.days_to_expiry,
+        kode_akreditasi: d.kode_akreditasi,
+        jenis_bukti: d.jenis_bukti_akreditasi
+      };
+    });
+  }
+
+  function flashDropdownSelected(selectEl) {
+    if (!selectEl) return;
+    const origBg = selectEl.style.backgroundColor;
+    const origBorder = selectEl.style.borderColor;
+    selectEl.style.transition = 'background-color 0.25s ease, border-color 0.25s ease';
+    selectEl.style.backgroundColor = '#dcfce7';
+    selectEl.style.borderColor = '#16a34a';
+    setTimeout(function () {
+      selectEl.style.backgroundColor = origBg;
+      selectEl.style.borderColor = origBorder;
+    }, 1200);
+  }
+
+  /**
+   * Memasang panel Asisten AI Pencari Dokumen tepat di atas dropdown pilihan dokumen modal
+   */
+  function mountModalAiDocPicker(containerEl, docs, contextType, selectEl, onPickedCallback) {
+    if (!containerEl || !selectEl) return;
+    const U = JDIH.Utils;
+    const isReview = contextType === 'review';
+
+    const titleText = isReview
+      ? '✨ Asisten AI Pencari Dokumen untuk Ditinjau'
+      : '✨ Asisten AI Pencari Dokumen untuk Didistribusikan';
+    const placeholderText = isReview
+      ? 'Tanya AI: misal "SOP yang mendekati kadaluarsa" atau "Pedoman PPI"...'
+      : 'Tanya AI: misal "SOP UGD dan Farmasi" atau "SK Tim Mutu aktif"...';
+
+    const quickChips = isReview
+      ? [
+          'Dokumen mendekati kadaluarsa atau sudah kadaluarsa',
+          'SOP aktif yang belum memiliki tanggal kadaluarsa',
+          'Dokumen akreditasi aktif yang perlu tinjauan berkala'
+        ]
+      : [
+          'SOP pelayanan klinis aktif untuk UGD, Poli, Farmasi, atau Lab',
+          'Dokumen wajib baca aktif untuk distribusi ruangan',
+          'Pedoman atau Panduan akreditasi aktif terbaru'
+        ];
+
+    containerEl.innerHTML = [
+      '<div style="padding:10px 12px;border-radius:8px;background:linear-gradient(135deg,#f0f9ff 0%,#ecfeff 100%);border:1px solid #7dd3fc;margin-bottom:12px;">',
+      '  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;flex-wrap:wrap;">',
+      '    <strong style="font-size:13px;color:var(--primary);">' + titleText + '</strong>',
+      '    <span class="form-hint" style="margin:0;">Klik hasil AI untuk otomatis memilihnya di dropdown</span>',
+      '  </div>',
+      '  <div style="display:flex;gap:6px;">',
+      '    <input type="text" class="input modal-ai-input" placeholder="' + U.escapeHtml(placeholderText) + '" autocomplete="off">',
+      '    <button type="button" class="btn btn-primary btn-sm modal-ai-btn" style="white-space:nowrap;">✨ Cari AI</button>',
+      '  </div>',
+      '  <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:7px;">',
+      quickChips.map(function (c) {
+        return '<button type="button" class="btn btn-outline btn-xs modal-ai-chip" style="background:#ffffff;">' + U.escapeHtml(c) + '</button>';
+      }).join(''),
+      '  </div>',
+      '  <div class="modal-ai-output hidden" style="margin-top:9px;"></div>',
+      '</div>'
+    ].join('');
+
+    const inpEl = containerEl.querySelector('.modal-ai-input');
+    const btnEl = containerEl.querySelector('.modal-ai-btn');
+    const outEl = containerEl.querySelector('.modal-ai-output');
+    let lastRecDocs = [];
+    let lastAnswer = '';
+    let lastProvider = '';
+
+    function syncSelectedHighlights() {
+      const curId = selectEl.value;
+      outEl.querySelectorAll('button[data-ai-pick]').forEach(function (b) {
+        const isPicked = b.dataset.aiPick === curId;
+        b.textContent = isPicked ? '✓ Terpilih di Dropdown' : '✅ Pilih ke Dropdown';
+        b.classList.toggle('btn-success', isPicked);
+        b.classList.toggle('btn-primary', !isPicked);
+      });
+    }
+
+    function renderResults() {
+      const curId = selectEl.value;
+      const provBadge = lastProvider && lastProvider !== 'client_fallback'
+        ? '<span class="badge badge-draf" style="margin-left:6px;">AI: ' + U.escapeHtml(lastProvider) + '</span>'
+        : '<span class="badge badge-rdows" style="margin-left:6px;">Pencarian Cerdas Lokal</span>';
+
+      const itemsHtml = lastRecDocs.length > 0
+        ? '<div style="display:flex;flex-direction:column;gap:6px;margin-top:7px;max-height:210px;overflow-y:auto;">' +
+          lastRecDocs.map(function (d) {
+            const isPicked = d.doc_id === curId;
+            const expInfo = d.expiring_soon
+              ? ' <span class="badge badge-warning">⏳ ' + d.days_to_expiry + 'h</span>'
+              : (d.tanggal_kadaluarsa ? ' • Exp: ' + U.formatDateID(d.tanggal_kadaluarsa) : ' • Exp: -');
+            return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 9px;border-radius:6px;background:#ffffff;border:1px solid ' + (isPicked ? '#16a34a' : '#cbd5e1') + ';">' +
+              '<div style="min-width:0;">' +
+              '  <div style="font-size:12.5px;font-weight:700;color:var(--primary);line-height:1.3;">' + U.escapeHtml(d.judul_dokumen) + '</div>' +
+              '  <div class="form-hint" style="margin-top:2px;"><code>' + U.escapeHtml(d.nomor_dokumen || 'Tanpa No.') + '</code> • Rev.' + U.escapeHtml(d.nomor_revisi || '00') + ' • ' + U.escapeHtml(d.klaster || '-') +
+              (d.sub_unit_program ? ' › ' + U.escapeHtml(d.sub_unit_program) : '') + expInfo + '</div>' +
+              '</div>' +
+              '<button type="button" class="btn ' + (isPicked ? 'btn-success' : 'btn-primary') + ' btn-xs" style="white-space:nowrap;" data-ai-pick="' + U.escapeHtml(d.doc_id) + '">' +
+              (isPicked ? '✓ Terpilih di Dropdown' : '✅ Pilih ke Dropdown') +
+              '</button>' +
+              '</div>';
+          }).join('') + '</div>'
+        : '<div class="form-hint" style="margin-top:6px;">Tidak ditemukan dokumen yang cocok. Coba kata kunci lain atau pilih manual dari dropdown di bawah.</div>';
+
+      outEl.innerHTML = '<div style="font-size:12.5px;color:var(--text-main);line-height:1.45;">' +
+        U.escapeHtml(lastAnswer).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\n/g, '<br>') +
+        provBadge + '</div>' + itemsHtml;
+      outEl.classList.remove('hidden');
+
+      outEl.querySelectorAll('button[data-ai-pick]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const pickedId = b.dataset.aiPick;
+          const pickedDoc = (docs || []).find(function (x) { return x.doc_id === pickedId; });
+          if (!pickedDoc) return;
+
+          selectEl.value = pickedId;
+          flashDropdownSelected(selectEl);
+          syncSelectedHighlights();
+          U.showToast('Dokumen "' + pickedDoc.judul_dokumen + '" dipilih pada dropdown.', 'success');
+
+          if (typeof onPickedCallback === 'function') {
+            onPickedCallback(pickedDoc);
+          } else {
+            selectEl.dispatchEvent(new Event('change'));
+          }
+        });
+      });
+    }
+
+    async function runAiSearch(customQuery) {
+      const q = String(customQuery !== undefined ? customQuery : inpEl.value).trim();
+      if (!q) {
+        U.showToast('Ketik kata kunci atau kriteria dokumen yang ingin dicari AI.', 'warning');
+        inpEl.focus();
+        return;
+      }
+
+      inpEl.value = q;
+      btnEl.disabled = true;
+      btnEl.textContent = '⏳ Mencari...';
+      outEl.innerHTML = '<div class="form-hint">⏳ AI sedang menganalisis daftar dokumen tahun ' + JDIH.State.activeYear + '...</div>';
+      outEl.classList.remove('hidden');
+
+      try {
+        const tahun = JDIH.State.activeYear || new Date().getFullYear();
+        const user = JDIH.Auth.getUser();
+        const activeEntry = (JDIH.State.years || []).find(function (y) { return Number(y.tahun) === Number(tahun); });
+        const stdId = (activeEntry && activeEntry.standard_id) || 'STD_KMK_165_2023';
+
+        const ranked = rankCandidatesForModal(docs, q, contextType, 45);
+        const candidatesPayload = ranked.map(function (c) {
+          const copy = Object.assign({}, c);
+          delete copy._score;
+          return copy;
+        });
+
+        const purposePrefix = isReview
+          ? '[Konteks: Admin memilih dokumen untuk Catatan Evaluasi/Tinjauan Berkala EP 1.2.2] '
+          : '[Konteks: Admin memilih dokumen untuk Distribusi Salinan Cetak Fisik ke Ruangan Pelayanan] ';
+
+        let workerRes = null;
+        try {
+          workerRes = await JDIH.API.callAIWorker({
+            query: purposePrefix + q,
+            tahun: tahun,
+            standard_id: stdId,
+            role: user ? user.role : 'ADMIN',
+            candidates: candidatesPayload
+          });
+        } catch (aiErr) {
+          workerRes = { ok: true, provider: 'client_fallback', data: null };
+        }
+
+        const aiData = workerRes && workerRes.data ? workerRes.data : null;
+        lastProvider = (workerRes && workerRes.provider) || 'client_fallback';
+
+        let recDocs = [];
+        if (aiData && Array.isArray(aiData.recommended_doc_ids) && aiData.recommended_doc_ids.length > 0) {
+          recDocs = aiData.recommended_doc_ids
+            .map(function (id) { return docs.find(function (d) { return d.doc_id === id; }); })
+            .filter(Boolean);
+        }
+
+        // Fallback aman ke peringkat lokal jika AI tidak mengembalikan ID spesifik atau mode offline
+        if (recDocs.length === 0) {
+          const localHits = ranked.filter(function (c) { return c._score > 0; }).slice(0, 8);
+          recDocs = (localHits.length > 0 ? localHits : ranked.slice(0, 6))
+            .map(function (c) { return docs.find(function (d) { return d.doc_id === c.doc_id; }); })
+            .filter(Boolean);
+        }
+
+        lastRecDocs = recDocs.slice(0, 8);
+        lastAnswer = (aiData && aiData.answer)
+          ? aiData.answer
+          : ('Ditemukan ' + lastRecDocs.length + ' kandidat dokumen paling sesuai untuk "' + q + '". Pilih salah satu tombol di bawah untuk menetapkan ke dropdown.');
+
+        renderResults();
+      } finally {
+        btnEl.disabled = false;
+        btnEl.textContent = '✨ Cari AI';
+      }
+    }
+
+    btnEl.addEventListener('click', function () { runAiSearch(); });
+    inpEl.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        runAiSearch();
+      }
+    });
+
+    containerEl.querySelectorAll('.modal-ai-chip').forEach(function (chip) {
+      chip.addEventListener('click', function () {
+        runAiSearch(chip.textContent);
+      });
+    });
+
+    selectEl.addEventListener('change', syncSelectedHighlights);
   }
 
   /**
@@ -179,7 +470,7 @@
   }
 
   /**
-   * Modal Catat Tinjauan Berkala (dapat dibuka langsung dari baris tabel dokumen maupun dari tab)
+   * Modal Catat Tinjauan Berkala (dilengkapi Asisten AI Pencari File saat memilih dokumen)
    */
   function openReviewModal(doc) {
     const U = JDIH.Utils;
@@ -219,17 +510,21 @@
         '<div class="form-hint">Masa berlaku saat ini: <strong>' + U.formatDateID(doc.tanggal_kadaluarsa) + '</strong></div>' +
         '<input type="hidden" id="rvDocId" value="' + U.escapeHtml(doc.doc_id) + '">' +
         '</div>'
-      : '<div class="form-group"><label class="form-label">Pilih Dokumen yang Ditinjau *</label>' +
-        '<select id="rvDocId" class="select" required>' +
+      : '<div id="rvAiPickerMount"></div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="rvDocId">Dokumen Terpilih untuk Ditinjau *</label>' +
+        '  <select id="rvDocId" class="select" required>' +
         activeDocs.map(function (d) {
           return '<option value="' + U.escapeHtml(d.doc_id) + '">' +
             U.escapeHtml((d.nomor_dokumen || 'Tanpa No.') + ' — ' + d.judul_dokumen + ' (Rev.' + (d.nomor_revisi || '00') + ')') +
             '</option>';
         }).join('') +
-        '</select></div>';
+        '  </select>' +
+        '  <div id="rvSelectedDocMeta" class="form-hint" style="margin-top:4px;"></div>' +
+        '</div>';
 
     modal.innerHTML = [
-      '<div class="modal-box" style="max-width:560px;">',
+      '<div class="modal-box" style="max-width:640px;">',
       '  <div class="modal-header">',
       '    <h3>📅 Catat Evaluasi / Tinjauan Berkala Dokumen</h3>',
       '    <button type="button" class="modal-close" id="closeRvModal">&times;</button>',
@@ -269,6 +564,30 @@
     const closeFn = function () { modal.classList.add('hidden'); };
     modal.querySelector('#closeRvModal').addEventListener('click', closeFn);
     modal.querySelector('#cancelRvModal').addEventListener('click', closeFn);
+
+    // Jika dibuka dari tombol "+ Catat Tinjauan Berkala", aktifkan AI Picker & info live dokumen terpilih
+    if (!doc) {
+      const rvSelect = modal.querySelector('#rvDocId');
+      const rvMetaEl = modal.querySelector('#rvSelectedDocMeta');
+      const updateSelectedDocInfo = function () {
+        const selDoc = activeDocs.find(function (x) { return x.doc_id === rvSelect.value; });
+        if (!selDoc || !rvMetaEl) return;
+        rvMetaEl.innerHTML = 'Status: <strong>' + U.escapeHtml(selDoc.status_berkas) + '</strong> • ' +
+          U.escapeHtml(selDoc.klaster || '-') + (selDoc.sub_unit_program ? ' › ' + U.escapeHtml(selDoc.sub_unit_program) : '') +
+          ' • Masa berlaku saat ini: <strong>' + U.formatDateID(selDoc.tanggal_kadaluarsa) + '</strong>';
+      };
+
+      rvSelect.addEventListener('change', updateSelectedDocInfo);
+      updateSelectedDocInfo();
+
+      mountModalAiDocPicker(
+        modal.querySelector('#rvAiPickerMount'),
+        activeDocs,
+        'review',
+        rvSelect,
+        function () { updateSelectedDocInfo(); }
+      );
+    }
 
     const hasilSel = modal.querySelector('#rvHasil');
     const masaWrap = modal.querySelector('#rvMasaBaruWrap');
@@ -525,7 +844,7 @@
   }
 
   /**
-   * Modal Distribusi Salinan Fisik per Ruangan untuk 1 Dokumen
+   * Modal Distribusi Salinan Fisik per Ruangan (dilengkapi Asisten AI Pencari File)
    */
   async function openDistributionModal(doc) {
     const U = JDIH.Utils;
@@ -554,40 +873,82 @@
       document.body.appendChild(modal);
     }
 
-    async function loadExistingForDoc(docId) {
-      try {
-        const r = await JDIH.API.call('list_physical_distributions', { doc_id: docId });
-        return r.items || [];
-      } catch (e) {
-        return [];
+    const docSelectorHtml = doc
+      ? '<div style="margin-bottom:10px;padding:10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);">' +
+        '<span class="doc-number">' + U.escapeHtml(targetDoc.nomor_dokumen || 'Tanpa No.') + '</span> <span class="badge badge-rdows">Rev.' + U.escapeHtml(targetDoc.nomor_revisi || '00') + '</span>' +
+        '<div style="font-weight:700;margin-top:4px;">' + U.escapeHtml(targetDoc.judul_dokumen) + '</div></div>'
+      : '<div id="dmAiPickerMount"></div>' +
+        '<div class="form-group">' +
+        '  <label class="form-label" for="dmDocSelect">Dokumen Terpilih untuk Didistribusikan *</label>' +
+        '  <select id="dmDocSelect" class="select">' +
+        docs.map(function (d) {
+          const sel = d.doc_id === targetDoc.doc_id ? ' selected' : '';
+          return '<option value="' + U.escapeHtml(d.doc_id) + '"' + sel + '>' +
+            U.escapeHtml((d.nomor_dokumen || 'Tanpa No.') + ' — ' + d.judul_dokumen + ' (Rev.' + (d.nomor_revisi || '00') + ')') +
+            '</option>';
+        }).join('') +
+        '  </select>' +
+        '  <div id="dmSelectedDocMeta" class="form-hint" style="margin-top:4px;"></div>' +
+        '</div>';
+
+    modal.innerHTML = [
+      '<div class="modal-box modal-lg">',
+      '  <div class="modal-header">',
+      '    <h3>📍 Distribusi Salinan Cetak Fisik per Ruangan</h3>',
+      '    <button type="button" class="modal-close" id="closeDmModal">&times;</button>',
+      '  </div>',
+      '  <form id="adminDistForm">',
+      '    <div class="modal-body">',
+      '      ' + docSelectorHtml,
+      '      <div class="form-grid-2">',
+      '        <div class="form-group"><label class="form-label">Tanggal Distribusi</label><input type="date" id="dmTgl" class="input" value="' + todayStr + '"></div>',
+      '        <div class="form-group"><label class="form-label">Catatan Distribusi (Opsional)</label><input type="text" id="dmCatatan" class="input" placeholder="Misal: Ditempel di papan SOP / map ordner ruangan"></div>',
+      '      </div>',
+      '      <div class="form-hint" style="margin-bottom:6px;">Centang ruangan/unit pelayanan yang menerima salinan cetak dokumen ini (master ruangan dapat ditambah/edit di tab Referensi kategori <code>RUANGAN_DISTRIBUSI</code>):</div>',
+      '      <div class="table-wrap" style="max-height:310px;overflow-y:auto;">',
+      '        <table class="data-table"><thead><tr><th>✓</th><th>Ruangan / Unit Pelayanan</th><th>Eks</th><th>Penerima (Opsional)</th></tr></thead><tbody id="dmRoomsTbody"></tbody></table>',
+      '      </div>',
+      '      <div class="form-group" style="margin-top:10px;">',
+      '        <label class="form-label">Tambah Ruangan Lain di Luar Daftar (Opsional, pisah koma)</label>',
+      '        <input type="text" id="dmCustomRoom" class="input" placeholder="Misal: Posyandu Melati 1, Ruang Konseling TB">',
+      '      </div>',
+      '    </div>',
+      '    <div class="modal-footer">',
+      '      <button type="button" class="btn btn-outline" id="cancelDmModal">Batal</button>',
+      '      <button type="submit" class="btn btn-primary" id="saveDmBtn">💾 Simpan Distribusi Ruangan</button>',
+      '    </div>',
+      '  </form>',
+      '</div>'
+    ].join('');
+
+    modal.classList.remove('hidden');
+    const closeFn = function () { modal.classList.add('hidden'); };
+    modal.querySelector('#closeDmModal').addEventListener('click', closeFn);
+    modal.querySelector('#cancelDmModal').addEventListener('click', closeFn);
+
+    async function loadAndPaintRoomsForDoc(curDoc) {
+      targetDoc = curDoc;
+      const metaEl = modal.querySelector('#dmSelectedDocMeta');
+      if (metaEl) {
+        metaEl.innerHTML = 'Status: <strong>' + U.escapeHtml(curDoc.status_berkas) + '</strong> • ' +
+          U.escapeHtml(curDoc.klaster || '-') + (curDoc.sub_unit_program ? ' › ' + U.escapeHtml(curDoc.sub_unit_program) : '');
       }
-    }
 
-    U.setLoading(true, 'Memuat data distribusi ruangan...');
-    const existingCopies = await loadExistingForDoc(targetDoc.doc_id);
-    U.setLoading(false);
+      const roomsTbody = modal.querySelector('#dmRoomsTbody');
+      roomsTbody.innerHTML = '<tr><td colspan="4" style="text-align:center;padding:16px;color:var(--text-muted);">⏳ Memuat daftar ruangan pemegang salinan dokumen ini...</td></tr>';
 
-    function renderModalBody(curDoc, copiesList) {
+      let copiesList = [];
+      try {
+        const r = await JDIH.API.call('list_physical_distributions', { doc_id: curDoc.doc_id });
+        copiesList = r.items || [];
+      } catch (e) {}
+
       const copyByRoom = {};
       copiesList.forEach(function (c) {
         copyByRoom[String(c.ruangan_unit).trim().toLowerCase()] = c;
       });
 
-      const docSelectorHtml = doc
-        ? '<div style="margin-bottom:10px;padding:10px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);">' +
-          '<span class="doc-number">' + U.escapeHtml(curDoc.nomor_dokumen || 'Tanpa No.') + '</span> <span class="badge badge-rdows">Rev.' + U.escapeHtml(curDoc.nomor_revisi || '00') + '</span>' +
-          '<div style="font-weight:700;margin-top:4px;">' + U.escapeHtml(curDoc.judul_dokumen) + '</div></div>'
-        : '<div class="form-group"><label class="form-label">Pilih Dokumen *</label>' +
-          '<select id="dmDocSelect" class="select">' +
-          docs.map(function (d) {
-            const sel = d.doc_id === curDoc.doc_id ? ' selected' : '';
-            return '<option value="' + U.escapeHtml(d.doc_id) + '"' + sel + '>' +
-              U.escapeHtml((d.nomor_dokumen || 'Tanpa No.') + ' — ' + d.judul_dokumen + ' (Rev.' + (d.nomor_revisi || '00') + ')') +
-              '</option>';
-          }).join('') +
-          '</select></div>';
-
-      const roomRowsHtml = roomsMaster.map(function (rm, i) {
+      roomsTbody.innerHTML = roomsMaster.map(function (rm, i) {
         const prev = copyByRoom[rm.nama.toLowerCase()];
         const checked = Boolean(prev) ? ' checked' : '';
         const qty = prev ? Number(prev.jumlah_eksemplar || 1) : 1;
@@ -601,103 +962,71 @@
           '<td><input type="text" class="input dm-room-pen" data-idx="' + i + '" value="' + U.escapeHtml(pen) + '" placeholder="Nama PJ / Penerima" style="padding:4px 6px;"></td>' +
           '</tr>';
       }).join('');
+    }
 
-      modal.innerHTML = [
-        '<div class="modal-box modal-lg">',
-        '  <div class="modal-header">',
-        '    <h3>📍 Distribusi Salinan Cetak Fisik per Ruangan</h3>',
-        '    <button type="button" class="modal-close" id="closeDmModal">&times;</button>',
-        '  </div>',
-        '  <form id="adminDistForm">',
-        '    <div class="modal-body">',
-        '      ' + docSelectorHtml,
-        '      <div class="form-grid-2">',
-        '        <div class="form-group"><label class="form-label">Tanggal Distribusi</label><input type="date" id="dmTgl" class="input" value="' + todayStr + '"></div>',
-        '        <div class="form-group"><label class="form-label">Catatan Distribusi (Opsional)</label><input type="text" id="dmCatatan" class="input" placeholder="Misal: Ditempel di papan SOP / map ordner ruangan"></div>',
-        '      </div>',
-        '      <div class="form-hint" style="margin-bottom:6px;">Centang ruangan/unit pelayanan yang menerima salinan cetak dokumen ini (master ruangan dapat ditambah/edit di tab Referensi kategori <code>RUANGAN_DISTRIBUSI</code>):</div>',
-        '      <div class="table-wrap" style="max-height:320px;overflow-y:auto;">',
-        '        <table class="data-table"><thead><tr><th>✓</th><th>Ruangan / Unit Pelayanan</th><th>Eks</th><th>Penerima (Opsional)</th></tr></thead><tbody>' + roomRowsHtml + '</tbody></table>',
-        '      </div>',
-        '      <div class="form-group" style="margin-top:10px;">',
-        '        <label class="form-label">Tambah Ruangan Lain di Luar Daftar (Opsional, pisah koma)</label>',
-        '        <input type="text" id="dmCustomRoom" class="input" placeholder="Misal: Posyandu Melati 1, Ruang Konseling TB">',
-        '      </div>',
-        '    </div>',
-        '    <div class="modal-footer">',
-        '      <button type="button" class="btn btn-outline" id="cancelDmModal">Batal</button>',
-        '      <button type="submit" class="btn btn-primary" id="saveDmBtn">💾 Simpan Distribusi Ruangan</button>',
-        '    </div>',
-        '  </form>',
-        '</div>'
-      ].join('');
+    if (!doc) {
+      const dmSelect = modal.querySelector('#dmDocSelect');
+      dmSelect.addEventListener('change', function () {
+        const picked = docs.find(function (x) { return x.doc_id === dmSelect.value; });
+        if (picked) loadAndPaintRoomsForDoc(picked);
+      });
 
-      const closeFn = function () { modal.classList.add('hidden'); };
-      modal.querySelector('#closeDmModal').addEventListener('click', closeFn);
-      modal.querySelector('#cancelDmModal').addEventListener('click', closeFn);
+      mountModalAiDocPicker(
+        modal.querySelector('#dmAiPickerMount'),
+        docs,
+        'distribution',
+        dmSelect,
+        function (pickedDoc) { loadAndPaintRoomsForDoc(pickedDoc); }
+      );
+    }
 
-      const docSel = modal.querySelector('#dmDocSelect');
-      if (docSel) {
-        docSel.addEventListener('change', async function () {
-          const picked = docs.find(function (x) { return x.doc_id === docSel.value; });
-          if (!picked) return;
-          targetDoc = picked;
-          U.setLoading(true, 'Memuat ruangan penerima dokumen...');
-          const freshCopies = await loadExistingForDoc(picked.doc_id);
-          U.setLoading(false);
-          renderModalBody(picked, freshCopies);
+    modal.querySelector('#adminDistForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const roomsPayload = [];
+      modal.querySelectorAll('.dm-room-chk:checked').forEach(function (chk) {
+        const idx = chk.dataset.idx;
+        const qtyEl = modal.querySelector('.dm-room-qty[data-idx="' + idx + '"]');
+        const penEl = modal.querySelector('.dm-room-pen[data-idx="' + idx + '"]');
+        roomsPayload.push({
+          ruangan_unit: chk.value,
+          jumlah_eksemplar: Number(qtyEl ? qtyEl.value : 1) || 1,
+          penerima_nama: penEl ? penEl.value.trim() : ''
+        });
+      });
+
+      const customVal = modal.querySelector('#dmCustomRoom').value.trim();
+      if (customVal) {
+        customVal.split(',').map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (nm) {
+          roomsPayload.push({ ruangan_unit: nm, jumlah_eksemplar: 1, penerima_nama: '' });
         });
       }
 
-      modal.querySelector('#adminDistForm').addEventListener('submit', async function (e) {
-        e.preventDefault();
-        const roomsPayload = [];
-        modal.querySelectorAll('.dm-room-chk:checked').forEach(function (chk) {
-          const idx = chk.dataset.idx;
-          const qtyEl = modal.querySelector('.dm-room-qty[data-idx="' + idx + '"]');
-          const penEl = modal.querySelector('.dm-room-pen[data-idx="' + idx + '"]');
-          roomsPayload.push({
-            ruangan_unit: chk.value,
-            jumlah_eksemplar: Number(qtyEl ? qtyEl.value : 1) || 1,
-            penerima_nama: penEl ? penEl.value.trim() : ''
-          });
+      const btn = modal.querySelector('#saveDmBtn');
+      btn.disabled = true;
+      U.setLoading(true, 'Menyimpan kendali distribusi fisik...');
+      try {
+        await JDIH.API.call('save_physical_distribution', {
+          tahun_dokumen: JDIH.State.activeYear,
+          doc_id: targetDoc.doc_id,
+          tanggal_distribusi: modal.querySelector('#dmTgl').value,
+          catatan: modal.querySelector('#dmCatatan').value.trim(),
+          rooms: roomsPayload,
+          remove_unchecked: true
         });
-
-        const customVal = modal.querySelector('#dmCustomRoom').value.trim();
-        if (customVal) {
-          customVal.split(',').map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (nm) {
-            roomsPayload.push({ ruangan_unit: nm, jumlah_eksemplar: 1, penerima_nama: '' });
-          });
+        U.showToast('Distribusi fisik (' + roomsPayload.length + ' ruangan) tersimpan!', 'success');
+        closeFn();
+        if (document.getElementById('adminControlSubBody') && state.activeSubTab === 'physical') {
+          await loadControlHub('physical');
         }
+      } catch (err) {
+        U.showToast(err.message || 'Gagal menyimpan distribusi fisik.', 'error');
+      } finally {
+        U.setLoading(false);
+        btn.disabled = false;
+      }
+    });
 
-        const btn = modal.querySelector('#saveDmBtn');
-        btn.disabled = true;
-        U.setLoading(true, 'Menyimpan kendali distribusi fisik...');
-        try {
-          await JDIH.API.call('save_physical_distribution', {
-            tahun_dokumen: JDIH.State.activeYear,
-            doc_id: targetDoc.doc_id,
-            tanggal_distribusi: modal.querySelector('#dmTgl').value,
-            catatan: modal.querySelector('#dmCatatan').value.trim(),
-            rooms: roomsPayload,
-            remove_unchecked: true
-          });
-          U.showToast('Distribusi fisik (' + roomsPayload.length + ' ruangan) tersimpan!', 'success');
-          closeFn();
-          if (document.getElementById('adminControlSubBody') && state.activeSubTab === 'physical') {
-            await loadControlHub('physical');
-          }
-        } catch (err) {
-          U.showToast(err.message || 'Gagal menyimpan distribusi fisik.', 'error');
-        } finally {
-          U.setLoading(false);
-          btn.disabled = false;
-        }
-      });
-    }
-
-    renderModalBody(targetDoc, existingCopies);
-    modal.classList.remove('hidden');
+    await loadAndPaintRoomsForDoc(targetDoc);
   }
 
   /**
@@ -954,7 +1283,6 @@
           });
 
           U.showToast('Paket Meja Surveior siap dibagikan!', 'success');
-          // Segarkan tabel daftar paket di bawah setelah jeda singkat tanpa menghapus kotak hasil
           setTimeout(function () { loadSurveyorTab(); }, 3500);
         } catch (err) {
           U.showToast(err.message || 'Gagal membangun paket Meja Surveior.', 'error');
