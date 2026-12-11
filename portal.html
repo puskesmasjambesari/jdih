@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="./css/tokens.css">
   <link rel="stylesheet" href="./css/layout.css">
   <link rel="stylesheet" href="./css/viewer.css">
+  <link rel="stylesheet" href="./css/v3-extras.css">
 </head>
 <body>
   <header class="topbar">
@@ -34,6 +35,9 @@
   <div id="archiveBanner" class="archive-banner hidden"></div>
 
   <main class="page-container">
+    <!-- PAPAN WAJIB BACA KARYAWAN (v3.0 — Otomatis tampil jika ada dokumen wajib konfirmasi baca) -->
+    <section id="mandatoryReadBoard" class="hidden"></section>
+
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
       <div class="mode-tabs" role="tablist">
         <button type="button" class="mode-tab active" id="tabModeKatalog">📚 Mode Katalog</button>
@@ -68,7 +72,7 @@
       <nav id="intPagination" class="pagination"></nav>
     </section>
 
-    <!-- MODE 2: POHON HIRARKI AKREDITASI 5 TINGKAT -->
+    <!-- MODE 2: POHON HIRARKI AKREDITASI 5 TINGKAT + GAP ANALYSIS -->
     <section id="viewAkreditasi" class="hidden"></section>
   </main>
 
@@ -78,6 +82,7 @@
   <script src="./js/auth.js"></script>
   <script src="./js/viewer.js"></script>
   <script src="./js/catalog.js"></script>
+  <script src="./js/export-did.js"></script>
   <script src="./js/akreditasi-tree.js"></script>
   <script src="./js/ai-assistant.js"></script>
   <script>
@@ -94,6 +99,7 @@
       const viewKat = document.getElementById('viewKatalog');
       const viewAkr = document.getElementById('viewAkreditasi');
       let catalog = null;
+      let boardCollapsed = false;
 
       function applyUserHeader(u) {
         if (!u) return;
@@ -107,6 +113,104 @@
       applyUserHeader(JDIH.Auth.getUser());
       document.getElementById('btnChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
       document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
+
+      /**
+       * Papan Wajib Baca Karyawan (v3.0)
+       * Menyaring dokumen AKTIF dengan wajib_konfirmasi_baca === 'YA' yang belum dibaca user saat ini
+       */
+      function renderMandatoryReadBoard() {
+        const board = document.getElementById('mandatoryReadBoard');
+        if (!board) return;
+
+        const allDocs = JDIH.State.documents || [];
+        const readSet = new Set(JDIH.State.userReadDocIds || []);
+        const mandatoryDocs = allDocs.filter(function (d) {
+          return String(d.status_berkas).toUpperCase() === 'AKTIF' &&
+                 String(d.wajib_konfirmasi_baca).toUpperCase() === 'YA';
+        });
+
+        if (mandatoryDocs.length === 0) {
+          board.className = 'hidden';
+          board.innerHTML = '';
+          return;
+        }
+
+        const pendingDocs = mandatoryDocs.filter(function (d) { return !readSet.has(d.doc_id); });
+
+        if (pendingDocs.length === 0) {
+          board.className = 'mandatory-read-ok';
+          board.innerHTML = '<span>✅ Seluruh <strong>' + mandatoryDocs.length + ' dokumen wajib baca</strong> tahun ' +
+            JDIH.State.activeYear + ' telah Anda baca &amp; konfirmasi. Terima kasih atas kepatuhan pengendalian dokumen Anda.</span>';
+          return;
+        }
+
+        const cardsHtml = pendingDocs.map(function (d) {
+          return [
+            '<div class="mandatory-read-item">',
+            '  <div>',
+            '    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">',
+            '      <span class="doc-number">' + U.escapeHtml(d.nomor_dokumen || 'Tanpa No.') + '</span>',
+            '      <span class="badge badge-warning">Rev. ' + U.escapeHtml(d.nomor_revisi || '00') + '</span>',
+            '    </div>',
+            '    <div style="font-weight:700;font-size:13.5px;color:var(--primary);line-height:1.3;">' + U.escapeHtml(d.judul_dokumen) + '</div>',
+            '    <div class="form-hint" style="margin-top:3px;">🏷️ ' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? ' › ' + U.escapeHtml(d.sub_unit_program) : '') + '</div>',
+            '  </div>',
+            '  <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid #fef3c7;">',
+            (d.has_pdf_sah ? '<button type="button" class="btn btn-primary btn-xs" data-mr-view="' + U.escapeHtml(d.doc_id) + '">👁️ Baca PDF</button>' : ''),
+            '    <button type="button" class="btn btn-outline btn-xs" data-mr-detail="' + U.escapeHtml(d.doc_id) + '">ℹ️ Detail</button>',
+            '    <button type="button" class="btn btn-success btn-xs" data-mr-confirm="' + U.escapeHtml(d.doc_id) + '">✅ Konfirmasi Sudah Baca</button>',
+            '  </div>',
+            '</div>'
+          ].join('');
+        }).join('');
+
+        board.className = 'mandatory-read-board';
+        board.innerHTML = [
+          '<div class="mandatory-read-header">',
+          '  <div class="mandatory-read-title">🔔 Perhatian: Ada ' + pendingDocs.length + ' Dokumen Wajib Baca yang Belum Anda Konfirmasi (' + (mandatoryDocs.length - pendingDocs.length) + '/' + mandatoryDocs.length + ' selesai)</div>',
+          '  <button type="button" class="btn btn-outline btn-xs" id="btnToggleMrBoard">' + (boardCollapsed ? 'Tampilkan Daftar (' + pendingDocs.length + ')' : 'Sembunyikan Sementara') + '</button>',
+          '</div>',
+          (!boardCollapsed ? '<div class="mandatory-read-list">' + cardsHtml + '</div>' : '')
+        ].join('');
+
+        board.querySelector('#btnToggleMrBoard').addEventListener('click', function () {
+          boardCollapsed = !boardCollapsed;
+          renderMandatoryReadBoard();
+        });
+
+        board.querySelectorAll('button[data-mr-view]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const doc = pendingDocs.find(function (x) { return x.doc_id === b.dataset.mrView; });
+            if (doc) JDIH.Viewer.open(doc, 'pdf_sah', 'view');
+          });
+        });
+
+        board.querySelectorAll('button[data-mr-detail]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            JDIH.Catalog.openDetailModal(b.dataset.mrDetail, JDIH.State.activeYear);
+          });
+        });
+
+        board.querySelectorAll('button[data-mr-confirm]').forEach(function (b) {
+          b.addEventListener('click', async function () {
+            const docId = b.dataset.mrConfirm;
+            b.disabled = true;
+            b.textContent = 'Menyimpan...';
+            try {
+              await JDIH.API.call('confirm_read', { doc_id: docId }, { tahun: JDIH.State.activeYear });
+              U.showToast('Konfirmasi baca berhasil dicatat sebagai bukti sosialisasi.', 'success');
+              renderMandatoryReadBoard();
+            } catch (err) {
+              U.showToast(err.message || 'Gagal mencatat konfirmasi baca.', 'error');
+              b.disabled = false;
+              b.textContent = '✅ Konfirmasi Sudah Baca';
+            }
+          });
+        });
+      }
+
+      // Sinkron otomatis jika user menekan tombol konfirmasi baca dari dalam Modal Detail
+      window.addEventListener('jdih:read-updated', renderMandatoryReadBoard);
 
       async function switchMode(mode) {
         const isAkr = mode === 'akreditasi';
@@ -144,6 +248,8 @@
         const activeEntry = (JDIH.State.years || []).find(function (y) { return Number(y.tahun) === Number(JDIH.State.activeYear); });
         const stdObj = (JDIH.State.standards || []).find(function (s) { return activeEntry && s.standard_id === activeEntry.standard_id; });
         document.getElementById('portalStdBadge').textContent = '🏅 Standar ' + JDIH.State.activeYear + ': ' + (stdObj ? stdObj.nama_standar : '-');
+
+        renderMandatoryReadBoard();
 
         if (!catalog) {
           catalog = JDIH.Catalog.create({
