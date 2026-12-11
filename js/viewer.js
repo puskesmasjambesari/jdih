@@ -1,10 +1,12 @@
 /**
  * ============================================================================
- * FILE: js/viewer.js
- * Strategi 5 Hybrid Viewer:
- * - PDF Sah Publik (BIASA + AKTIF): Pratinjau & Unduh Cepat langsung Google Drive
- * - PDF Terbatas/Rahasia/Draf/Inaktif/Kadaluarsa & Cetak Langsung:
- *   Secure Streaming Base64 + PDF.js + Watermark Dinamis & Cap Status
+ * FILE: js/viewer.js (Versi Utuh v3.0)
+ * Hybrid PDF Viewer & Direct Print Engine:
+ * - View Ber-Watermark & Cetak Langsung: PDF.js + Watermark "SALINAN TERKENDALI"
+ *   (pojok kiri bawah) + Cap Diagonal Status + QR Code Verifikasi di Pojok
+ *   Kanan Bawah Setiap Halaman (CORS-safe untuk cetak resolusi tinggi)
+ * - Pengunjung Publik Anonim (BIASA + AKTIF + Boleh Unduh): Mode Cepat Drive
+ *   dengan tombol cepat "View Ber-Watermark & QR" & cetak otomatis ber-QR
  * ============================================================================
  */
 
@@ -18,18 +20,79 @@
     docMeta: null,
     fileType: 'pdf_sah',
     streamData: null,
+    qrImage: null,
+    verifyUrl: '',
     zoomMode: '100',
     mode: 'pdfjs', // 'fast_public' | 'pdfjs'
     rendering: false
   };
 
+  /**
+   * Mode Cepat Drive hanya dipakai untuk pratinjau awal pengunjung publik anonim
+   * pada dokumen BIASA + AKTIF + boleh unduh.
+   * Pegawai/Admin login, dokumen dikunci unduh, arsip, serta semua proses Cetak
+   * otomatis menggunakan jalur PDF.js Ber-Watermark + QR Code per halaman.
+   */
   function isEligibleFastPublicPdf(docMeta, fileType, intent) {
     if (!docMeta || fileType !== 'pdf_sah') return false;
-    if (intent === 'print') return false;
-    if (!docMeta.can_download_pdf_sah) return false; // Jika unduh dikunci -> wajib PDF.js + Watermark!
+    if (intent === 'print' || intent === 'watermark') return false;
+    if (!docMeta.can_download_pdf_sah) return false;
+    if (JDIH.Auth && typeof JDIH.Auth.isLoggedIn === 'function' && JDIH.Auth.isLoggedIn()) {
+      return false;
+    }
     const klas = String(docMeta.klasifikasi_keamanan || '').toUpperCase();
     const status = String(docMeta.status_berkas || '').toUpperCase();
     return klas === 'BIASA' && status === 'AKTIF' && Boolean(docMeta.public_preview_url);
+  }
+
+  /**
+   * Memuat gambar QR Code yang aman untuk kanvas cetak (anti canvas-tainting CORS)
+   */
+  function loadCorsImage(url, timeoutMs) {
+    return new Promise(function (resolve) {
+      if (!url) { resolve(null); return; }
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      let done = false;
+
+      const finish = function (res) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(res);
+      };
+
+      const timer = setTimeout(function () { finish(null); }, timeoutMs || 4500);
+
+      img.onload = function () {
+        // Verifikasi bahwa kanvas tidak terkena taint CORS sebelum dipakai cetak
+        try {
+          const testCanvas = document.createElement('canvas');
+          testCanvas.width = 4;
+          testCanvas.height = 4;
+          const tctx = testCanvas.getContext('2d');
+          tctx.drawImage(img, 0, 0, 4, 4);
+          testCanvas.toDataURL('image/png');
+          finish(img);
+        } catch (e) {
+          finish(null);
+        }
+      };
+
+      img.onerror = function () { finish(null); };
+      img.src = url;
+    });
+  }
+
+  async function loadQrImageForCanvas(verifyUrl) {
+    if (!verifyUrl) return null;
+    const primaryUrl = JDIH.Utils.buildQrImageUrl(verifyUrl);
+    const img1 = await loadCorsImage(primaryUrl, 4500);
+    if (img1) return img1;
+
+    // Fallback server QR kedua jika server pertama lambat/diblokir
+    const fallbackUrl = 'https://quickchart.io/qr?size=200&margin=1&text=' + encodeURIComponent(verifyUrl);
+    return await loadCorsImage(fallbackUrl, 4500);
   }
 
   function ensureViewerModal() {
@@ -56,13 +119,14 @@
       '      <button type="button" class="btn btn-ghost-light btn-xs" data-zoom="85">85%</button>',
       '      <button type="button" class="btn btn-accent btn-xs" data-zoom="100">100%</button>',
       '      <span id="viewerPageInfo" style="margin-left:8px;font-size:12px;color:#e2e8f0;"></span>',
+      '      <span class="viewer-fast-pill" style="margin-left:6px;" title="Setiap halaman dibubuhi Watermark Salinan Terkendali & QR Code Verifikasi">🛡️ Watermark + QR Aktif</span>',
       '    </div>',
       '    <div class="viewer-controls hidden" id="viewerFastControls">',
       '      <span class="viewer-fast-pill">⚡ Mode Cepat Publik (Direct Preview)</span>',
-      '      <button type="button" class="btn btn-ghost-light btn-xs" id="viewerSwitchPdfJsBtn">Buka dengan PDF.js</button>',
+      '      <button type="button" class="btn btn-ghost-light btn-xs" id="viewerSwitchPdfJsBtn">🛡️ View Ber-Watermark &amp; QR</button>',
       '    </div>',
       '    <div class="viewer-controls">',
-      '      <button type="button" class="btn btn-ghost-light btn-sm" id="viewerPrintBtn">🖨️ Cetak Langsung</button>',
+      '      <button type="button" class="btn btn-ghost-light btn-sm" id="viewerPrintBtn">🖨️ Cetak Ber-Watermark &amp; QR</button>',
       '      <button type="button" class="btn btn-accent btn-sm" id="viewerDownloadBtn">⬇️ Unduh PDF</button>',
       '    </div>',
       '  </div>',
@@ -83,13 +147,12 @@
 
     modal.querySelector('#viewerSwitchPdfJsBtn').addEventListener('click', function () {
       if (viewerState.docMeta) {
-        openSecurePdfJsViewer(viewerState.docMeta, viewerState.fileType, 'view');
+        openSecurePdfJsViewer(viewerState.docMeta, viewerState.fileType, 'watermark');
       }
     });
 
     modal.querySelector('#viewerPrintBtn').addEventListener('click', function () {
       if (viewerState.mode === 'fast_public' && viewerState.docMeta) {
-        // Beralih mulus ke PDF.js lalu langsung memicu cetak presisi
         openSecurePdfJsViewer(viewerState.docMeta, viewerState.fileType, 'print');
       } else {
         printCurrentDocument();
@@ -97,12 +160,12 @@
     });
 
     modal.querySelector('#viewerDownloadBtn').addEventListener('click', function () {
-      if (viewerState.mode === 'fast_public' && viewerState.docMeta && viewerState.docMeta.public_download_url) {
+      if (viewerState.mode === 'fast_public' && viewerState.docMeta && viewerState.docMeta.can_download_pdf_sah && viewerState.docMeta.public_download_url) {
         triggerDirectUrlDownload(viewerState.docMeta.public_download_url, viewerState.docMeta.nama_file_pdf_sah);
         return;
       }
       if (!viewerState.streamData || !viewerState.streamData.can_download) {
-        JDIH.Utils.showToast('Unduhan file asli dikunci untuk dokumen klasifikasi ini.', 'warning');
+        JDIH.Utils.showToast('Unduhan file asli dikunci untuk dokumen ini. Gunakan tombol Cetak Ber-Watermark & QR.', 'warning');
         return;
       }
       JDIH.Utils.downloadBase64File(
@@ -133,6 +196,8 @@
     if (modal) modal.classList.add('hidden');
     viewerState.pdfDoc = null;
     viewerState.streamData = null;
+    viewerState.qrImage = null;
+    viewerState.verifyUrl = '';
     const stage = document.getElementById('viewerStage');
     if (stage) stage.innerHTML = '';
   }
@@ -169,21 +234,22 @@
     JDIH.Utils.showToast('Memulai unduhan langsung ' + (fileName || 'PDF') + '...', 'success');
   }
 
+  /**
+   * Konfigurasi Watermark Salinan Terkendali (selalu aktif pada View/Print PDF.js)
+   */
   function getWatermarkConfig(docMeta) {
     const user = JDIH.Auth.getUser();
-    const klas = String(docMeta.klasifikasi_keamanan || 'BIASA').toUpperCase();
-    const status = String(docMeta.status_berkas || 'AKTIF').toUpperCase();
-    const isDownloadLocked = docMeta.can_download_pdf_sah === false;
+    const klas = String((docMeta && docMeta.klasifikasi_keamanan) || 'BIASA').toUpperCase();
+    const status = String((docMeta && docMeta.status_berkas) || 'AKTIF').toUpperCase();
+    const isDownloadLocked = docMeta && docMeta.can_download_pdf_sah === false;
     const stampTime = new Date().toLocaleString('id-ID', {
       day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
     });
 
-    let footerText = '';
-    if (klas !== 'BIASA' || user || isDownloadLocked || status !== 'AKTIF') {
-      const actorStr = user ? (user.nama_lengkap + ' (' + user.username_nip + ')') : 'Portal JDIH Publik';
-      const lockNote = isDownloadLocked ? ' | CETAK TERKENDALI' : '';
-      footerText = 'SALINAN TERKENDALI [' + klas + lockNote + '] — ' + actorStr + ' | ' + stampTime;
-    }
+    const actorStr = user ? (user.nama_lengkap + ' (' + user.username_nip + ')') : 'Portal JDIH Publik';
+    const lockNote = isDownloadLocked ? ' | CETAK TERKENDALI' : '';
+    const revStr = docMeta && docMeta.nomor_revisi ? (' | Rev.' + String(docMeta.nomor_revisi).padStart(2, '0')) : '';
+    const footerText = 'SALINAN TERKENDALI [' + klas + lockNote + ']' + revStr + ' — ' + actorStr + ' | ' + stampTime;
 
     let diagonalText = '';
     let isDangerStamp = false;
@@ -204,8 +270,14 @@
     return { footerText: footerText, diagonalText: diagonalText, isDangerStamp: isDangerStamp };
   }
 
-  function paintWatermarkOnCanvas(ctx, width, height, wm) {
+  /**
+   * Membubuhkan Watermark Diagonal (jika ada), Teks "SALINAN TERKENDALI" di kiri bawah,
+   * serta QR Code Verifikasi Dokumen di POJOK KANAN BAWAH setiap halaman
+   */
+  function paintWatermarkAndQrOnCanvas(ctx, width, height, wm, qrImage, docMeta) {
     ctx.save();
+
+    // 1. Cap Diagonal Status / Rahasia di tengah halaman
     if (wm.diagonalText) {
       ctx.translate(width / 2, height / 2);
       ctx.rotate(-32 * Math.PI / 180);
@@ -215,29 +287,72 @@
       ctx.textBaseline = 'middle';
       ctx.fillStyle = wm.isDangerStamp ? 'rgba(185, 28, 28, 0.22)' : 'rgba(15, 76, 92, 0.14)';
       ctx.strokeStyle = wm.isDangerStamp ? 'rgba(185, 28, 28, 0.28)' : 'rgba(15, 76, 92, 0.18)';
-      ctx.lineWidth = 2;
+      ctx.lineWidth = Math.max(2, Math.round(width / 420));
       const metrics = ctx.measureText(wm.diagonalText);
-      const padX = 18;
-      const padY = 12;
+      const padX = Math.round(fontSize * 0.7);
+      const padY = Math.round(fontSize * 0.45);
       ctx.strokeRect(-(metrics.width / 2) - padX, -(fontSize / 2) - padY, metrics.width + padX * 2, fontSize + padY * 2);
       ctx.fillText(wm.diagonalText, 0, 0);
       ctx.restore();
       ctx.save();
     }
 
+    // 2. QR Code Verifikasi di POJOK KANAN BAWAH setiap halaman
+    const pad = Math.max(10, Math.round(width * 0.016));
+    const qrSize = Math.max(48, Math.round(width * 0.095));
+    const labelFont = Math.max(7, Math.round(qrSize * 0.145));
+    const boxPad = Math.max(4, Math.round(qrSize * 0.08));
+    const boxW = qrSize + boxPad * 2;
+    const boxH = qrSize + boxPad * 2 + labelFont + 3;
+    const boxX = width - boxW - pad;
+    const boxY = height - boxH - pad;
+
+    // Latar putih semi-solid agar QR selalu tajam dan mudah dipindai kamera HP
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+    ctx.fillRect(boxX, boxY, boxW, boxH);
+    ctx.strokeStyle = 'rgba(15, 76, 92, 0.6)';
+    ctx.lineWidth = Math.max(1, Math.round(width / 700));
+    ctx.strokeRect(boxX, boxY, boxW, boxH);
+
+    if (qrImage) {
+      ctx.drawImage(qrImage, boxX + boxPad, boxY + boxPad, qrSize, qrSize);
+    } else {
+      ctx.fillStyle = '#0f4c5c';
+      ctx.font = 'bold ' + Math.max(8, Math.round(qrSize * 0.15)) + 'px monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText('VERIFIKASI', boxX + boxW / 2, boxY + boxPad + qrSize * 0.38);
+      ctx.fillText(String((docMeta && docMeta.doc_id) || '').slice(-8), boxX + boxW / 2, boxY + boxPad + qrSize * 0.65);
+    }
+
+    ctx.fillStyle = '#0f172a';
+    ctx.font = 'bold ' + labelFont + 'px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillText('CEK STATUS QR', boxX + boxW / 2, boxY + boxH - Math.max(2, Math.round(boxPad * 0.45)));
+
+    // 3. Teks Watermark "SALINAN TERKENDALI" di Pojok Kiri Bawah (dibatasi agar tidak menabrak QR)
     if (wm.footerText) {
-      const fSize = Math.max(10, Math.round(width / 68));
-      ctx.font = fSize + 'px monospace';
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.58)';
+      const fSize = Math.max(9, Math.round(width / 74));
+      ctx.font = 'bold ' + fSize + 'px monospace';
       ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom';
-      ctx.fillText(wm.footerText, 14, height - 10);
+      const textY = height - pad;
+      const maxFooterW = Math.max(120, boxX - pad * 2);
+      const measuredW = Math.min(maxFooterW, ctx.measureText(wm.footerText).width);
+
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+      ctx.fillRect(pad - 3, textY - fSize - 2, measuredW + 6, fSize + 4);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.fillText(wm.footerText, pad, textY, maxFooterW);
     }
+
     ctx.restore();
   }
 
   /**
-   * Entry Point Utama: Memilih Otomatis Mode Cepat Publik vs Mode Aman PDF.js
+   * Entry Point Utama
    */
   async function openViewer(docMeta, fileType, intent) {
     const type = fileType || 'pdf_sah';
@@ -248,9 +363,6 @@
     await openSecurePdfJsViewer(docMeta, type, intent || 'view');
   }
 
-  /**
-   * STRATEGI 5: Pratinjau Cepat PDF Publik via Google Drive Preview (0 beban GAS)
-   */
   function openFastPublicPreview(docMeta, fileType) {
     const U = JDIH.Utils;
     const modal = ensureViewerModal();
@@ -261,6 +373,7 @@
     viewerState.fileType = fileType;
     viewerState.pdfDoc = null;
     viewerState.streamData = null;
+    viewerState.qrImage = null;
 
     modal.querySelector('#viewerDocTitle').textContent = docMeta.judul_dokumen || 'Dokumen Publik';
     modal.querySelector('#viewerDocSub').textContent =
@@ -269,16 +382,17 @@
 
     modal.querySelector('#viewerZoomControls').classList.add('hidden');
     modal.querySelector('#viewerFastControls').classList.remove('hidden');
-    modal.querySelector('#viewerDownloadBtn').classList.remove('hidden');
 
+    const dlBtn = modal.querySelector('#viewerDownloadBtn');
+    if (docMeta.can_download_pdf_sah) dlBtn.classList.remove('hidden');
+    else dlBtn.classList.add('hidden');
+
+    renderViewerPinBanner(modal, docMeta);
     stage.style.padding = '8px';
     stage.innerHTML = '<iframe class="viewer-iframe-frame" src="' + U.escapeHtml(docMeta.public_preview_url) + '" allow="autoplay" title="Pratinjau PDF Publik"></iframe>';
     modal.classList.remove('hidden');
   }
 
-  /**
-   * Jalur Aman Base64 + PDF.js (Dokumen Internal/Rahasia/Arsip & Cetak Ber-Watermark)
-   */
   async function openSecurePdfJsViewer(docMeta, fileType, intent) {
     const U = JDIH.Utils;
     if (!global.pdfjsLib) {
@@ -291,19 +405,29 @@
     const dlBtn = modal.querySelector('#viewerDownloadBtn');
     const type = fileType || 'pdf_sah';
 
-    U.setLoading(true, 'Mengalirkan berkas aman dari server...');
+    U.setLoading(true, 'Mengalirkan berkas aman & menyiapkan QR Code halaman...');
     try {
-      const stream = await JDIH.API.call('stream_file', {
-        doc_id: docMeta.doc_id,
-        file_type: type,
-        intent: intent || 'view'
-      });
+      const targetYear = Number(docMeta.tahun_dokumen || JDIH.State.activeYear || new Date().getFullYear());
+      const verifyUrl = U.buildVerifyUrl(targetYear, docMeta.doc_id);
+
+      // Jalankan stream berkas & muat gambar QR secara paralel agar cepat
+      const [stream, qrImg] = await Promise.all([
+        JDIH.API.call('stream_file', {
+          doc_id: docMeta.doc_id,
+          file_type: type,
+          intent: intent === 'print' ? 'print' : 'view'
+        }),
+        loadQrImageForCanvas(verifyUrl)
+      ]);
 
       viewerState.mode = 'pdfjs';
       viewerState.fileType = type;
+      viewerState.qrImage = qrImg;
+      viewerState.verifyUrl = verifyUrl;
       viewerState.docMeta = Object.assign({}, docMeta, {
         status_berkas: stream.status_berkas || docMeta.status_berkas,
-        klasifikasi_keamanan: stream.klasifikasi_keamanan || docMeta.klasifikasi_keamanan
+        klasifikasi_keamanan: stream.klasifikasi_keamanan || docMeta.klasifikasi_keamanan,
+        can_download_pdf_sah: stream.can_download
       });
       viewerState.streamData = stream;
       viewerState.zoomMode = '100';
@@ -317,10 +441,11 @@
       if (stream.can_download) dlBtn.classList.remove('hidden');
       else dlBtn.classList.add('hidden');
 
+      renderViewerPinBanner(modal, viewerState.docMeta);
       updateZoomButtons(modal);
       stage.style.padding = '18px';
       modal.classList.remove('hidden');
-      stage.innerHTML = '<div style="color:#ffffff;padding:24px;">Merender halaman PDF...</div>';
+      stage.innerHTML = '<div style="color:#ffffff;padding:24px;">Merender halaman PDF ber-Watermark &amp; QR Code...</div>';
 
       global.pdfjsLib.GlobalWorkerOptions.workerSrc = JDIH.CONFIG.PDFJS_WORKER_SRC;
       const bytes = U.base64ToUint8Array(stream.base64);
@@ -372,7 +497,7 @@
         canvas.height = Math.floor(viewport.height);
 
         await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-        paintWatermarkOnCanvas(ctx, canvas.width, canvas.height, wm);
+        paintWatermarkAndQrOnCanvas(ctx, canvas.width, canvas.height, wm, viewerState.qrImage, viewerState.docMeta);
 
         wrapper.appendChild(canvas);
         stage.appendChild(wrapper);
@@ -385,7 +510,7 @@
   async function printCurrentDocument() {
     if (!viewerState.pdfDoc) return;
     const U = JDIH.Utils;
-    U.setLoading(true, 'Menyiapkan halaman cetak beresolusi tinggi...');
+    U.setLoading(true, 'Menyiapkan halaman cetak ber-Watermark & QR Code resolusi tinggi...');
 
     try {
       let printRoot = document.getElementById('printAreaRoot');
@@ -409,7 +534,7 @@
         canvas.height = Math.floor(viewport.height);
 
         await page.render({ canvasContext: ctx, viewport: viewport }).promise;
-        paintWatermarkOnCanvas(ctx, canvas.width, canvas.height, wm);
+        paintWatermarkAndQrOnCanvas(ctx, canvas.width, canvas.height, wm, viewerState.qrImage, viewerState.docMeta);
 
         const pageDiv = document.createElement('div');
         pageDiv.className = 'print-pdf-page';
@@ -431,12 +556,11 @@
     const U = JDIH.Utils;
     const type = fileType || 'pdf_sah';
 
-    // STRATEGI 5: Unduh langsung tanpa melewati Base64 GAS untuk dokumen Biasa/Publik yang Aktif
     if (type === 'pdf_sah' && !docMeta.can_download_pdf_sah) {
-      U.showToast('Unduhan file asli dikunci untuk dokumen ini. Gunakan tombol Lihat atau Cetak Ber-Watermark.', 'warning');
+      U.showToast('Unduhan file asli dikunci untuk dokumen ini. Gunakan tombol Lihat atau Cetak Ber-Watermark & QR.', 'warning');
       return;
     }
-    
+
     if (
       type === 'pdf_sah' &&
       String(docMeta.klasifikasi_keamanan || '').toUpperCase() === 'BIASA' &&
