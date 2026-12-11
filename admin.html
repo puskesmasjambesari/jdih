@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./css/layout.css">
   <link rel="stylesheet" href="./css/viewer.css">
   <link rel="stylesheet" href="./css/admin.css">
+  <link rel="stylesheet" href="./css/v3-extras.css">
 </head>
 <body>
   <header class="topbar">
@@ -42,11 +43,12 @@
       <button type="button" class="admin-tab-btn active" data-tab="docs">📑 Kelola Dokumen</button>
       <button type="button" class="admin-tab-btn" data-tab="akred">🏅 Pohon Akreditasi</button>
       <button type="button" class="admin-tab-btn" data-tab="remap">🔀 Pemetaan Ulang</button>
-      <button type="button" class="admin-tab-btn" data-tab="did">🖨️ Ekspor &amp; Cetak DID</button>
+      <button type="button" class="admin-tab-btn" data-tab="compliance">📋 Kepatuhan Baca</button>
+      <button type="button" class="admin-tab-btn" data-tab="did">🖨️ DID, Stiker QR &amp; BA</button>
       <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="trash">🗑️ Kotak Sampah</button>
       <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="users">👥 Pengguna</button>
       <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="years">📅 Tahun &amp; Rollover</button>
-      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="standards">📜 Standar Akreditasi</button>
+      <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="standards">📜 Standar &amp; Crosswalk</button>
       <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="org">🏛️ Bidang &amp; Sub-Unit</button>
       <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="referensi">⚙️ Referensi</button>
       <button type="button" class="admin-tab-btn admin-tab-super super-only hidden" data-tab="audit">🧾 Audit Log</button>
@@ -105,7 +107,7 @@
       </div>
     </section>
 
-    <!-- TAB 2: POHON AKREDITASI 5 TINGKAT -->
+    <!-- TAB 2: POHON AKREDITASI 5 TINGKAT + GAP ANALYSIS RTM -->
     <section class="admin-pane hidden" id="pane-akred"><div id="adminAkredTreeRoot"></div></section>
 
     <!-- TAB 3: PEMETAAN ULANG AKREDITASI MASSAL -->
@@ -116,10 +118,23 @@
       </div>
     </section>
 
-    <!-- TAB 4: EKSPOR & CETAK DAFTAR INDUK DOKUMEN (DID) -->
-    <section class="admin-pane hidden" id="pane-did">
+    <!-- TAB 4: MATRIKS KEPATUHAN BACA / BUKTI SOSIALISASI (v3.0) -->
+    <section class="admin-pane hidden" id="pane-compliance">
       <div class="card">
-        <div class="card-header"><h3 class="card-title">🖨️ Generator Daftar Induk Dokumen (DID) — Excel/CSV &amp; Cetak A4/F4</h3></div>
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">📋 Matriks Kepatuhan Baca &amp; Bukti Distribusi / Sosialisasi Dokumen</h3>
+            <div class="form-hint">Pantau progres konfirmasi baca pegawai secara real-time dan cetak bukti distribusi untuk telusur akreditasi.</div>
+          </div>
+        </div>
+        <div class="card-body" id="adminComplianceContainer"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: EKSPOR DID, STIKER QR MASSAL A4 & BERITA ACARA PENARIKAN/PEMUSNAHAN -->
+    <section class="admin-pane hidden" id="pane-did">
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header"><h3 class="card-title">🖨️ 1. Generator Daftar Induk Dokumen (DID) — Excel/CSV &amp; Cetak A4/F4</h3></div>
         <div class="card-body">
           <div class="form-grid-3">
             <div class="form-group"><label class="form-label" id="lblDidLevel1">Filter Klaster</label><select id="didKlaster" class="select"></select></div>
@@ -143,11 +158,31 @@
           </div>
         </div>
       </div>
+
+      <div class="card" style="margin-bottom:16px;">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">🏷️ 2. Cetak Massal Stiker QR Code Verifikasi (Lembar A4)</h3>
+            <div class="form-hint">Untuk ditempel pada ordner fisik, map SOP, atau papan layanan (UGD, Poli, Farmasi, Laboratorium).</div>
+          </div>
+        </div>
+        <div class="card-body" id="adminQrStickerContainer"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3 class="card-title">📜 3. Generator Berita Acara Penarikan / Pemusnahan Dokumen Tidak Berlaku</h3>
+            <div class="form-hint">Pilih dokumen berstatus INAKTIF, KADALUARSA, atau Kotak Sampah untuk mencetak Berita Acara resmi siap tanda tangan.</div>
+          </div>
+        </div>
+        <div class="card-body" id="adminBeritaAcaraContainer"></div>
+      </div>
     </section>
 
-    <!-- TAB 5-12: KHUSUS SUPER ADMIN -->
+    <!-- TAB 6-13: KHUSUS SUPER ADMIN -->
     <section class="admin-pane hidden" id="pane-trash"><div class="card"><div class="card-header"><h3 class="card-title">🗑️ Kotak Sampah (Soft Delete — Pulihkan atau Hapus Permanen)</h3></div><div class="card-body" id="superTrashContainer"></div></div></section>
-    <section class="admin-pane hidden" id="pane-users"><div class="card"><div class="card-header"><h3 class="card-title">👥 Manajemen Akun Pengguna (RBAC &amp; Plafon Akses)</h3></div><div class="card-body" id="superUsersContainer"></div></div></section>
+    <section class="admin-pane hidden" id="pane-users"><div class="card"><div class="card-header"><h3 class="card-title">👥 Manajemen Akun Pengguna (RBAC, Plafon Akses &amp; Impor CSV)</h3></div><div class="card-body" id="superUsersContainer"></div></div></section>
     <section class="admin-pane hidden" id="pane-years"><div id="superYearsContainer"></div></section>
     <section class="admin-pane hidden" id="pane-standards"><div id="superStandardsContainer"></div></section>
     <section class="admin-pane hidden" id="pane-org"><div id="superOrgContainer"></div></section>
@@ -257,7 +292,6 @@
         populateCascadingSubUnit(didKl.value, document.getElementById('didSubUnit'));
       }
 
-      // Bind Cascading Filter di Tabel Dokumen Admin & DID
       document.getElementById('adminFilterKlaster').addEventListener('change', function () {
         document.getElementById('adminFilterSubUnit').value = 'ALL';
         populateCascadingSubUnit(this.value, document.getElementById('adminFilterSubUnit'));
@@ -297,6 +331,10 @@
           if (activeTab === 'akred') {
             const stdBundle = await JDIH.API.ensureStandardLoaded();
             JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), stdBundle, JDIH.State.documents, { surveyorMode: false });
+          } else if (activeTab === 'compliance') {
+            JDIH.AdminDocs.loadComplianceTab();
+          } else if (activeTab === 'did') {
+            JDIH.AdminDocs.renderDidExtras();
           } else if (isSuper) {
             if (activeTab === 'trash') JDIH.AdminSuper.loadTrashTab();
             else if (activeTab === 'users') JDIH.AdminSuper.loadUsersTab();
@@ -341,6 +379,8 @@
           if (activeTab === 'akred') {
             const stdBundle = await JDIH.API.ensureStandardLoaded(res.standard_id);
             JDIH.AkreditasiTree.renderDashboard(document.getElementById('adminAkredTreeRoot'), stdBundle, JDIH.State.documents, { surveyorMode: false });
+          } else if (activeTab === 'compliance') {
+            JDIH.AdminDocs.loadComplianceTab();
           }
         } catch (err) {
           if (err.code === 401) { window.location.href = './index.html?needLogin=1'; return; }
