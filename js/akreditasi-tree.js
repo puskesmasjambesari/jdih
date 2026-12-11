@@ -1,9 +1,9 @@
 /**
  * ============================================================================
- * FILE: js/akreditasi-tree.js
- * Mesin Pohon Hirarki Akreditasi 5 Tingkat (Multi-Standar / Schema-Driven),
- * Natural Sorting (1.10 setelah 1.9, 3.8.1.a.10 setelah .9),
- * Radar Kelengkapan Berbasis RDOWS (R & D), Mode Surveior & Smart Code Picker
+ * FILE: js/akreditasi-tree.js (Versi Utuh v3.0)
+ * Mesin Pohon Hirarki Akreditasi 5 Tingkat (Bab -> Standar -> Kriteria -> EP -> Sub-Bukti),
+ * Mode Telusur Surveior, Smart Code Picker, Label Dinamis Bidang/Klaster,
+ * serta Analisis Celah (Gap Analysis) & Ekspor Bahan RTM
  * ============================================================================
  */
 
@@ -12,489 +12,516 @@
 
   const JDIH = global.JDIH;
 
-  /**
-   * Natural Sort agar 1.10 berada setelah 1.9 dan 3.8.1.a.10 setelah 3.8.1.a.9
-   */
-  function naturalCompare(a, b) {
-    const pa = String(a || '').toLowerCase().split('.');
-    const pb = String(b || '').toLowerCase().split('.');
-    const len = Math.max(pa.length, pb.length);
-    for (let i = 0; i < len; i++) {
-      const sa = pa[i] || '';
-      const sb = pb[i] || '';
-      if (sa === sb) continue;
-      const na = Number(sa);
-      const nb = Number(sb);
-      if (!isNaN(na) && !isNaN(nb)) return na - nb;
-      return sa.localeCompare(sb);
+  function getOrgMetaSafe() {
+    if (JDIH.API && typeof JDIH.API.getOrgMeta === 'function') {
+      return JDIH.API.getOrgMeta();
     }
-    return 0;
+    return { label1: 'Klaster', label2: 'Sub Unit / Program' };
   }
 
-  /**
-   * Memecah kolom kode_akreditasi multi-tag (misal "5.1.1.a.1, 5.2.1.a") menjadi array bersih
-   */
   function splitCodes(raw) {
-    return String(raw || '')
+    if (!raw) return [];
+    const seen = {};
+    const out = [];
+    String(raw)
       .split(/[,;\n]+/)
       .map(function (s) { return s.trim().toLowerCase(); })
-      .filter(Boolean);
+      .filter(Boolean)
+      .forEach(function (c) {
+        if (!seen[c]) {
+          seen[c] = true;
+          out.push(c);
+        }
+      });
+    return out;
   }
 
   /**
-   * Membangun Struktur Pohon Hirarki Dinamis + Menyisipkan Sub-Butir Level 5 Kustom dari Dokumen
+   * Pencarian cepat node instrumen untuk Smart Code Picker di form unggah Admin
    */
-  function buildTreeData(standardBundle, docs, surveyorMode) {
-    const stdMeta = (standardBundle && standardBundle.standard) || {
-      standard_id: 'STD_KMK_165_2023',
-      nama_standar: 'Standar Akreditasi',
-      label_hirarki: ['Bab', 'Standar', 'Kriteria', 'Elemen Penilaian', 'Sub-Bukti']
-    };
-    const masterNodes = (standardBundle && standardBundle.nodes) || [];
+  function searchInstrumentNodes(stdBundle, keyword, limit) {
+    const nodes = (stdBundle && Array.isArray(stdBundle.nodes)) ? stdBundle.nodes : [];
+    const kw = String(keyword || '').trim().toLowerCase();
+    if (!kw || nodes.length === 0) return [];
+    const maxRes = Number(limit || 20);
 
-    // 1. Petakan semua node master ke Map
-    const nodeMap = {};
-    masterNodes.forEach(function (n) {
-      const code = String(n.node_code || '').trim().toLowerCase();
-      nodeMap[code] = {
-        node_code: code,
-        parent_code: String(n.parent_code || '').trim().toLowerCase(),
-        level: Number(n.level || 1),
-        sort_order: Number(n.sort_order || 0),
-        judul_ringkas: n.judul_ringkas,
-        uraian_lengkap: n.uraian_lengkap,
-        metode_rdows: n.metode_rdows,
-        wajib_dokumen: Boolean(n.wajib_dokumen),
-        butuh_regulasi_r: Boolean(n.butuh_regulasi_r),
-        butuh_bukti_d: Boolean(n.butuh_bukti_d),
-        klaster_rekomendasi: n.klaster_rekomendasi || '',
-        is_custom_l5: false,
-        docs: [],
-        children: []
-      };
-    });
-
-    // 2. Saring dokumen yang dipetakan ke akreditasi
-    const akredDocs = (docs || []).filter(function (d) {
-      if (String(d.is_akreditasi).toUpperCase() !== 'YA') return false;
-      if (String(d.status_berkas).toUpperCase() === 'DIHAPUS') return false;
-      if (surveyorMode) {
-        // Mode Surveior: hanya dokumen AKTIF dan memiliki PDF Sah
-        return String(d.status_berkas).toUpperCase() === 'AKTIF' && Boolean(d.has_pdf_sah);
+    const matches = [];
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (Number(n.level) < 4) continue; // Prioritas Level 4 (EP) & Level 5 (Sub-Bukti)
+      const hay = (String(n.node_code) + ' ' + String(n.judul_ringkas) + ' ' + String(n.uraian_lengkap) + ' ' + String(n.klaster_rekomendasi)).toLowerCase();
+      if (hay.indexOf(kw) !== -1) {
+        matches.push(n);
+        if (matches.length >= maxRes) break;
       }
-      return true;
-    });
+    }
+    return matches;
+  }
 
-    const unmappedDocs = [];
+  /**
+   * Memetakan dokumen ke setiap node kode (mendukung roll-up kode 5 digit ke EP 4 digit)
+   */
+  function buildDocIndexByCode(docs, surveyorMode) {
+    const byExact = {};
+    const byEpRollup = {};
 
-    // 3. Tempelkan dokumen ke node tujuan (dan buat node Level 5 kustom secara otomatis jika belum ada di master)
-    akredDocs.forEach(function (d) {
+    (docs || []).forEach(function (d) {
+      if (String(d.is_akreditasi || '').toUpperCase() !== 'YA') return;
+      const st = String(d.status_berkas || '').toUpperCase();
+      if (st === 'DIHAPUS') return;
+      if (surveyorMode && st !== 'AKTIF') return;
+
       const codes = splitCodes(d.kode_akreditasi);
-      if (codes.length === 0) {
-        unmappedDocs.push(d);
-        return;
-      }
-
       codes.forEach(function (code) {
-        if (nodeMap[code]) {
-          nodeMap[code].docs.push(d);
-          return;
-        }
+        if (!byExact[code]) byExact[code] = [];
+        byExact[code].push(d);
 
-        // Cek apakah kode merupakan sub-butir Level 5 kustom dari induk Level 4 yang valid (misal 5.2.1.a.1 -> induk 5.2.1.a)
+        // Jika 5 digit (misal 5.2.1.a.1), ikut terhitung pada induk EP 4 digit (5.2.1.a)
         const parts = code.split('.');
-        if (parts.length >= 2) {
-          const parentCode = parts.slice(0, parts.length - 1).join('.');
-          if (nodeMap[parentCode]) {
-            const parent = nodeMap[parentCode];
-            nodeMap[code] = {
-              node_code: code,
-              parent_code: parentCode,
-              level: Math.min(5, parent.level + 1),
-              sort_order: parent.sort_order + 1,
-              judul_ringkas: 'Sub-Bukti ' + code.toUpperCase(),
-              uraian_lengkap: 'Sub-butir bukti kustom di bawah ' + parentCode.toUpperCase(),
-              metode_rdows: parent.metode_rdows,
-              wajib_dokumen: parent.wajib_dokumen,
-              butuh_regulasi_r: parent.butuh_regulasi_r,
-              butuh_bukti_d: parent.butuh_bukti_d,
-              klaster_rekomendasi: parent.klaster_rekomendasi,
-              is_custom_l5: true,
-              docs: [d],
-              children: []
-            };
-            return;
-          }
+        const epCode = parts.length >= 4 ? parts.slice(0, 4).join('.') : code;
+        if (!byEpRollup[epCode]) byEpRollup[epCode] = [];
+        if (!byEpRollup[epCode].some(function (x) { return x.doc_id === d.doc_id; })) {
+          byEpRollup[epCode].push(d);
         }
-
-        // Jika tidak cocok dengan node mana pun (misal salah ketik atau sisa standar lama)
-        unmappedDocs.push(d);
       });
     });
 
-    // 4. Rangkai relasi induk -> anak (roots = level 1)
-    const roots = [];
-    Object.keys(nodeMap).forEach(function (k) {
-      const node = nodeMap[k];
-      if (node.parent_code && nodeMap[node.parent_code]) {
-        nodeMap[node.parent_code].children.push(node);
+    return { byExact: byExact, byEpRollup: byEpRollup };
+  }
+
+  /**
+   * Evaluasi status pemenuhan 1 Elemen Penilaian (EP) untuk Gap Analysis
+   */
+  function evaluateEpNode(node, docIdx, babLabelMap) {
+    const code = String(node.node_code || '').toLowerCase();
+    const mappedAll = docIdx.byEpRollup[code] || docIdx.byExact[code] || [];
+    const activeDocs = mappedAll.filter(function (d) {
+      return String(d.status_berkas || '').toUpperCase() === 'AKTIF';
+    });
+
+    const hasR = activeDocs.some(function (d) {
+      const jb = String(d.jenis_bukti_akreditasi || 'R').toUpperCase();
+      return jb.indexOf('R') !== -1;
+    });
+    const hasD = activeDocs.some(function (d) {
+      const jb = String(d.jenis_bukti_akreditasi || '').toUpperCase();
+      return jb.indexOf('D') !== -1;
+    });
+
+    const needR = Boolean(node.butuh_regulasi_r);
+    const needD = Boolean(node.butuh_bukti_d);
+    const wajib = Boolean(node.wajib_dokumen || needR || needD);
+
+    let status = 'TERPENUHI';
+    let statusLabel = 'Terpenuhi';
+    let missingParts = [];
+
+    if (!wajib) {
+      status = activeDocs.length > 0 ? 'TERPENUHI' : 'NON_DOK';
+      statusLabel = activeDocs.length > 0 ? 'Terpenuhi' : 'Observasi/Wawancara (O/W/S)';
+    } else {
+      if (needR && !hasR) missingParts.push('Regulasi (R)');
+      if (needD && !hasD) missingParts.push('Dokumen Bukti (D)');
+
+      if (activeDocs.length === 0) {
+        status = 'BELUM';
+        statusLabel = 'Belum Terpenuhi';
+        if (missingParts.length === 0) missingParts.push('Dokumen Aktif');
+      } else if (missingParts.length > 0) {
+        status = 'PARSIAL';
+        statusLabel = 'Parsial (Belum Lengkap)';
       } else {
-        roots.push(node);
+        status = 'TERPENUHI';
+        statusLabel = 'Terpenuhi';
       }
-    });
+    }
 
-    // 5. Urutkan natural di setiap level & hitung agregasi kelengkapan RDOWS
-    const summary = {
-      total_ep: 0,
-      ep_wajib_dok: 0,
-      ep_non_dok: 0,
-      ep_lengkap: 0,
-      ep_parsial: 0,
-      ep_kosong: 0,
-      unmapped_count: unmappedDocs.length,
-      missing_ep_codes: []
+    const babCode = code.split('.')[0] || '';
+    return {
+      node: node,
+      node_code: code,
+      bab_code: babCode,
+      bab_label: babLabelMap[babCode] || ('BAB ' + babCode),
+      judul_ringkas: node.judul_ringkas,
+      uraian_lengkap: node.uraian_lengkap,
+      metode_rdows: node.metode_rdows,
+      klaster_rekomendasi: node.klaster_rekomendasi,
+      status: status,
+      status_label: statusLabel,
+      missing_note: missingParts.length > 0 ? 'Kurang: ' + missingParts.join(' & ') : 'Lengkap',
+      docs: mappedAll,
+      active_docs: activeDocs,
+      doc_count: activeDocs.length,
+      mapped_numbers: activeDocs.map(function (d) { return d.nomor_dokumen || d.judul_dokumen; }).join('; ')
     };
+  }
 
-    function finalizeNode(node) {
-      node.children.sort(function (a, b) {
-        if (a.sort_order !== b.sort_order && !a.is_custom_l5 && !b.is_custom_l5) {
-          return a.sort_order - b.sort_order;
+  /**
+   * Render Dashboard & Pohon Interaktif Akreditasi 5 Tingkat
+   */
+  function renderDashboard(containerEl, stdBundle, docs, options) {
+    if (!containerEl) return;
+    const U = JDIH.Utils;
+    const orgMeta = getOrgMetaSafe();
+    const opts = Object.assign({ surveyorMode: false }, options || {});
+
+    if (!stdBundle || !Array.isArray(stdBundle.nodes) || stdBundle.nodes.length === 0) {
+      containerEl.innerHTML = '<div class="empty-state">Data master instrumen akreditasi belum tersedia untuk tahun ini.</div>';
+      return;
+    }
+
+    const stdMeta = stdBundle.standard || {};
+    const nodes = stdBundle.nodes;
+    const babNodes = nodes.filter(function (n) { return Number(n.level) === 1; });
+    const babLabelMap = {};
+    babNodes.forEach(function (b) { babLabelMap[String(b.node_code).toLowerCase()] = b.judul_ringkas; });
+
+    const localState = {
+      surveyorMode: Boolean(opts.surveyorMode),
+      search: '',
+      selectedBab: 'ALL',
+      selectedStatus: 'ALL', // ALL | GAP | BELUM | PARSIAL | TERPENUHI
+      expanded: {}
+    };
+    // Default buka Bab 1 agar langsung terlihat struktur pohonnya
+    if (babNodes[0]) localState.expanded[String(babNodes[0].node_code).toLowerCase()] = true;
+
+    function computeAllEvals() {
+      const docIdx = buildDocIndexByCode(docs, localState.surveyorMode);
+      const epEvals = {};
+      const allEpList = [];
+      let totalWajib = 0, fullCount = 0, partialCount = 0, gapCount = 0;
+
+      nodes.forEach(function (n) {
+        if (Number(n.level) !== 4) return;
+        const ev = evaluateEpNode(n, docIdx, babLabelMap);
+        epEvals[ev.node_code] = ev;
+        allEpList.push(ev);
+        if (ev.status !== 'NON_DOK') {
+          totalWajib++;
+          if (ev.status === 'TERPENUHI') fullCount++;
+          else if (ev.status === 'PARSIAL') partialCount++;
+          else if (ev.status === 'BELUM') gapCount++;
         }
-        return naturalCompare(a.node_code, b.node_code);
       });
 
-      // Kumpulkan seluruh dokumen aktif di node ini + anak-anaknya (termasuk Level 5)
-      let subtreeDocs = node.docs.slice();
-      node.children.forEach(function (ch) {
-        finalizeNode(ch);
-        subtreeDocs = subtreeDocs.concat(ch._subtreeDocs);
-      });
+      const pct = totalWajib > 0 ? Math.round((fullCount / totalWajib) * 100) : 0;
+      return {
+        docIdx: docIdx,
+        epEvals: epEvals,
+        allEpList: allEpList,
+        summary: { totalWajib: totalWajib, fullCount: fullCount, partialCount: partialCount, gapCount: gapCount, pct: pct }
+      };
+    }
 
-      // Dedup dokumen per subtree berdasarkan doc_id
-      const seen = {};
-      node._subtreeDocs = subtreeDocs.filter(function (d) {
-        if (seen[d.doc_id]) return false;
-        seen[d.doc_id] = true;
+    function getFilteredGapRows(allEpList) {
+      const kw = localState.search.trim().toLowerCase();
+      return allEpList.filter(function (ev) {
+        if (ev.status !== 'BELUM' && ev.status !== 'PARSIAL') return false;
+        if (localState.selectedBab !== 'ALL' && ev.bab_code !== localState.selectedBab) return false;
+        if (kw) {
+          const hay = (ev.node_code + ' ' + ev.judul_ringkas + ' ' + ev.uraian_lengkap + ' ' + ev.klaster_rekomendasi).toLowerCase();
+          if (hay.indexOf(kw) === -1) return false;
+        }
         return true;
       });
-      node.total_docs = node._subtreeDocs.length;
-
-      // Evaluasi status kelengkapan khusus pada Level 4 (Elemen Penilaian)
-      if (node.level === 4) {
-        summary.total_ep++;
-        if (!node.wajib_dokumen) {
-          node.compliance = 'NON_DOK';
-          summary.ep_non_dok++;
-        } else {
-          summary.ep_wajib_dok++;
-          const activeDocs = node._subtreeDocs.filter(function (d) {
-            return String(d.status_berkas).toUpperCase() === 'AKTIF';
-          });
-          let hasR = false;
-          let hasD = false;
-          activeDocs.forEach(function (d) {
-            const jb = String(d.jenis_bukti_akreditasi || 'R').toUpperCase();
-            if (jb.indexOf('R') !== -1) hasR = true;
-            if (jb.indexOf('D') !== -1) hasD = true;
-          });
-
-          const okR = !node.butuh_regulasi_r || hasR;
-          const okD = !node.butuh_bukti_d || hasD;
-
-          if (okR && okD && activeDocs.length > 0) {
-            node.compliance = 'LENGKAP';
-            summary.ep_lengkap++;
-          } else if (activeDocs.length > 0) {
-            node.compliance = 'PARSIAL';
-            node.missing_hint = (!okR ? 'Kurang Regulasi (R)' : '') + ((!okR && !okD) ? ' & ' : '') + (!okD ? 'Kurang Bukti (D)' : '');
-            summary.ep_parsial++;
-            summary.missing_ep_codes.push(node.node_code + ' (' + node.missing_hint + ')');
-          } else {
-            node.compliance = 'KOSONG';
-            node.missing_hint = 'Belum ada dokumen aktif (' + node.metode_rdows + ')';
-            summary.ep_kosong++;
-            summary.missing_ep_codes.push(node.node_code + ' (Kosong)');
-          }
-        }
-      }
     }
 
-    roots.sort(function (a, b) { return naturalCompare(a.node_code, b.node_code); });
-    roots.forEach(finalizeNode);
+    function render() {
+      const data = computeAllEvals();
+      const s = data.summary;
+      const gapRows = getFilteredGapRows(data.allEpList);
+      const barCls = s.pct >= 80 ? 'is-high' : (s.pct >= 45 ? 'is-mid' : 'is-low');
 
-    summary.readiness_pct = summary.ep_wajib_dok > 0
-      ? Math.round((summary.ep_lengkap / summary.ep_wajib_dok) * 100)
-      : 0;
+      const babOpts = '<option value="ALL">Semua Bab (' + babNodes.length + ')</option>' +
+        babNodes.map(function (b) {
+          const bc = String(b.node_code).toLowerCase();
+          const sel = localState.selectedBab === bc ? ' selected' : '';
+          return '<option value="' + U.escapeHtml(bc) + '"' + sel + '>' + U.escapeHtml(b.judul_ringkas) + '</option>';
+        }).join('');
 
-    return {
-      standard: stdMeta,
-      roots: roots,
-      unmappedDocs: unmappedDocs,
-      summary: summary
-    };
-  }
+      const treeHtml = renderTreeNodes(data);
 
-  /**
-   * Merender Dashboard Pohon Hirarki Akreditasi 5 Tingkat ke dalam container HTML
-   */
-  function renderDashboard(containerEl, standardBundle, docs, options) {
-    if (!containerEl) return null;
-    const U = JDIH.Utils;
-    const opts = Object.assign({
-      surveyorMode: false,
-      filterStatus: 'ALL', // 'ALL' | 'KOSONG' | 'PARSIAL' | 'LENGKAP'
-      searchQuery: ''
-    }, options || {});
-
-    const tree = buildTreeData(standardBundle, docs, opts.surveyorMode);
-    const s = tree.summary;
-    const q = String(opts.searchQuery || '').toLowerCase().trim();
-
-    function nodeMatchesFilter(node) {
-      const selfTextMatch = !q || (
-        node.node_code.indexOf(q) !== -1 ||
-        node.judul_ringkas.toLowerCase().indexOf(q) !== -1 ||
-        node.uraian_lengkap.toLowerCase().indexOf(q) !== -1 ||
-        node.docs.some(function (d) {
-          return (d.judul_dokumen + ' ' + d.nomor_dokumen).toLowerCase().indexOf(q) !== -1;
-        })
-      );
-
-      if (node.level === 4) {
-        const statusOk = opts.filterStatus === 'ALL' || node.compliance === opts.filterStatus;
-        return statusOk && (selfTextMatch || node.children.some(nodeMatchesFilter));
-      }
-      if (node.level === 5) {
-        return selfTextMatch;
-      }
-      return node.children.some(nodeMatchesFilter);
-    }
-
-    function renderDocItems(docList) {
-      if (!docList || docList.length === 0) return '';
-      return '<div class="tree-doc-list">' + docList.map(function (d) {
-        const viewBtn = d.has_pdf_sah
-          ? '<button type="button" class="btn btn-primary btn-xs" data-tree-act="view" data-doc="' + U.escapeHtml(d.doc_id) + '">👁️ Lihat</button>'
-          : '';
-        const printBtn = d.has_pdf_sah
-          ? '<button type="button" class="btn btn-outline btn-xs" data-tree-act="print" data-doc="' + U.escapeHtml(d.doc_id) + '">🖨️ Cetak</button>'
-          : '';
-        return [
-          '<div class="tree-doc-item">',
-          '  <div>',
-          '    <span class="doc-number">' + U.escapeHtml(d.nomor_dokumen || 'Tanpa No.') + '</span> ',
-          '    <strong>' + U.escapeHtml(d.judul_dokumen) + '</strong> ',
-          '    ' + U.statusBadgeHtml(d.status_berkas),
-          (d.jenis_bukti_akreditasi ? ' <span class="badge badge-rdows">' + U.escapeHtml(d.jenis_bukti_akreditasi) + '</span>' : ''),
-          '    <span class="form-hint"> (Rev. ' + U.escapeHtml(d.nomor_revisi) + ')</span>',
-          '  </div>',
-          '  <div style="display:flex;gap:5px;flex-wrap:wrap;">',
-          '    ' + viewBtn + printBtn,
-          '    <button type="button" class="btn btn-outline btn-xs" data-tree-act="detail" data-doc="' + U.escapeHtml(d.doc_id) + '">Detail</button>',
-          '  </div>',
-          '</div>'
-        ].join('');
-      }).join('') + '</div>';
-    }
-
-    function renderNodeHtml(node, forceExpand) {
-      if ((q || opts.filterStatus !== 'ALL') && !nodeMatchesFilter(node)) return '';
-
-      let compCls = '';
-      let compBadge = '';
-      if (node.level === 4) {
-        if (node.compliance === 'LENGKAP') {
-          compCls = ' tree-status-lengkap';
-          compBadge = '<span class="badge badge-aktif">✅ Lengkap</span>';
-        } else if (node.compliance === 'PARSIAL') {
-          compCls = ' tree-status-parsial';
-          compBadge = '<span class="badge badge-warning">⚠️ ' + U.escapeHtml(node.missing_hint || 'Parsial') + '</span>';
-        } else if (node.compliance === 'KOSONG') {
-          compCls = ' tree-status-kosong';
-          compBadge = '<span class="badge badge-kadaluarsa">❌ Kosong</span>';
-        } else {
-          compBadge = '<span class="badge badge-inaktif">O/W/S (Non-Dok)</span>';
-        }
-      }
-
-      const rdowsBadge = node.metode_rdows
-        ? '<span class="badge badge-rdows">' + U.escapeHtml(node.metode_rdows) + '</span>'
-        : '';
-      const countBadge = '<span class="badge ' + (node.total_docs > 0 ? 'badge-draf' : 'badge-inaktif') + '">' + node.total_docs + ' berkas</span>';
-
-      const childrenHtml = node.children.map(function (ch) {
-        return renderNodeHtml(ch, forceExpand);
-      }).join('');
-
-      const hasBody = Boolean(childrenHtml || node.docs.length > 0 || (node.level === 4 && node.uraian_lengkap));
-      const isOpen = forceExpand || node.level === 1 && Boolean(q || opts.filterStatus !== 'ALL');
-
-      return [
-        '<div class="tree-node tree-level-' + node.level + compCls + '">',
-        '  <div class="tree-node-header" data-toggle-node="1">',
-        '    <div style="flex:1;min-width:220px;">',
-        '      <span style="margin-right:6px;">' + (hasBody ? (isOpen ? '▾' : '▸') : '•') + '</span>',
-        '      <strong>' + U.escapeHtml(node.node_code.toUpperCase()) + '</strong> — ' + U.escapeHtml(node.judul_ringkas),
+      containerEl.innerHTML = [
+        '<div class="card" style="margin-bottom:14px;">',
+        '  <div class="card-header">',
+        '    <div>',
+        '      <h3 class="card-title">🏅 ' + U.escapeHtml(stdMeta.nama_standar || 'Pohon Instrumen Akreditasi') + ' (' + (JDIH.State.activeYear || '') + ')</h3>',
+        '      <div class="form-hint">' + U.escapeHtml(stdMeta.dasar_hukum || '') + ' • ' + nodes.length + ' Node Hirarki (' + U.escapeHtml((stdMeta.label_hirarki || ['Bab', 'Standar', 'Kriteria', 'EP', 'Sub-Bukti']).join(' › ')) + ')</div>',
         '    </div>',
-        '    <div style="display:flex;gap:5px;align-items:center;flex-wrap:wrap;">',
-        '      ' + rdowsBadge + compBadge + countBadge,
+        '    <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">',
+        '      <button type="button" class="btn ' + (localState.surveyorMode ? 'btn-accent' : 'btn-outline') + ' btn-sm" id="btnToggleSurveyor">' +
+          (localState.surveyorMode ? '👁️ Mode Surveior: AKTIF' : '👁️ Mode Telusur Surveior') + '</button>',
+        (!localState.surveyorMode && JDIH.ExportDID ? '<button type="button" class="btn btn-outline btn-sm" id="btnExportGapCsv" title="Unduh daftar EP Belum/Parsial untuk tindak lanjut">📊 Ekspor Gap CSV (' + gapRows.length + ')</button>' : ''),
+        (!localState.surveyorMode && JDIH.ExportDID ? '<button type="button" class="btn btn-primary btn-sm" id="btnPrintGapRtm" title="Cetak Laporan Gap Analysis Bahan RTM">🖨️ Cetak Gap RTM</button>' : ''),
         '    </div>',
         '  </div>',
-        (hasBody ? [
-          '  <div class="tree-children' + (isOpen ? '' : ' hidden') + '">',
-          (node.level === 4 && node.uraian_lengkap ? '<div class="form-hint" style="margin-bottom:8px;color:var(--text-main);"><strong>Uraian EP:</strong> ' + U.escapeHtml(node.uraian_lengkap) + '</div>' : ''),
-          '    ' + renderDocItems(node.docs),
-          '    ' + childrenHtml,
-          '  </div>'
-        ].join('') : ''),
+        '  <div class="card-body">',
+        '    <div class="stats-row" style="margin-bottom:12px;">',
+        '      <div class="stat-card stat-blue"><div class="stat-num">' + s.totalWajib + '</div><div class="stat-lbl">EP Wajib Dokumen (R/D)</div></div>',
+        '      <div class="stat-card stat-green"><div class="stat-num">' + s.fullCount + ' (' + s.pct + '%)</div><div class="stat-lbl">EP Terpenuhi Lengkap</div></div>',
+        '      <div class="stat-card stat-amber"><div class="stat-num">' + s.partialCount + '</div><div class="stat-lbl">EP Parsial (Kurang R / D)</div></div>',
+        '      <div class="stat-card stat-red"><div class="stat-num">' + s.gapCount + '</div><div class="stat-lbl">EP Belum Ada Dokumen</div></div>',
+        '    </div>',
+        '    <div class="compliance-bar-track" style="margin-bottom:14px;"><div class="compliance-bar-fill ' + barCls + '" style="width:' + s.pct + '%;"></div></div>',
+        '    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:8px;margin-bottom:12px;">',
+        '      <input type="text" id="akredSearchInput" class="input" placeholder="Cari kode EP (misal 5.2.1.a), kata kunci, atau ' + U.escapeHtml(orgMeta.label1.toLowerCase()) + '..." value="' + U.escapeHtml(localState.search) + '">',
+        '      <select id="akredBabFilter" class="select">' + babOpts + '</select>',
+        '      <select id="akredStatusFilter" class="select">',
+        '        <option value="ALL"' + (localState.selectedStatus === 'ALL' ? ' selected' : '') + '>Semua Status EP</option>',
+        '        <option value="GAP"' + (localState.selectedStatus === 'GAP' ? ' selected' : '') + '>⚠️ Hanya Celah / Gap (Belum + Parsial)</option>',
+        '        <option value="BELUM"' + (localState.selectedStatus === 'BELUM' ? ' selected' : '') + '>❌ Hanya Belum Ada Dokumen</option>',
+        '        <option value="PARSIAL"' + (localState.selectedStatus === 'PARSIAL' ? ' selected' : '') + '>⏳ Hanya Parsial (Kurang R / D)</option>',
+        '        <option value="TERPENUHI"' + (localState.selectedStatus === 'TERPENUHI' ? ' selected' : '') + '>✅ Hanya Sudah Terpenuhi</option>',
+        '      </select>',
+        '      <div style="display:flex;gap:6px;">',
+        '        <button type="button" class="btn btn-outline btn-sm" id="btnAkredExpandAll" style="flex:1;">Buka Semua</button>',
+        '        <button type="button" class="btn btn-outline btn-sm" id="btnAkredCollapseAll" style="flex:1;">Tutup</button>',
+        '      </div>',
+        '    </div>',
+        '    <div id="akredTreeBody">' + treeHtml + '</div>',
+        '  </div>',
         '</div>'
       ].join('');
+
+      bindTreeEvents(data, gapRows);
     }
 
-    const forceExpand = Boolean(q || opts.filterStatus !== 'ALL');
-    const nodesMarkup = tree.roots.map(function (r) { return renderNodeHtml(r, forceExpand); }).join('');
+    function renderTreeNodes(data) {
+      const kw = localState.search.trim().toLowerCase();
+      const isFiltering = Boolean(kw || localState.selectedStatus !== 'ALL');
 
-    const unmappedAlert = (!opts.surveyorMode && tree.unmappedDocs.length > 0)
-      ? '<div class="detect-status detect-warn" style="margin-bottom:12px;">⚠️ Terdapat <strong>' + tree.unmappedDocs.length + ' dokumen akreditasi</strong> yang belum terpetakan ke kode instrumen standar tahun ini (' + U.escapeHtml(tree.standard.standard_id) + '). Admin dapat memetakannya di tab Pemetaan Ulang.</div>'
-      : '';
-
-    containerEl.innerHTML = [
-      '<div class="card" style="margin-bottom:14px;">',
-      '  <div class="card-header">',
-      '    <div>',
-      '      <h3 class="card-title">🏅 Pemetaan Hirarki Akreditasi: ' + U.escapeHtml(tree.standard.nama_standar) + '</h3>',
-      '      <div class="form-hint">' + U.escapeHtml(tree.standard.dasar_hukum || tree.standard.standard_id) + ' • Mendukung hirarki hingga 5 tingkat (misal 5.2.1.a.1)</div>',
-      '    </div>',
-      '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">',
-      '      <label style="display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:12.5px;cursor:pointer;background:#e6f2f5;padding:6px 10px;border-radius:6px;color:var(--primary);">',
-      '        <input type="checkbox" id="chkSurveyorMode"' + (opts.surveyorMode ? ' checked' : '') + '> 🎯 Mode Telusur Surveior (Hanya Aktif & Sah)',
-      '      </label>',
-      '      <button type="button" class="btn btn-outline btn-sm" id="btnTreeExpandAll">Buka Semua</button>',
-      '      <button type="button" class="btn btn-outline btn-sm" id="btnTreeCollapseAll">Tutup Semua</button>',
-      '    </div>',
-      '  </div>',
-      '  <div class="card-body">',
-      '    <div class="akred-summary-grid">',
-      '      <div class="akred-stat"><div class="akred-stat-val">' + s.readiness_pct + '%</div><div class="akred-stat-lbl">Kesiapan Dokumen EP Wajib (R/D)</div></div>',
-      '      <div class="akred-stat"><div class="akred-stat-val" style="color:var(--success);">' + s.ep_lengkap + '</div><div class="akred-stat-lbl">EP Lengkap (Hijau)</div></div>',
-      '      <div class="akred-stat"><div class="akred-stat-val" style="color:var(--warning);">' + s.ep_parsial + '</div><div class="akred-stat-lbl">EP Parsial / Kurang R atau D</div></div>',
-      '      <div class="akred-stat"><div class="akred-stat-val" style="color:var(--danger);">' + s.ep_kosong + '</div><div class="akred-stat-lbl">EP Belum Ada Dokumen</div></div>',
-      '      <div class="akred-stat"><div class="akred-stat-val" style="color:var(--neutral);">' + s.ep_non_dok + '</div><div class="akred-stat-lbl">EP Murni O/W/S (Non-Dok)</div></div>',
-      '    </div>',
-      '    <div style="display:grid;grid-template-columns:2fr 1fr;gap:10px;margin-bottom:12px;">',
-      '      <input type="text" id="akredTreeSearch" class="input" placeholder="Cari kode EP (misal 5.2.1.a, 3.8.1.a.1) atau kata kunci uraian / judul dokumen..." value="' + U.escapeHtml(opts.searchQuery) + '">',
-      '      <select id="akredTreeStatusFilter" class="select">',
-      '        <option value="ALL"' + (opts.filterStatus === 'ALL' ? ' selected' : '') + '>Tampilkan Semua Status EP</option>',
-      '        <option value="KOSONG"' + (opts.filterStatus === 'KOSONG' ? ' selected' : '') + '>Hanya EP Kosong (Merah)</option>',
-      '        <option value="PARSIAL"' + (opts.filterStatus === 'PARSIAL' ? ' selected' : '') + '>Hanya EP Parsial (Kuning)</option>',
-      '        <option value="LENGKAP"' + (opts.filterStatus === 'LENGKAP' ? ' selected' : '') + '>Hanya EP Lengkap (Hijau)</option>',
-      '      </select>',
-      '    </div>',
-      '    ' + unmappedAlert,
-      '    <div id="akredTreeBody">' + (nodesMarkup || '<div class="empty-state">Tidak ada instrumen yang cocok dengan filter tersebut.</div>') + '</div>',
-      '  </div>',
-      '</div>'
-    ].join('');
-
-    // Event toggle buka/tutup accordion
-    containerEl.querySelectorAll('[data-toggle-node="1"]').forEach(function (hdr) {
-      hdr.addEventListener('click', function () {
-        const body = hdr.nextElementSibling;
-        if (!body || !body.classList.contains('tree-children')) return;
-        const hidden = body.classList.toggle('hidden');
-        const arrow = hdr.querySelector('span');
-        if (arrow) arrow.textContent = hidden ? '▸' : '▾';
+      // Kelompokkan anak berdasarkan parent_code
+      const childrenByParent = {};
+      nodes.forEach(function (n) {
+        const p = String(n.parent_code || '').toLowerCase();
+        if (!childrenByParent[p]) childrenByParent[p] = [];
+        childrenByParent[p].push(n);
       });
-    });
 
-    // Event aksi dokumen di dalam pohon
-    containerEl.querySelectorAll('button[data-tree-act]').forEach(function (btn) {
-      btn.addEventListener('click', function (e) {
-        e.stopPropagation();
-        const act = btn.dataset.treeAct;
-        const docId = btn.dataset.doc;
-        const doc = (docs || []).find(function (x) { return x.doc_id === docId; });
-        if (!doc) return;
-        if (act === 'view') JDIH.Viewer.open(doc, 'pdf_sah', 'view');
-        else if (act === 'print') JDIH.Viewer.open(doc, 'pdf_sah', 'print');
-        else if (act === 'detail') JDIH.Catalog.openDetailModal(docId, JDIH.State.activeYear);
+      // Tentukan EP mana yang lolos filter
+      const matchingEpCodes = {};
+      data.allEpList.forEach(function (ev) {
+        if (localState.selectedBab !== 'ALL' && ev.bab_code !== localState.selectedBab) return;
+        if (localState.selectedStatus === 'GAP' && ev.status !== 'BELUM' && ev.status !== 'PARSIAL') return;
+        if (localState.selectedStatus === 'BELUM' && ev.status !== 'BELUM') return;
+        if (localState.selectedStatus === 'PARSIAL' && ev.status !== 'PARSIAL') return;
+        if (localState.selectedStatus === 'TERPENUHI' && ev.status !== 'TERPENUHI') return;
+        if (kw) {
+          const hay = (ev.node_code + ' ' + ev.judul_ringkas + ' ' + ev.uraian_lengkap + ' ' + ev.klaster_rekomendasi + ' ' + ev.mapped_numbers).toLowerCase();
+          if (hay.indexOf(kw) === -1) return;
+        }
+        matchingEpCodes[ev.node_code] = true;
       });
-    });
 
-    // Event kontrol toolbar pohon
-    const reRender = function (nextOpts) {
-      renderDashboard(containerEl, standardBundle, docs, Object.assign({}, opts, nextOpts));
-    };
+      function subtreeHasMatch(node) {
+        const code = String(node.node_code || '').toLowerCase();
+        if (Number(node.level) === 4) return Boolean(matchingEpCodes[code]);
+        const kids = childrenByParent[code] || [];
+        for (let i = 0; i < kids.length; i++) {
+          if (subtreeHasMatch(kids[i])) return true;
+        }
+        return false;
+      }
 
-    const chkSurv = containerEl.querySelector('#chkSurveyorMode');
-    if (chkSurv) chkSurv.addEventListener('change', function () { reRender({ surveyorMode: chkSurv.checked }); });
+      function countBabProgress(babCode) {
+        let wajib = 0, full = 0;
+        data.allEpList.forEach(function (ev) {
+          if (ev.bab_code !== babCode || ev.status === 'NON_DOK') return;
+          wajib++;
+          if (ev.status === 'TERPENUHI') full++;
+        });
+        return { wajib: wajib, full: full, pct: wajib > 0 ? Math.round((full / wajib) * 100) : 0 };
+      }
 
-    const selFilter = containerEl.querySelector('#akredTreeStatusFilter');
-    if (selFilter) selFilter.addEventListener('change', function () { reRender({ filterStatus: selFilter.value }); });
+      function renderLevel(parentCode, level) {
+        const list = (childrenByParent[parentCode] || []).filter(function (n) {
+          const code = String(n.node_code || '').toLowerCase();
+          if (level === 1 && localState.selectedBab !== 'ALL' && code !== localState.selectedBab) return false;
+          if (isFiltering && level < 4 && !subtreeHasMatch(n)) return false;
+          if (level === 4 && !matchingEpCodes[code]) return false;
+          return true;
+        });
 
-    const inpSearch = containerEl.querySelector('#akredTreeSearch');
-    if (inpSearch) {
-      let t = null;
-      inpSearch.addEventListener('input', function () {
-        clearTimeout(t);
-        t = setTimeout(function () {
-          reRender({ searchQuery: inpSearch.value });
-          const fresh = containerEl.querySelector('#akredTreeSearch');
-          if (fresh) { fresh.focus(); fresh.setSelectionRange(fresh.value.length, fresh.value.length); }
-        }, 220);
+        if (list.length === 0) return '';
+
+        return list.map(function (n) {
+          const code = String(n.node_code || '').toLowerCase();
+          const hasKids = (childrenByParent[code] || []).length > 0;
+          const isOpen = isFiltering || Boolean(localState.expanded[code]);
+
+          if (level < 4) {
+            const prog = level === 1 ? countBabProgress(code) : null;
+            const progHtml = prog
+              ? '<span class="badge ' + (prog.pct >= 80 ? 'badge-aktif' : (prog.pct >= 40 ? 'badge-warning' : 'badge-kadaluarsa')) + '">' + prog.full + '/' + prog.wajib + ' EP (' + prog.pct + '%)</span>'
+              : '';
+            const padLeft = (level - 1) * 16;
+            const bgColor = level === 1 ? '#f0f9ff' : (level === 2 ? '#f8fafc' : '#ffffff');
+
+            return [
+              '<div style="margin-left:' + padLeft + 'px;margin-bottom:6px;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:' + bgColor + ';">',
+              '  <div data-toggle-node="' + U.escapeHtml(code) + '" style="padding:9px 12px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:' + (level === 1 ? '800' : '700') + ';color:' + (level === 1 ? 'var(--primary)' : 'var(--text-main)') + ';">',
+              '    <div><span>' + (isOpen ? '▾' : '▸') + '</span> <code>' + U.escapeHtml(n.node_code.toUpperCase()) + '</code> ' + U.escapeHtml(n.judul_ringkas) + '</div>',
+              '    <div style="display:flex;gap:6px;align-items:center;">' + progHtml + '</div>',
+              '  </div>',
+              (isOpen && hasKids ? '<div style="padding:6px 10px 8px 10px;border-top:1px solid #e2e8f0;background:#ffffff;">' + renderLevel(code, level + 1) + '</div>' : ''),
+              '</div>'
+            ].join('');
+          }
+
+          // Level 4: Elemen Penilaian (EP) + Dokumen Terpetakan & Level 5 Sub-Bukti
+          const ev = data.epEvals[code];
+          const badgeCls = ev.status === 'TERPENUHI' ? 'ep-status-ok'
+            : (ev.status === 'PARSIAL' ? 'ep-status-partial'
+              : (ev.status === 'BELUM' ? 'ep-status-gap' : 'ep-status-nondok'));
+
+          const docChips = ev.docs.length > 0 ? ev.docs.map(function (d) {
+            return '<div style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border-radius:6px;border:1px solid #cbd5e1;background:#f8fafc;font-size:12px;">' +
+              '<span class="badge badge-rdows">' + U.escapeHtml(d.jenis_bukti_akreditasi || 'R') + '</span>' +
+              '<strong>' + U.escapeHtml(d.nomor_dokumen || 'Tanpa No.') + '</strong> — ' + U.escapeHtml(d.judul_dokumen) +
+              (d.status_berkas !== 'AKTIF' ? ' ' + U.statusBadgeHtml(d.status_berkas) : '') +
+              (d.has_pdf_sah ? ' <button type="button" class="btn btn-primary btn-xs" data-tree-view="' + U.escapeHtml(d.doc_id) + '">👁️ PDF</button>' : '') +
+              ' <button type="button" class="btn btn-outline btn-xs" data-tree-detail="' + U.escapeHtml(d.doc_id) + '">Detail</button>' +
+              '</div>';
+          }).join('') : '<span class="form-hint" style="color:var(--danger);">Belum ada dokumen aktif yang dipetakan pada EP ini (' + U.escapeHtml(ev.missing_note) + ').</span>';
+
+          const subNodesHtml = hasKids ? (childrenByParent[code] || []).map(function (sub) {
+            const sc = String(sub.node_code || '').toLowerCase();
+            const subDocs = data.docIdx.byExact[sc] || [];
+            return '<div style="margin-top:5px;padding:5px 8px;border-left:3px solid #94a3b8;background:#f8fafc;font-size:12px;">' +
+              '<strong>' + U.escapeHtml(sub.node_code.toUpperCase()) + '</strong> — ' + U.escapeHtml(sub.judul_ringkas) +
+              ' <span class="badge badge-rdows">' + subDocs.length + ' dok</span></div>';
+          }).join('') : '';
+
+          return [
+            '<div style="padding:10px 12px;margin-bottom:8px;border:1px solid var(--border);border-radius:8px;background:#ffffff;">',
+            '  <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:6px;">',
+            '    <div>',
+            '      <span class="doc-number">' + U.escapeHtml(n.node_code.toUpperCase()) + '</span> ',
+            '      <strong>' + U.escapeHtml(n.judul_ringkas) + '</strong>',
+            (n.uraian_lengkap && n.uraian_lengkap !== n.judul_ringkas ? '<div class="form-hint" style="margin-top:3px;">' + U.escapeHtml(n.uraian_lengkap) + '</div>' : ''),
+            '    </div>',
+            '    <div style="display:flex;gap:4px;flex-wrap:wrap;">',
+            (n.metode_rdows ? '<span class="badge badge-rdows">RDOWS: ' + U.escapeHtml(n.metode_rdows) + '</span>' : ''),
+            '      <span class="badge ' + badgeCls + '">' + U.escapeHtml(ev.status_label) + '</span>',
+            '    </div>',
+            '  </div>',
+            (n.klaster_rekomendasi ? '<div class="form-hint" style="margin-top:4px;">🏷️ Rekomendasi ' + U.escapeHtml(orgMeta.label1) + ': ' + U.escapeHtml(n.klaster_rekomendasi) + '</div>' : ''),
+            '  <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">' + docChips + '</div>',
+            '  ' + subNodesHtml,
+            '</div>'
+          ].join('');
+        }).join('');
+      }
+
+      const rendered = renderLevel('', 1);
+      return rendered || '<div class="empty-state">Tidak ada Elemen Penilaian yang cocok dengan filter saat ini.</div>';
+    }
+
+    function bindTreeEvents(data, gapRows) {
+      const searchEl = containerEl.querySelector('#akredSearchInput');
+      if (searchEl) {
+        let t = null;
+        searchEl.addEventListener('input', function () {
+          clearTimeout(t);
+          t = setTimeout(function () {
+            localState.search = searchEl.value;
+            render();
+            const restored = containerEl.querySelector('#akredSearchInput');
+            if (restored) {
+              restored.focus();
+              restored.setSelectionRange(restored.value.length, restored.value.length);
+            }
+          }, 220);
+        });
+      }
+
+      const babEl = containerEl.querySelector('#akredBabFilter');
+      if (babEl) {
+        babEl.addEventListener('change', function () {
+          localState.selectedBab = babEl.value;
+          if (localState.selectedBab !== 'ALL') localState.expanded[localState.selectedBab] = true;
+          render();
+        });
+      }
+
+      const stEl = containerEl.querySelector('#akredStatusFilter');
+      if (stEl) {
+        stEl.addEventListener('change', function () {
+          localState.selectedStatus = stEl.value;
+          render();
+        });
+      }
+
+      const survBtn = containerEl.querySelector('#btnToggleSurveyor');
+      if (survBtn) {
+        survBtn.addEventListener('click', function () {
+          localState.surveyorMode = !localState.surveyorMode;
+          render();
+        });
+      }
+
+      const expAll = containerEl.querySelector('#btnAkredExpandAll');
+      if (expAll) {
+        expAll.addEventListener('click', function () {
+          nodes.forEach(function (n) {
+            if (Number(n.level) < 4) localState.expanded[String(n.node_code).toLowerCase()] = true;
+          });
+          render();
+        });
+      }
+
+      const colAll = containerEl.querySelector('#btnAkredCollapseAll');
+      if (colAll) {
+        colAll.addEventListener('click', function () {
+          localState.expanded = {};
+          render();
+        });
+      }
+
+      const btnGapCsv = containerEl.querySelector('#btnExportGapCsv');
+      if (btnGapCsv && JDIH.ExportDID) {
+        btnGapCsv.addEventListener('click', function () {
+          JDIH.ExportDID.exportGapAnalysisCsv(gapRows, stdMeta);
+        });
+      }
+
+      const btnGapPrint = containerEl.querySelector('#btnPrintGapRtm');
+      if (btnGapPrint && JDIH.ExportDID) {
+        btnGapPrint.addEventListener('click', function () {
+          const scopeLbl = localState.selectedBab === 'ALL' ? 'Seluruh Bab' : (babLabelMap[localState.selectedBab] || localState.selectedBab);
+          JDIH.ExportDID.printGapAnalysis(gapRows, stdMeta, { scopeLabel: scopeLbl });
+        });
+      }
+
+      containerEl.querySelectorAll('[data-toggle-node]').forEach(function (el) {
+        el.addEventListener('click', function () {
+          const code = el.dataset.toggleNode;
+          localState.expanded[code] = !localState.expanded[code];
+          render();
+        });
+      });
+
+      containerEl.querySelectorAll('button[data-tree-view]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const doc = (docs || []).find(function (x) { return x.doc_id === b.dataset.treeView; });
+          if (doc) JDIH.Viewer.open(doc, 'pdf_sah', 'view');
+        });
+      });
+
+      containerEl.querySelectorAll('button[data-tree-detail]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          JDIH.Catalog.openDetailModal(b.dataset.treeDetail, JDIH.State.activeYear);
+        });
       });
     }
 
-    const expBtn = containerEl.querySelector('#btnTreeExpandAll');
-    if (expBtn) expBtn.addEventListener('click', function () {
-      containerEl.querySelectorAll('.tree-children').forEach(function (el) { el.classList.remove('hidden'); });
-    });
-
-    const colBtn = containerEl.querySelector('#btnTreeCollapseAll');
-    if (colBtn) colBtn.addEventListener('click', function () {
-      containerEl.querySelectorAll('.tree-children').forEach(function (el) { el.classList.add('hidden'); });
-    });
-
-    return tree;
-  }
-
-  /**
-   * Smart Code Picker untuk Form Admin (pencarian cepat kode EP 4-5 digit & multi-tag)
-   */
-  function searchInstrumentNodes(standardBundle, keyword, maxResults) {
-    const nodes = (standardBundle && standardBundle.nodes) || [];
-    const q = String(keyword || '').toLowerCase().trim();
-    const limit = maxResults || 20;
-
-    return nodes.filter(function (n) {
-      if (n.level < 4) return false; // Fokus pada EP (Level 4) dan Sub-Butir (Level 5)
-      if (!q) return true;
-      return n.node_code.toLowerCase().indexOf(q) !== -1 ||
-             n.judul_ringkas.toLowerCase().indexOf(q) !== -1 ||
-             n.uraian_lengkap.toLowerCase().indexOf(q) !== -1;
-    }).slice(0, limit);
-  }
-
-  /**
-   * Ringkasan singkat EP kosong/parsial untuk konteks AI Assistant Read-Only
-   */
-  function buildCompactSummaryForAI(standardBundle, docs) {
-    const tree = buildTreeData(standardBundle, docs, false);
-    const s = tree.summary;
-    const sampleMissing = s.missing_ep_codes.slice(0, 25).join(', ');
-    return [
-      'Standar: ' + tree.standard.nama_standar + ' (' + tree.standard.standard_id + ')',
-      'Kesiapan EP Wajib Dokumen: ' + s.readiness_pct + '% (' + s.ep_lengkap + ' lengkap, ' + s.ep_parsial + ' parsial, ' + s.ep_kosong + ' kosong dari ' + s.ep_wajib_dok + ' EP wajib R/D).',
-      sampleMissing ? 'Contoh EP belum lengkap/kosong: ' + sampleMissing : 'Seluruh EP wajib telah terisi.'
-    ].join('\n');
+    render();
   }
 
   JDIH.AkreditasiTree = {
-    naturalCompare: naturalCompare,
     splitCodes: splitCodes,
-    buildTreeData: buildTreeData,
-    renderDashboard: renderDashboard,
     searchInstrumentNodes: searchInstrumentNodes,
-    buildCompactSummaryForAI: buildCompactSummaryForAI
+    renderDashboard: renderDashboard
   };
 })(window);
