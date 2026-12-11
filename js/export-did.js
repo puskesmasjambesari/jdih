@@ -1,11 +1,14 @@
 /**
  * ============================================================================
- * FILE: js/export-did.js (Versi Utuh v3.0)
+ * FILE: js/export-did.js (Versi Utuh v3.1)
  * 1. Ekspor & Cetak Daftar Induk Dokumen (DID) dengan Label Dinamis Bidang/Klaster
  * 2. Cetak Massal Stiker QR Code (Lembar A4 — 12 atau 16 Stiker per Halaman)
  * 3. Cetak Berita Acara Penarikan / Pemusnahan Dokumen Tidak Berlaku
  * 4. Ekspor CSV & Cetak Bukti Distribusi / Matriks Kepatuhan Wajib Baca
  * 5. Ekspor CSV & Cetak Laporan Gap Analysis Akreditasi untuk Bahan RTM
+ * 6. v3.1: Ekspor CSV & Cetak Log Evaluasi / Tinjauan Berkala (EP 1.2.2)
+ * 7. v3.1: Ekspor CSV, Cetak Kendali Distribusi Fisik & BA Penarikan Berbasis Ruangan
+ * 8. v3.1: Ekspor CSV & Cetak Buku Register Pengendalian Dokumen
  * ============================================================================
  */
 
@@ -282,10 +285,10 @@
         '<tr>',
         '  <td style="text-align:center;">' + (i + 1) + '</td>',
         '  <td>' + U.escapeHtml(d.nomor_dokumen || '-') + '</td>',
-        '  <td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong><br><small>' + U.escapeHtml(d.jenis_dokumen) + '</small></td>',
+        '  <td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong><br><small>' + U.escapeHtml(d.jenis_dokumen || '') + '</small></td>',
         '  <td style="text-align:center;">' + U.escapeHtml(d.nomor_revisi || '00') + '</td>',
-        '  <td>' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? '<br><small>' + U.escapeHtml(d.sub_unit_program) + '</small>' : '') + '</td>',
-        '  <td style="text-align:center;">' + U.escapeHtml(d.status_berkas) + '</td>',
+        '  <td>' + U.escapeHtml(d.klaster || '-') + (d.sub_unit_program ? '<br><small>' + U.escapeHtml(d.sub_unit_program) + '</small>' : '') + '</td>',
+        '  <td style="text-align:center;">' + U.escapeHtml(d.status_berkas || '-') + '</td>',
         '  <td style="text-align:center;">' + U.formatDateID(d.tanggal_kadaluarsa || d.updated_at) + '</td>',
         '  <td>' + U.escapeHtml(d.keterangan_perubahan || 'Sudah tidak berlaku / digantikan versi baru') + '</td>',
         '</tr>'
@@ -314,7 +317,7 @@
       '    </thead>',
       '    <tbody>' + rowsHtml + '</tbody>',
       '  </table>',
-      '  <p class="ba-paragraph">Jumlah keseluruhan dokumen yang dilakukan ' + kataTindakan + ' adalah sebanyak <strong>' + list.length + ' (' + list.length + ') dokumen</strong>. Salinan digital arsip tetap diamankan di ruang penyimpanan terkendali dengan tanda pengenal (watermark) <em>Tidak Berlaku / Hanya Arsip</em> guna keperluan telusur historis.</p>',
+      '  <p class="ba-paragraph">Jumlah keseluruhan dokumen yang dilakukan ' + kataTindakan + ' adalah sebanyak <strong>' + list.length + ' dokumen</strong>. Salinan digital arsip tetap diamankan di ruang penyimpanan terkendali dengan tanda pengenal (watermark) <em>Tidak Berlaku / Hanya Arsip</em> guna keperluan telusur historis.</p>',
       '  <p class="ba-paragraph">Demikian Berita Acara ini dibuat dengan sebenar-benarnya untuk dipergunakan sebagaimana mestinya dalam rangka tertib pengendalian dokumen dan akreditasi Puskesmas.</p>',
       '  <div class="ba-sign-grid">',
       '    <div>Mengetahui,<br>Kepala ' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA) + '<br><br><br><br><strong>' + U.escapeHtml(o.kepalaNama || '(.........................................)') + '</strong></div>',
@@ -502,6 +505,334 @@
     setTimeout(function () { window.print(); }, 220);
   }
 
+  /* ==========================================================================
+   * 6. v3.1: LOG EVALUASI / TINJAUAN BERKALA DOKUMEN (EP 1.2.2) — CSV & CETAK
+   * ========================================================================== */
+  function exportReviewsCsv(reviews) {
+    const list = Array.isArray(reviews) ? reviews : [];
+    if (list.length === 0) {
+      JDIH.Utils.showToast('Belum ada catatan tinjauan berkala untuk diekspor.', 'warning');
+      return;
+    }
+
+    const orgMeta = getOrgMetaSafe();
+    const headers = [
+      'No', 'Tanggal Tinjau', 'Nomor Dokumen', 'Judul Dokumen', 'Rev',
+      orgMeta.label1, orgMeta.label2, 'Hasil Tinjauan', 'Tindak Lanjut',
+      'Masa Berlaku Lama', 'Masa Berlaku Baru', 'Peninjau', 'Catatan'
+    ];
+    const lines = [headers.map(csvEscape).join(',')];
+
+    list.forEach(function (r, idx) {
+      lines.push([
+        idx + 1, r.tanggal_tinjau, r.nomor_dokumen || '-', r.judul_dokumen, 'Rev.' + (r.nomor_revisi || '00'),
+        r.klaster, r.sub_unit_program, r.hasil_tinjauan, r.tindak_lanjut,
+        r.masa_berlaku_lama, r.masa_berlaku_baru, r.peninjau_nama, r.catatan
+      ].map(csvEscape).join(','));
+    });
+
+    downloadCsvBlob(lines, 'Rekap_Tinjauan_Berkala_Dokumen_' + (JDIH.State.activeYear || '') + '.csv');
+    JDIH.Utils.showToast('Berhasil mengekspor ' + list.length + ' catatan tinjauan berkala ke CSV.', 'success');
+  }
+
+  function printReviewsReport(reviews) {
+    const U = JDIH.Utils;
+    const list = Array.isArray(reviews) ? reviews : [];
+    if (list.length === 0) {
+      U.showToast('Belum ada catatan tinjauan berkala untuk dicetak.', 'warning');
+      return;
+    }
+
+    const orgMeta = getOrgMetaSafe();
+    const tahun = JDIH.State.activeYear || new Date().getFullYear();
+    const tglCetak = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
+    const user = JDIH.Auth.getUser();
+
+    const rowsHtml = list.map(function (r, i) {
+      return [
+        '<tr>',
+        '  <td style="text-align:center;">' + (i + 1) + '</td>',
+        '  <td style="text-align:center;">' + U.formatDateID(r.tanggal_tinjau) + '</td>',
+        '  <td>' + U.escapeHtml(r.nomor_dokumen || '-') + '<br><small>Rev.' + U.escapeHtml(r.nomor_revisi || '00') + '</small></td>',
+        '  <td><strong>' + U.escapeHtml(r.judul_dokumen) + '</strong><br><small>' + U.escapeHtml(r.klaster || '-') + '</small></td>',
+        '  <td style="text-align:center;font-weight:700;">' + U.escapeHtml(String(r.hasil_tinjauan || '').replace(/_/g, ' ')) + '</td>',
+        '  <td style="text-align:center;">' + U.formatDateID(r.masa_berlaku_lama) + ' → <strong>' + U.formatDateID(r.masa_berlaku_baru) + '</strong></td>',
+        '  <td>' + U.escapeHtml(r.tindak_lanjut || '-') + (r.catatan ? '<br><small>' + U.escapeHtml(r.catatan) + '</small>' : '') + '</td>',
+        '  <td>' + U.escapeHtml(r.peninjau_nama || '-') + '</td>',
+        '</tr>'
+      ].join('');
+    }).join('');
+
+    const printRoot = ensurePrintRoot();
+    printRoot.innerHTML = [
+      '<style>@page { size: landscape; margin: 12mm; }</style>',
+      '<div style="font-family:Arial,sans-serif;color:#000;">',
+      '  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:12px;">',
+      '    <div style="font-size:11.5pt;font-weight:bold;">' + U.escapeHtml(JDIH.CONFIG.INSTANSI_PEMDA).toUpperCase() + '</div>',
+      '    <div style="font-size:14pt;font-weight:bold;">' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA).toUpperCase() + '</div>',
+      '    <div style="font-size:11pt;font-weight:bold;margin-top:4px;">REKAPITULASI EVALUASI / TINJAUAN BERKALA DOKUMEN (EP 1.2.2) — TAHUN ' + tahun + '</div>',
+      '    <div style="font-size:9pt;">Total Catatan Evaluasi: ' + list.length + ' | Dicetak: ' + tglCetak + '</div>',
+      '  </div>',
+      '  <table class="gap-print-table">',
+      '    <thead>',
+      '      <tr><th style="width:26px;">No</th><th style="width:74px;">Tgl Tinjau</th><th>Nomor &amp; Rev</th><th>Judul &amp; ' + U.escapeHtml(orgMeta.label1) + '</th><th style="width:95px;">Hasil Evaluasi</th><th style="width:120px;">Masa Berlaku</th><th>Tindak Lanjut &amp; Catatan</th><th style="width:105px;">Peninjau</th></tr>',
+      '    </thead>',
+      '    <tbody>' + rowsHtml + '</tbody>',
+      '  </table>',
+      '  <div style="margin-top:20px;display:flex;justify-content:space-between;font-size:10pt;">',
+      '    <div>Mengetahui,<br>Kepala ' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA) + '<br><br><br><br>(...................................................)</div>',
+      '    <div>Ketua Tim Mutu / Pengendali Dokumen<br>Dicetak oleh: ' + U.escapeHtml(user ? user.nama_lengkap : 'Admin') + '<br><br><br><br>(...................................................)</div>',
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    setTimeout(function () { window.print(); }, 220);
+  }
+
+  /* ==========================================================================
+   * 7. v3.1: DISTRIBUSI & PENARIKAN FISIK RUANGAN — CSV, REKAP & BA FISIK
+   * ========================================================================== */
+  function exportPhysicalDistCsv(items) {
+    const list = Array.isArray(items) ? items : [];
+    if (list.length === 0) {
+      JDIH.Utils.showToast('Belum ada data distribusi salinan fisik untuk diekspor.', 'warning');
+      return;
+    }
+
+    const headers = [
+      'No', 'Nomor Dokumen', 'Judul Dokumen', 'Revisi', 'Ruangan / Unit Penerima',
+      'Eksemplar', 'Status Salinan', 'Tanggal Distribusi', 'Penerima',
+      'Tanggal Penarikan', 'Petugas Penarik', 'Catatan'
+    ];
+    const lines = [headers.map(csvEscape).join(',')];
+
+    list.forEach(function (d, idx) {
+      lines.push([
+        idx + 1, d.nomor_dokumen || '-', d.judul_dokumen, 'Rev.' + (d.nomor_revisi || '00'),
+        d.ruangan_unit, d.jumlah_eksemplar, d.status_salinan,
+        d.tanggal_distribusi, d.penerima_nama, d.tanggal_tarik, d.penarik_nama, d.catatan
+      ].map(csvEscape).join(','));
+    });
+
+    downloadCsvBlob(lines, 'Kendali_Distribusi_Salinan_Fisik_' + (JDIH.State.activeYear || '') + '.csv');
+    JDIH.Utils.showToast('Berhasil mengekspor ' + list.length + ' data distribusi fisik ke CSV.', 'success');
+  }
+
+  function printPhysicalDistReport(items, opts) {
+    const U = JDIH.Utils;
+    const list = Array.isArray(items) ? items : [];
+    if (list.length === 0) {
+      U.showToast('Belum ada data distribusi fisik untuk dicetak.', 'warning');
+      return;
+    }
+
+    const o = opts || {};
+    const tahun = JDIH.State.activeYear || new Date().getFullYear();
+    const tglCetak = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
+    const user = JDIH.Auth.getUser();
+
+    const rowsHtml = list.map(function (d, i) {
+      return [
+        '<tr>',
+        '  <td style="text-align:center;">' + (i + 1) + '</td>',
+        '  <td>' + U.escapeHtml(d.nomor_dokumen || '-') + '<br><small>Rev.' + U.escapeHtml(d.nomor_revisi || '00') + '</small></td>',
+        '  <td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong></td>',
+        '  <td><strong>' + U.escapeHtml(d.ruangan_unit) + '</strong></td>',
+        '  <td style="text-align:center;">' + Number(d.jumlah_eksemplar || 1) + ' eks</td>',
+        '  <td style="text-align:center;font-weight:700;">' + U.escapeHtml(String(d.status_salinan || '').replace(/_/g, ' ')) + '</td>',
+        '  <td style="text-align:center;">' + U.formatDateID(d.tanggal_distribusi) + (d.penerima_nama ? '<br><small>' + U.escapeHtml(d.penerima_nama) + '</small>' : '') + '</td>',
+        '  <td style="text-align:center;">' + (d.tanggal_tarik ? U.formatDateID(d.tanggal_tarik) + (d.penarik_nama ? '<br><small>' + U.escapeHtml(d.penarik_nama) + '</small>' : '') : '-') + '</td>',
+        '  <td style="font-size:8pt;">' + U.escapeHtml(d.catatan || '-') + '</td>',
+        '</tr>'
+      ].join('');
+    }).join('');
+
+    const printRoot = ensurePrintRoot();
+    printRoot.innerHTML = [
+      '<style>@page { size: landscape; margin: 12mm; }</style>',
+      '<div style="font-family:Arial,sans-serif;color:#000;">',
+      '  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:12px;">',
+      '    <div style="font-size:11.5pt;font-weight:bold;">' + U.escapeHtml(JDIH.CONFIG.INSTANSI_PEMDA).toUpperCase() + '</div>',
+      '    <div style="font-size:14pt;font-weight:bold;">' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA).toUpperCase() + '</div>',
+      '    <div style="font-size:11pt;font-weight:bold;margin-top:4px;">DAFTAR KENDALI DISTRIBUSI &amp; PENARIKAN SALINAN FISIK PER RUANGAN — TAHUN ' + tahun + '</div>',
+      '    <div style="font-size:9pt;">Lingkup: ' + U.escapeHtml(o.scopeLabel || 'Seluruh Ruangan') + ' | Total Baris: ' + list.length + ' | Dicetak: ' + tglCetak + '</div>',
+      '  </div>',
+      '  <table class="gap-print-table">',
+      '    <thead>',
+      '      <tr><th style="width:26px;">No</th><th>Nomor &amp; Rev</th><th>Judul Dokumen</th><th>Ruangan / Unit</th><th style="width:55px;">Jml</th><th style="width:92px;">Status Salinan</th><th style="width:95px;">Distribusi</th><th style="width:95px;">Penarikan</th><th>Catatan</th></tr>',
+      '    </thead>',
+      '    <tbody>' + rowsHtml + '</tbody>',
+      '  </table>',
+      '  <div style="margin-top:20px;display:flex;justify-content:space-between;font-size:10pt;">',
+      '    <div>Mengetahui,<br>Kepala ' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA) + '<br><br><br><br>(...................................................)</div>',
+      '    <div>Penanggung Jawab Pengendalian Dokumen<br>Dicetak oleh: ' + U.escapeHtml(user ? user.nama_lengkap : 'Admin') + '<br><br><br><br>(...................................................)</div>',
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    setTimeout(function () { window.print(); }, 220);
+  }
+
+  /**
+   * Berita Acara Penarikan / Pemusnahan Salinan Fisik Berbasis Rincian Ruangan & Eksemplar
+   */
+  function printBeritaAcaraFisik(distItems, opts) {
+    const U = JDIH.Utils;
+    const list = Array.isArray(distItems) ? distItems : [];
+    if (list.length === 0) {
+      U.showToast('Pilih minimal satu salinan fisik ruangan untuk dicetak ke Berita Acara.', 'warning');
+      return;
+    }
+
+    const o = opts || {};
+    const jenis = String(o.jenisBA || 'PENARIKAN').toUpperCase();
+    const judulBA = jenis === 'PEMUSNAHAN'
+      ? 'BERITA ACARA PEMUSNAHAN SALINAN FISIK DOKUMEN TIDAK BERLAKU'
+      : 'BERITA ACARA PENARIKAN SALINAN FISIK DOKUMEN TIDAK BERLAKU';
+    const kataTindakan = jenis === 'PEMUSNAHAN' ? 'pemusnahan salinan fisik' : 'penarikan salinan fisik dari ruang pelayanan';
+
+    const tglStr = o.tanggalBA || new Date().toISOString().slice(0, 10);
+    const tglObj = new Date(tglStr + 'T00:00:00');
+    const hariNama = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'][tglObj.getDay()] || '';
+    const tglPanjang = tglObj.toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
+    const user = JDIH.Auth.getUser();
+
+    let totalEks = 0;
+    const rowsHtml = list.map(function (d, i) {
+      const eks = Number(d.jumlah_eksemplar || 1);
+      totalEks += eks;
+      return [
+        '<tr>',
+        '  <td style="text-align:center;">' + (i + 1) + '</td>',
+        '  <td>' + U.escapeHtml(d.nomor_dokumen || '-') + '<br><small>Rev.' + U.escapeHtml(d.nomor_revisi || '00') + '</small></td>',
+        '  <td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong></td>',
+        '  <td><strong>' + U.escapeHtml(d.ruangan_unit) + '</strong></td>',
+        '  <td style="text-align:center;">' + eks + ' eks</td>',
+        '  <td style="text-align:center;">' + U.escapeHtml(String(d.status_salinan || '').replace(/_/g, ' ')) + '</td>',
+        '  <td>' + U.escapeHtml(d.catatan || 'Digantikan versi terbaru / tidak berlaku') + '</td>',
+        '</tr>'
+      ].join('');
+    }).join('');
+
+    const printRoot = ensurePrintRoot();
+    printRoot.innerHTML = [
+      '<style>@page { size: A4 portrait; margin: 16mm 14mm; }</style>',
+      '<div class="ba-print-wrap">',
+      '  <div class="ba-kop">',
+      '    <div style="font-size:11.5pt;font-weight:700;">' + U.escapeHtml(JDIH.CONFIG.INSTANSI_PEMDA).toUpperCase() + '</div>',
+      '    <div style="font-size:14pt;font-weight:bold;">' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA).toUpperCase() + '</div>',
+      '    <div style="font-size:9pt;">SISTEM PENGENDALIAN DOKUMEN &amp; JDIH PUSKESMAS</div>',
+      '  </div>',
+      '  <div class="ba-title">' + judulBA + '</div>',
+      '  <div class="ba-nomor">Nomor: ' + U.escapeHtml(o.nomorBA || '.... / BA-FISIK / PKM / ' + (JDIH.State.activeYear || '')) + '</div>',
+      '  <p class="ba-paragraph">Pada hari ini <strong>' + hariNama + '</strong> tanggal <strong>' + tglPanjang + '</strong>, bertempat di <strong>' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA) + '</strong>, telah dilaksanakan kegiatan <strong>' + kataTindakan + '</strong> agar tidak terjadi penggunaan dokumen kedaluwarsa di unit layanan, dengan rincian ruangan sebagai berikut:</p>',
+      '  <table class="ba-table">',
+      '    <thead>',
+      '      <tr><th style="width:26px;">No</th><th>Nomor &amp; Rev</th><th>Judul Dokumen</th><th>Ruangan / Unit</th><th style="width:52px;">Jml</th><th style="width:86px;">Status</th><th>Keterangan</th></tr>',
+      '    </thead>',
+      '    <tbody>' + rowsHtml + '</tbody>',
+      '  </table>',
+      '  <p class="ba-paragraph">Total salinan cetak yang ditarik/dimusnahkan adalah sebanyak <strong>' + list.length + ' titik ruangan (' + totalEks + ' eksemplar)</strong>. Satu salinan induk arsip tetap disimpan secara terkendali oleh Tim Mutu/Pengendali Dokumen sebagai bukti telusur historis.</p>',
+      '  <div class="ba-sign-grid">',
+      '    <div>Mengetahui,<br>Kepala ' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA) + '<br><br><br><br><strong>' + U.escapeHtml(o.kepalaNama || '(.........................................)') + '</strong></div>',
+      '    <div>Saksi / PJ Ruangan,<br>Unit Terkait<br><br><br><br><strong>' + U.escapeHtml(o.saksiNama || '(.........................................)') + '</strong></div>',
+      '    <div>Pelaksana,<br>PJ Pengendalian Dokumen<br><br><br><br><strong>' + U.escapeHtml(o.pjNama || (user ? user.nama_lengkap : '(.........................................)')) + '</strong></div>',
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    setTimeout(function () { window.print(); }, 220);
+  }
+
+  /* ==========================================================================
+   * 8. v3.1: BUKU REGISTER PENGENDALIAN DOKUMEN — CSV & CETAK LANSKAP
+   * ========================================================================== */
+  function exportRegisterBookCsv(entries) {
+    const list = Array.isArray(entries) ? entries : [];
+    if (list.length === 0) {
+      JDIH.Utils.showToast('Buku Register masih kosong.', 'warning');
+      return;
+    }
+
+    const orgMeta = getOrgMetaSafe();
+    const headers = [
+      'No Urut', 'Nomor Register', 'Nomor Surat / Dokumen', 'Sumber Nomor',
+      'Judul Dokumen', 'Jenis Dokumen', 'Revisi', orgMeta.label1, orgMeta.label2,
+      'Tanggal Registrasi', 'Tanggal Terbit', 'Status', 'Dicatat Oleh', 'Catatan'
+    ];
+    const lines = [headers.map(csvEscape).join(',')];
+
+    list.forEach(function (r) {
+      lines.push([
+        r.nomor_urut, r.nomor_register, r.nomor_dokumen || '-', r.sumber_nomor || 'BAWAAN',
+        r.judul_dokumen, r.jenis_dokumen, 'Rev.' + (r.nomor_revisi || '00'),
+        r.klaster, r.sub_unit_program, r.tanggal_registrasi, r.tanggal_terbit,
+        r.status_berkas, r.dicatat_oleh, r.catatan
+      ].map(csvEscape).join(','));
+    });
+
+    downloadCsvBlob(lines, 'Buku_Register_Dokumen_' + (JDIH.State.activeYear || '') + '.csv');
+    JDIH.Utils.showToast('Berhasil mengekspor ' + list.length + ' entri Buku Register ke CSV.', 'success');
+  }
+
+  function printRegisterBook(entries) {
+    const U = JDIH.Utils;
+    const list = Array.isArray(entries) ? entries : [];
+    if (list.length === 0) {
+      U.showToast('Buku Register masih kosong untuk dicetak.', 'warning');
+      return;
+    }
+
+    const orgMeta = getOrgMetaSafe();
+    const tahun = JDIH.State.activeYear || new Date().getFullYear();
+    const tglCetak = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
+    const user = JDIH.Auth.getUser();
+
+    // Urutkan menaik 1..N untuk cetakan buku register resmi
+    const sorted = list.slice().sort(function (a, b) { return Number(a.nomor_urut || 0) - Number(b.nomor_urut || 0); });
+
+    const rowsHtml = sorted.map(function (r) {
+      const sumberLbl = r.sumber_nomor === 'FALLBACK_SISTEM' ? 'Fallback Sistem' : (r.sumber_nomor === 'TANPA_NOMOR' ? 'Tanpa Nomor' : 'Bawaan');
+      return [
+        '<tr>',
+        '  <td style="text-align:center;">' + U.escapeHtml(r.nomor_urut) + '</td>',
+        '  <td style="font-family:monospace;font-weight:700;">' + U.escapeHtml(r.nomor_register) + '</td>',
+        '  <td><strong>' + U.escapeHtml(r.nomor_dokumen || '-') + '</strong><br><small>[' + sumberLbl + ']</small></td>',
+        '  <td><strong>' + U.escapeHtml(r.judul_dokumen) + '</strong><br><small>' + U.escapeHtml(r.jenis_dokumen) + ' • Rev.' + U.escapeHtml(r.nomor_revisi || '00') + '</small></td>',
+        '  <td>' + U.escapeHtml(r.klaster) + (r.sub_unit_program ? '<br><small>' + U.escapeHtml(r.sub_unit_program) + '</small>' : '') + '</td>',
+        '  <td style="text-align:center;">' + U.formatDateID(r.tanggal_registrasi) + '</td>',
+        '  <td style="text-align:center;">' + U.formatDateID(r.tanggal_terbit) + '</td>',
+        '  <td style="text-align:center;">' + U.escapeHtml(r.status_berkas) + '</td>',
+        '</tr>'
+      ].join('');
+    }).join('');
+
+    const printRoot = ensurePrintRoot();
+    printRoot.innerHTML = [
+      '<style>@page { size: landscape; margin: 12mm; }</style>',
+      '<div style="font-family:Arial,sans-serif;color:#000;">',
+      '  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:12px;">',
+      '    <div style="font-size:11.5pt;font-weight:bold;">' + U.escapeHtml(JDIH.CONFIG.INSTANSI_PEMDA).toUpperCase() + '</div>',
+      '    <div style="font-size:14pt;font-weight:bold;">' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA).toUpperCase() + '</div>',
+      '    <div style="font-size:11pt;font-weight:bold;margin-top:4px;">BUKU REGISTER PENGENDALIAN DOKUMEN — TAHUN ' + tahun + '</div>',
+      '    <div style="font-size:9pt;">Total Registrasi: ' + sorted.length + ' Dokumen | Dicetak: ' + tglCetak + '</div>',
+      '  </div>',
+      '  <table class="gap-print-table">',
+      '    <thead>',
+      '      <tr><th style="width:32px;">No</th><th style="width:110px;">No. Register</th><th style="width:155px;">No. Surat / Dokumen</th><th>Judul &amp; Jenis Dokumen</th><th>' + U.escapeHtml(orgMeta.label1) + ' / ' + U.escapeHtml(orgMeta.label2) + '</th><th style="width:76px;">Tgl Register</th><th style="width:76px;">Tgl Terbit</th><th style="width:70px;">Status</th></tr>',
+      '    </thead>',
+      '    <tbody>' + rowsHtml + '</tbody>',
+      '  </table>',
+      '  <div style="margin-top:20px;display:flex;justify-content:space-between;font-size:10pt;">',
+      '    <div>Mengetahui,<br>Kepala ' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA) + '<br><br><br><br>(...................................................)</div>',
+      '    <div>Penanggung Jawab Pengendalian Dokumen<br>Dicetak oleh: ' + U.escapeHtml(user ? user.nama_lengkap : 'Admin') + '<br><br><br><br>(...................................................)</div>',
+      '  </div>',
+      '</div>'
+    ].join('');
+
+    setTimeout(function () { window.print(); }, 220);
+  }
+
   JDIH.ExportDID = {
     exportCsv: exportCsv,
     printDID: printDID,
@@ -510,6 +841,13 @@
     exportReadComplianceCsv: exportReadComplianceCsv,
     printReadComplianceReport: printReadComplianceReport,
     exportGapAnalysisCsv: exportGapAnalysisCsv,
-    printGapAnalysis: printGapAnalysis
+    printGapAnalysis: printGapAnalysis,
+    exportReviewsCsv: exportReviewsCsv,
+    printReviewsReport: printReviewsReport,
+    exportPhysicalDistCsv: exportPhysicalDistCsv,
+    printPhysicalDistReport: printPhysicalDistReport,
+    printBeritaAcaraFisik: printBeritaAcaraFisik,
+    exportRegisterBookCsv: exportRegisterBookCsv,
+    printRegisterBook: printRegisterBook
   };
 })(window);
