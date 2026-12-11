@@ -1,9 +1,9 @@
 /**
  * ============================================================================
- * FILE: js/api.js (Versi Utuh Patch 2C)
+ * FILE: js/api.js (Versi Utuh v3.0)
  * Klien API GAS (Anti-CORS), Bundled initWorkspace (3-in-1),
- * Edge Cache Cloudflare (Publik), LocalStorage Cache v2 (24 Jam),
- * SWR SessionStorage & Helper Struktur Bidang/Klaster + Sub-Unit Multi-Tahun
+ * Edge Cache Cloudflare (Publik), LocalStorage Cache v3 (24 Jam),
+ * SWR SessionStorage, State Wajib Baca, Helper Bidang/Sub-Unit & Generator Links
  * ============================================================================
  */
 
@@ -12,10 +12,10 @@
 
   const JDIH = global.JDIH;
   const YEAR_STORAGE_KEY = 'JDIH_SELECTED_YEAR';
-  const REFS_CACHE_KEY = 'JDIH_CACHE_REFS_v2';
-  const STD_CACHE_PREFIX = 'JDIH_CACHE_STD_v2_';
-  const ORG_CACHE_PREFIX = 'JDIH_CACHE_ORG_v2_';
-  const SWR_DOCS_PREFIX = 'JDIH_SWR_DOCS_v2_';
+  const REFS_CACHE_KEY = 'JDIH_CACHE_REFS_v3';
+  const STD_CACHE_PREFIX = 'JDIH_CACHE_STD_v3_';
+  const ORG_CACHE_PREFIX = 'JDIH_CACHE_ORG_v3_';
+  const SWR_DOCS_PREFIX = 'JDIH_SWR_DOCS_v3_';
 
   const REFS_TTL_MS = 24 * 60 * 60 * 1000; // 24 jam
   const SWR_TTL_MS = 10 * 60 * 1000;       // 10 menit
@@ -30,12 +30,14 @@
     'execute_year_rollover', 'toggle_year_lock', 'bind_year_org_structure',
     'upsert_referensi', 'import_standard', 'clear_cache',
     'create_org_structure', 'update_org_structure_meta',
-    'upsert_org_unit', 'delete_org_unit', 'save_drive_shard'
+    'upsert_org_unit', 'delete_org_unit', 'save_drive_shard',
+    'save_crosswalk', 'delete_crosswalk', 'save_notification_settings'
   ];
 
-  // Pastikan properti State Patch 2 selalu terdefinisi
+  // Pastikan seluruh properti State v3.0 selalu terdefinisi
   JDIH.State.orgStructures = JDIH.State.orgStructures || [];
   JDIH.State.activeOrgStructure = JDIH.State.activeOrgStructure || null;
+  JDIH.State.userReadDocIds = JDIH.State.userReadDocIds || [];
 
   function getSelectedYear() {
     const urlYear = JDIH.Utils.getUrlParam('tahun');
@@ -143,6 +145,22 @@
   }
 
   /**
+   * Tandai doc_id sebagai sudah dibaca secara lokal & pancarkan event agar Papan Wajib Baca langsung ter-update
+   */
+  function markDocReadLocal(docId) {
+    const id = String(docId || '').trim();
+    if (!id) return;
+    if (!Array.isArray(JDIH.State.userReadDocIds)) JDIH.State.userReadDocIds = [];
+    if (JDIH.State.userReadDocIds.indexOf(id) === -1) {
+      JDIH.State.userReadDocIds.push(id);
+    }
+    clearDocSwrCache();
+    try {
+      global.dispatchEvent(new CustomEvent('jdih:read-updated', { detail: { doc_id: id } }));
+    } catch (e) {}
+  }
+
+  /**
    * Panggilan POST utama ke Google Apps Script Web App
    */
   async function callGAS(action, payload, options) {
@@ -194,7 +212,9 @@
         throw err;
       }
 
-      if (SYS_WRITE_ACTIONS.indexOf(action) !== -1) {
+      if (action === 'confirm_read' && payload && payload.doc_id) {
+        markDocReadLocal(payload.doc_id);
+      } else if (SYS_WRITE_ACTIONS.indexOf(action) !== -1) {
         clearAllBrowserCaches();
         purgePublicEdgeCacheAsync(tahun);
       } else if (DOC_WRITE_ACTIONS.indexOf(action) !== -1) {
@@ -214,7 +234,7 @@
   }
 
   /**
-   * 3-in-1 Workspace Loader (Edge Cache Publik + SWR + LocalStorage v2)
+   * 3-in-1 Workspace Loader (Edge Cache Publik + SWR + LocalStorage v3 + Status Baca User)
    */
   async function initWorkspace(opts) {
     const cfg = Object.assign({
@@ -258,11 +278,11 @@
       JDIH.State.years = cachedSnap.years || [];
       JDIH.State.activeYear = cachedSnap.active_year;
       JDIH.State.documents = cachedSnap.documents || [];
+      JDIH.State.userReadDocIds = Array.isArray(cachedSnap.user_read_doc_ids) ? cachedSnap.user_read_doc_ids : [];
       renderedFromCache = true;
       cfg.onCachedData(cachedSnap);
     }
 
-    // Jika pengunjung publik anonim -> coba jalur Edge Cache Cloudflare dulu
     const isAnonymousPublic =
       cfg.mode === 'catalog' &&
       !cfg.requireRoles &&
@@ -296,6 +316,7 @@
 
     JDIH.State.years = res.years || [];
     JDIH.State.documents = res.documents || [];
+    JDIH.State.userReadDocIds = Array.isArray(res.user_read_doc_ids) ? res.user_read_doc_ids : [];
     setSelectedYear(res.active_year);
 
     if (res.referensi && res.standards) {
@@ -310,7 +331,6 @@
       });
     }
 
-    // Simpan / muat Struktur Organisasi Bidang/Klaster tahun aktif
     if (res.active_org_structure && res.active_org_structure.structure) {
       JDIH.State.activeOrgStructure = res.active_org_structure;
       writeJsonCache(
@@ -340,7 +360,8 @@
       standard_id: res.standard_id,
       org_structure_id: res.org_structure_id || 'ORG_ILP_2023',
       years: res.years,
-      documents: res.documents
+      documents: res.documents,
+      user_read_doc_ids: JDIH.State.userReadDocIds
     };
     const finalRole = res.user ? res.user.role : 'PUBLIC';
     writeJsonCache(sessionStorage, SWR_DOCS_PREFIX + cfg.mode + '_' + finalRole + '_' + res.active_year, snapObj);
@@ -351,9 +372,6 @@
     return Object.assign({ renderedFromCache: renderedFromCache }, res);
   }
 
-  /**
-   * Lazy Loader 484 Node Instrumen Akreditasi
-   */
   async function ensureStandardLoaded(standardId) {
     const activeEntry = (JDIH.State.years || []).find(function (y) {
       return Number(y.tahun) === Number(JDIH.State.activeYear);
@@ -380,9 +398,6 @@
     return fresh;
   }
 
-  /**
-   * Lazy Loader Struktur Bidang/Klaster & Sub-Unit untuk tahun aktif
-   */
   async function ensureOrgStructureLoaded(orgStructureId) {
     const activeEntry = (JDIH.State.years || []).find(function (y) {
       return Number(y.tahun) === Number(JDIH.State.activeYear);
@@ -409,11 +424,9 @@
     return fresh;
   }
 
-  /**
-   * ==========================================================================
-   * HELPER STRUKTUR ORGANISASI DINAMIS (BIDANG/KLASTER + SUB-UNIT CASCADING)
-   * ==========================================================================
-   */
+  /* ==========================================================================
+   * HELPER STRUKTUR ORGANISASI & PINTASAN GENERATOR DOKUMEN (v3.0)
+   * ========================================================================== */
   function getOrgMeta() {
     const st = JDIH.State.activeOrgStructure && JDIH.State.activeOrgStructure.structure;
     return {
@@ -429,7 +442,6 @@
     if (active && Array.isArray(active.level1) && active.level1.length > 0) {
       return active.level1;
     }
-    // Fallback dari Referensi_Master KLASTER lama
     const refs = (JDIH.State.referensi && JDIH.State.referensi.KLASTER) || [];
     return refs.map(function (r) {
       return {
@@ -453,6 +465,26 @@
       return String(p.nama_unit) === String(level1Name) || String(p.unit_id) === String(level1Name);
     });
     return found && Array.isArray(found.sub_units) ? found.sub_units : [];
+  }
+
+  /**
+   * Mengembalikan daftar tautan pintas aplikasi Generator Dokumen (SOP, KAP/KAK, Mutu/Regulasi)
+   * yang URL-nya telah diisi pada Referensi Master kategori GENERATOR_LINK
+   */
+  function getGeneratorLinks() {
+    const list = (JDIH.State.referensi && JDIH.State.referensi.GENERATOR_LINK) || [];
+    return list
+      .filter(function (g) {
+        const url = String(g.keterangan || '').trim();
+        return String(g.aktif || 'YA').toUpperCase() === 'YA' && /^https?:\/\//i.test(url);
+      })
+      .map(function (g) {
+        return {
+          kode: g.kode,
+          nama: g.nilai,
+          url: String(g.keterangan).trim()
+        };
+      });
   }
 
   async function callAIWorker(body) {
@@ -552,6 +584,8 @@
     getOrgMeta: getOrgMeta,
     getOrgLevel1List: getOrgLevel1List,
     getOrgSubUnits: getOrgSubUnits,
+    getGeneratorLinks: getGeneratorLinks,
+    markDocReadLocal: markDocReadLocal,
     clearAllBrowserCaches: clearAllBrowserCaches,
     callAIWorker: callAIWorker,
     pingAIWorker: pingAIWorker,
