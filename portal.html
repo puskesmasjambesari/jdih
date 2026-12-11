@@ -36,17 +36,21 @@
   <main class="page-container">
     <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
       <div class="mode-tabs" role="tablist">
-        <button type="button" class="mode-tab active" id="tabModeKatalog">📚 Mode Katalog Klaster</button>
+        <button type="button" class="mode-tab active" id="tabModeKatalog">📚 Mode Katalog</button>
         <button type="button" class="mode-tab" id="tabModeAkreditasi">🏅 Mode Pohon Akreditasi (5 Tingkat)</button>
       </div>
-      <span class="badge badge-draf" id="portalStdBadge">Memuat standar...</span>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <span class="badge badge-aktif" id="portalOrgBadge">Memuat struktur...</span>
+        <span class="badge badge-draf" id="portalStdBadge">Memuat standar...</span>
+      </div>
     </div>
 
-    <!-- MODE 1: KATALOG KLASTER -->
+    <!-- MODE 1: KATALOG BIDANG/KLASTER + SUB-UNIT -->
     <section id="viewKatalog">
       <div id="intKlasterPills" class="cluster-pills"></div>
-      <div class="filter-bar">
-        <input type="text" id="intSearch" class="input" placeholder="Cari nomor dokumen, judul, sub-unit, atau kode EP...">
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:14px;">
+        <input type="text" id="intSearch" class="input" placeholder="Cari nomor, judul, program, atau kode EP...">
+        <select id="intSubUnit" class="select"></select>
         <select id="intJenis" class="select"></select>
         <select id="intKlasifikasi" class="select"></select>
         <select id="intStatus" class="select">
@@ -80,7 +84,6 @@
     document.addEventListener('DOMContentLoaded', async function () {
       const U = JDIH.Utils;
 
-      // Cek cepat token lokal sebelum menghubungi server (0 ms)
       if (!JDIH.Auth.getToken()) {
         window.location.href = './index.html?needLogin=1';
         return;
@@ -127,7 +130,11 @@
       tabAkr.addEventListener('click', function () { switchMode('akreditasi'); });
 
       function paintPortalUI() {
+        const orgMeta = JDIH.API.getOrgMeta();
         document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA + ' — Portal Karyawan';
+        tabKat.textContent = '📚 Mode Katalog ' + orgMeta.label1;
+        document.getElementById('portalOrgBadge').textContent = '🏛️ ' + orgMeta.nama_struktur;
+
         JDIH.API.renderYearSwitcher(
           document.getElementById('yearSwitcher'),
           document.getElementById('archiveBanner'),
@@ -142,6 +149,7 @@
           catalog = JDIH.Catalog.create({
             pillsEl: document.getElementById('intKlasterPills'),
             searchEl: document.getElementById('intSearch'),
+            subUnitEl: document.getElementById('intSubUnit'),
             jenisEl: document.getElementById('intJenis'),
             klasifikasiEl: document.getElementById('intKlasifikasi'),
             statusEl: document.getElementById('intStatus'),
@@ -149,8 +157,8 @@
             gridEl: document.getElementById('intDocGrid'),
             paginationEl: document.getElementById('intPagination'),
             countEl: document.getElementById('intCountInfo'),
-            defaultStatus: 'AKTIF',
-            isInternal: true
+            isInternal: true,
+            defaultStatus: 'AKTIF'
           });
         } else {
           catalog.refreshOptions();
