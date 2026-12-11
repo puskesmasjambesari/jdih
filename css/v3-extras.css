@@ -1,0 +1,336 @@
+/* ============================================================================
+ * FILE: css/v3-extras.css (Paket Upgrade v3.0)
+ * Gaya Papan Wajib Baca, Matriks Kepatuhan, Gap Analysis Akreditasi,
+ * Pintasan Generator CSV, serta Tata Letak Cetak Stiker QR A4 & Berita Acara
+ * ============================================================================ */
+
+/* --- Papan Wajib Baca Karyawan (Portal) --- */
+.mandatory-read-board {
+  background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%);
+  border: 1px solid #f59e0b;
+  border-left: 5px solid #d97706;
+  border-radius: var(--radius-lg, 12px);
+  padding: 14px 16px;
+  margin-bottom: 16px;
+  box-shadow: 0 2px 8px rgba(217, 119, 6, 0.12);
+}
+
+.mandatory-read-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.mandatory-read-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: #92400e;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mandatory-read-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 10px;
+}
+
+.mandatory-read-item {
+  background: #ffffff;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mandatory-read-ok {
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-left: 5px solid #16a34a;
+  border-radius: var(--radius-lg, 12px);
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  color: #166534;
+  font-size: 13px;
+  font-weight: 600;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* --- Progress Bar Kepatuhan & Akreditasi --- */
+.compliance-bar-track {
+  width: 100%;
+  height: 9px;
+  background: #e2e8f0;
+  border-radius: 999px;
+  overflow: hidden;
+  margin-top: 4px;
+}
+
+.compliance-bar-fill {
+  height: 100%;
+  background: #0d9488;
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+.compliance-bar-fill.is-low { background: #dc2626; }
+.compliance-bar-fill.is-mid { background: #d97706; }
+.compliance-bar-fill.is-high { background: #16a34a; }
+
+/* --- Pintasan Generator CSV --- */
+.generator-bridge-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f0f9ff;
+  border: 1px solid #bae6fd;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+}
+
+/* --- Pemilihan Dokumen Massal (Stiker QR & Berita Acara) --- */
+.bulk-check-list {
+  max-height: 360px;
+  overflow-y: auto;
+  border: 1px solid var(--border, #cbd5e1);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.bulk-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 12px;
+  border-bottom: 1px solid #f1f5f9;
+  cursor: pointer;
+}
+
+.bulk-check-row:hover {
+  background: #f8fafc;
+}
+
+.bulk-check-row:last-child {
+  border-bottom: none;
+}
+
+/* --- Gaya Pohon Akreditasi Gap Badges --- */
+.ep-status-ok {
+  background: #dcfce7;
+  color: #166534;
+  border: 1px solid #86efac;
+}
+
+.ep-status-partial {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
+.ep-status-gap {
+  background: #fee2e2;
+  color: #991b1b;
+  border: 1px solid #fca5a5;
+}
+
+.ep-status-nondok {
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+}
+
+/* ============================================================================
+ * TATA LETAK CETAK A4: STIKER QR MASSAL, BERITA ACARA & GAP ANALYSIS
+ * ============================================================================ */
+
+.qr-sticker-sheet {
+  font-family: Arial, Helvetica, sans-serif;
+  color: #000000;
+}
+
+.qr-sticker-header {
+  text-align: center;
+  border-bottom: 1.5px solid #0f172a;
+  padding-bottom: 6px;
+  margin-bottom: 10px;
+}
+
+.qr-sticker-grid {
+  display: grid;
+  gap: 8px;
+}
+
+.qr-sticker-grid.cols-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.qr-sticker-grid.cols-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+.qr-sticker-card {
+  border: 1px dashed #475569;
+  border-radius: 6px;
+  padding: 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  background: #ffffff;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.qr-sticker-inst {
+  font-size: 7.5pt;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #0f4c5c;
+  letter-spacing: 0.2px;
+  margin-bottom: 3px;
+}
+
+.qr-sticker-img {
+  width: 92px;
+  height: 92px;
+  object-fit: contain;
+  border: 1px solid #e2e8f0;
+  padding: 2px;
+  background: #ffffff;
+}
+
+.qr-sticker-grid.cols-4 .qr-sticker-img {
+  width: 78px;
+  height: 78px;
+}
+
+.qr-sticker-num {
+  font-size: 8pt;
+  font-weight: 700;
+  font-family: monospace;
+  margin-top: 4px;
+  word-break: break-all;
+}
+
+.qr-sticker-title {
+  font-size: 8pt;
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 2px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.qr-sticker-meta {
+  font-size: 7pt;
+  color: #334155;
+  margin-top: 4px;
+  border-top: 1px solid #e2e8f0;
+  padding-top: 3px;
+  width: 100%;
+}
+
+/* --- Berita Acara Penarikan / Pemusnahan --- */
+.ba-print-wrap {
+  font-family: 'Times New Roman', Times, serif;
+  color: #000000;
+  font-size: 11pt;
+  line-height: 1.45;
+}
+
+.ba-kop {
+  text-align: center;
+  border-bottom: 3px double #000000;
+  padding-bottom: 8px;
+  margin-bottom: 14px;
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.ba-title {
+  text-align: center;
+  font-weight: 700;
+  font-size: 12.5pt;
+  text-decoration: underline;
+  margin-bottom: 2px;
+}
+
+.ba-nomor {
+  text-align: center;
+  font-size: 10.5pt;
+  margin-bottom: 12px;
+}
+
+.ba-paragraph {
+  text-align: justify;
+  margin: 0 0 10px 0;
+}
+
+.ba-table,
+.gap-print-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 9pt;
+  font-family: Arial, Helvetica, sans-serif;
+  margin: 10px 0 14px 0;
+}
+
+.ba-table th,
+.ba-table td,
+.gap-print-table th,
+.gap-print-table td {
+  border: 1px solid #000000;
+  padding: 5px 6px;
+  vertical-align: top;
+}
+
+.ba-table th,
+.gap-print-table th {
+  background: #e2e8f0;
+  font-weight: 700;
+  text-align: center;
+}
+
+.ba-sign-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 14px;
+  margin-top: 22px;
+  text-align: center;
+  font-size: 10pt;
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+@media print {
+  .ba-table thead,
+  .gap-print-table thead {
+    display: table-header-group;
+  }
+
+  .ba-table tr,
+  .gap-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .qr-sticker-card {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}
