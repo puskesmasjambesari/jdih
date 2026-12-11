@@ -115,10 +115,10 @@
     <!-- TAB 2: POHON AKREDITASI 5 TINGKAT + GAP ANALYSIS RTM -->
     <section class="admin-pane hidden" id="pane-akred"><div id="adminAkredTreeRoot"></div></section>
 
-    <!-- TAB 3 (v3.1): KENDALI & REGISTER (TINJAUAN BERKALA, DISTRIBUSI FISIK & BUKU REGISTER) -->
+    <!-- TAB 3: KENDALI & REGISTER (TINJAUAN BERKALA, DISTRIBUSI FISIK & BUKU REGISTER) -->
     <section class="admin-pane hidden" id="pane-control"><div id="adminControlContainer"></div></section>
 
-    <!-- TAB 4 (v3.1): PAKET MEJA SURVEIOR DRIVE -->
+    <!-- TAB 4: PAKET MEJA SURVEIOR DRIVE -->
     <section class="admin-pane hidden" id="pane-surveyor"><div id="adminSurveyorContainer"></div></section>
 
     <!-- TAB 5: PEMETAAN ULANG AKREDITASI MASSAL -->
@@ -212,6 +212,7 @@
   <script src="./js/akreditasi-tree.js"></script>
   <script src="./js/ai-assistant.js"></script>
   <script src="./js/export-did.js"></script>
+  <script src="./js/klasifikasi-helper.js"></script>
   <script src="./js/admin-control.js"></script>
   <script src="./js/admin-docs.js"></script>
   <script src="./js/admin-super.js"></script>
@@ -413,6 +414,7 @@
 
       document.getElementById('btnAdminRefresh').addEventListener('click', function () {
         JDIH.API.clearAllBrowserCaches();
+        if (JDIH.Klasifikasi) JDIH.Klasifikasi.clearCache();
         reloadAll(JDIH.State.activeYear, true);
       });
       JDIH.AdminSuper.setReloadCallback(function () { return reloadAll(JDIH.State.activeYear, true); });
