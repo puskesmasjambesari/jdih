@@ -1,9 +1,11 @@
 /**
  * ============================================================================
- * FILE: js/admin-docs.js (Versi Final Patch 1)
- * Modul Operasional Admin & Super Admin: CRUD 3 File, Auto-Nomor & OCR,
- * Smart Picker Akreditasi, Dual Mode Replace vs Revisi, Quick Status + Pin,
- * Plafon Keamanan Klasifikasi Admin, Soft Delete & Pemetaan Ulang Massal
+ * FILE: js/admin-docs.js (Versi Utuh Patch 2D)
+ * Modul Operasional Admin & Super Admin:
+ * - CRUD 3 File + Auto-Nomor & OCR + Smart Picker Akreditasi
+ * - Cascading Dropdown Bidang/Klaster -> Sub-Unit/Program (Label Dinamis)
+ * - Dual Mode Koreksi/Replace vs Revisi Versi Baru + Quick Status + Pin
+ * - Plafon Keamanan Klasifikasi Admin + Kunci Unduh + Soft Delete + Remap
  * ============================================================================
  */
 
@@ -98,18 +100,23 @@
 
     const q = (document.getElementById('adminSearchInput')?.value || '').trim().toLowerCase();
     const klaster = document.getElementById('adminFilterKlaster')?.value || 'ALL';
+    const subUnit = document.getElementById('adminFilterSubUnit')?.value || 'ALL';
     const status = document.getElementById('adminFilterStatus')?.value || 'ALL';
     const klas = document.getElementById('adminFilterKlasifikasi')?.value || 'ALL';
 
     const list = state.docs.filter(function (d) {
       if (klaster !== 'ALL' && d.klaster !== klaster) return false;
+      if (subUnit !== 'ALL' && String(d.sub_unit_program || '').trim() !== subUnit) return false;
       if (klas !== 'ALL' && d.klasifikasi_keamanan !== klas) return false;
       if (status !== 'ALL') {
         if (status === 'EXPIRING') { if (!d.expiring_soon) return false; }
         else if (d.status_berkas !== status) return false;
       }
       if (q) {
-        const hay = [d.nomor_dokumen, d.judul_dokumen, d.jenis_dokumen, d.klaster, d.sub_unit_program, d.kode_akreditasi].join(' ').toLowerCase();
+        const hay = [
+          d.nomor_dokumen, d.judul_dokumen, d.jenis_dokumen,
+          d.klaster, d.sub_unit_program, d.kode_akreditasi
+        ].join(' ').toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -148,11 +155,15 @@
           (d.jenis_bukti_akreditasi ? '<span class="badge badge-rdows">' + U.escapeHtml(d.jenis_bukti_akreditasi) + '</span>' : '') + '</div>'
         : '';
 
+      const shardTag = (d.drive_shard_key && d.drive_shard_key !== 'PRIMARY')
+        ? '<div class="form-hint">🗄️ ' + U.escapeHtml(d.drive_shard_key) + '</div>'
+        : '';
+
       return [
         '<tr>',
-        '  <td><div class="doc-number">' + U.escapeHtml(d.nomor_dokumen || '-') + '</div><div class="form-hint">Rev. ' + U.escapeHtml(d.nomor_revisi) + '</div></td>',
+        '  <td><div class="doc-number">' + U.escapeHtml(d.nomor_dokumen || '-') + '</div><div class="form-hint">Rev. ' + U.escapeHtml(d.nomor_revisi) + '</div>' + shardTag + '</td>',
         '  <td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong><div class="form-hint">' + U.escapeHtml(d.jenis_dokumen) + '</div>' + akredTag + '</td>',
-        '  <td>' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? '<div class="form-hint">' + U.escapeHtml(d.sub_unit_program) + '</div>' : '') + '</td>',
+        '  <td>' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? '<div class="form-hint">↳ ' + U.escapeHtml(d.sub_unit_program) + '</div>' : '') + '</td>',
         '  <td>' + statusBadge + expTag + '<div style="margin-top:4px;">' + U.klasifikasiBadgeHtml(d.klasifikasi_keamanan) + lockDlBadge + '</div></td>',
         '  <td><div class="form-hint">Terbit: ' + U.formatDateID(d.tanggal_terbit) + '</div><div class="form-hint">Exp: ' + U.formatDateID(d.tanggal_kadaluarsa) + '</div></td>',
         '  <td><div style="display:flex;gap:4px;flex-wrap:wrap;">' + (filesHtml || '-') + '</div></td>',
@@ -189,6 +200,35 @@
   }
 
   /**
+   * Helper mengisi dropdown Level 2 (Sub-Unit/Program) secara dinamis mengikuti pilihan Level 1
+   */
+  function populateModalSubUnits(modal, level1Name, selectedSubUnit) {
+    const U = JDIH.Utils;
+    const subSel = modal.querySelector('#fSubUnit');
+    if (!subSel) return;
+
+    const orgMeta = JDIH.API.getOrgMeta();
+    const subs = JDIH.API.getOrgSubUnits(level1Name);
+    const curVal = String(selectedSubUnit || '').trim();
+
+    let html = '<option value="">— Umum / Seluruh ' + U.escapeHtml(orgMeta.label1) + ' —</option>';
+    let matched = !curVal;
+
+    subs.forEach(function (s) {
+      const sel = curVal && curVal === s.nama_unit ? ' selected' : '';
+      if (sel) matched = true;
+      html += '<option value="' + U.escapeHtml(s.nama_unit) + '"' + sel + '>' + U.escapeHtml(s.nama_unit) + '</option>';
+    });
+
+    // Pertahankan nilai sub-unit historis agar tidak hilang saat edit dokumen lama
+    if (curVal && !matched) {
+      html += '<option value="' + U.escapeHtml(curVal) + '" selected>' + U.escapeHtml(curVal) + ' (Data Historis)</option>';
+    }
+
+    subSel.innerHTML = html;
+  }
+
+  /**
    * Modal Universal: Tambah Baru | Mode 1 Koreksi/Replace | Mode 2 Revisi Versi Baru
    */
   function openDocumentModal(mode, doc) {
@@ -203,6 +243,9 @@
 
     const U = JDIH.Utils;
     const refs = JDIH.State.referensi || {};
+    const orgMeta = JDIH.API.getOrgMeta();
+    const level1List = JDIH.API.getOrgLevel1List();
+
     state.selectedFiles = { csv: null, pdf_draft: null, pdf_sah: null };
     state.akredTags = doc && doc.kode_akreditasi ? JDIH.AkreditasiTree.splitCodes(doc.kode_akreditasi) : [];
 
@@ -226,17 +269,27 @@
       ? String((parseInt(doc.nomor_revisi || '0', 10) || 0) + 1).padStart(2, '0')
       : (doc ? String(doc.nomor_revisi || '00').padStart(2, '0') : '00');
 
-    const klasterOpts = (refs.KLASTER || []).map(function (k) {
-      const sel = (doc && doc.klaster === k.nilai) ? ' selected' : '';
-      return '<option value="' + U.escapeHtml(k.nilai) + '"' + sel + '>' + U.escapeHtml(k.nilai) + '</option>';
+    // Bangun pilihan Level 1 (Bidang / Klaster dinamis)
+    const curKlaster = doc ? String(doc.klaster || '') : (level1List[0] ? level1List[0].nama_unit : '');
+    let hasKlasterMatch = false;
+    let klasterOpts = level1List.map(function (u) {
+      const sel = curKlaster === u.nama_unit ? ' selected' : '';
+      if (sel) hasKlasterMatch = true;
+      return '<option value="' + U.escapeHtml(u.nama_unit) + '"' + sel + '>' + U.escapeHtml(u.nama_unit) + '</option>';
     }).join('');
+    if (curKlaster && !hasKlasterMatch) {
+      klasterOpts += '<option value="' + U.escapeHtml(curKlaster) + '" selected>' + U.escapeHtml(curKlaster) + ' (Data Historis)</option>';
+    }
 
     const jenisOpts = (refs.JENIS_DOKUMEN || []).map(function (j) {
       const sel = (doc && doc.jenis_dokumen === j.nilai) ? ' selected' : '';
       return '<option value="' + U.escapeHtml(j.nilai) + '"' + sel + '>' + U.escapeHtml(j.nilai) + '</option>';
     }).join('');
 
-    const shardList = refs.DRIVE_SHARD || [{ kode: 'PRIMARY', nilai: 'Drive Utama Sistem' }];
+    const activeShards = (refs.DRIVE_SHARD || []).filter(function (s) {
+      return String(s.aktif || 'YA').toUpperCase() === 'YA';
+    });
+    const shardList = activeShards.length > 0 ? activeShards : [{ kode: 'PRIMARY', nilai: 'Drive Utama Sistem' }];
     const shardOpts = shardList.map(function (s) {
       const sel = (doc && doc.drive_shard_key === s.kode) ? ' selected' : '';
       return '<option value="' + U.escapeHtml(s.kode) + '"' + sel + '>' + U.escapeHtml(s.kode + ' - ' + s.nilai) + '</option>';
@@ -311,8 +364,8 @@
       '      </div>',
       '      <div class="form-grid-3">',
       '        <div class="form-group"><label class="form-label" for="fJenis">Jenis Dokumen</label><select id="fJenis" class="select">' + jenisOpts + '</select></div>',
-      '        <div class="form-group"><label class="form-label" for="fKlaster">Klaster ILP</label><select id="fKlaster" class="select">' + klasterOpts + '</select></div>',
-      '        <div class="form-group"><label class="form-label" for="fSubUnit">Sub Unit / Program</label><input type="text" id="fSubUnit" class="input" placeholder="Misal: PPI, Farmasi, KIA" value="' + U.escapeHtml(doc ? doc.sub_unit_program : '') + '"></div>',
+      '        <div class="form-group"><label class="form-label" for="fKlaster">' + U.escapeHtml(orgMeta.label1) + '</label><select id="fKlaster" class="select">' + klasterOpts + '</select></div>',
+      '        <div class="form-group"><label class="form-label" for="fSubUnit">' + U.escapeHtml(orgMeta.label2) + '</label><select id="fSubUnit" class="select"></select></div>',
       '      </div>',
       '      <div class="form-grid-3">',
       '        <div class="form-group">',
@@ -339,7 +392,7 @@
       '      <div class="form-grid-3">',
       '        <div class="form-group"><label class="form-label" for="fIzinkanUnduh">Izinkan Karyawan/Publik Unduh PDF?</label><select id="fIzinkanUnduh" class="select"><option value="YA"' + (!doc || doc.izinkan_unduh_karyawan === 'YA' ? ' selected' : '') + '>YA (Boleh Unduh)</option><option value="TIDAK"' + (doc && doc.izinkan_unduh_karyawan === 'TIDAK' ? ' selected' : '') + '>TIDAK (Kunci View &amp; Cetak Ber-Watermark Saja)</option></select></div>',
       '        <div class="form-group"><label class="form-label" for="fWajibBaca">Wajib Konfirmasi Baca?</label><select id="fWajibBaca" class="select"><option value="TIDAK"' + (!doc || doc.wajib_konfirmasi_baca !== 'YA' ? ' selected' : '') + '>TIDAK</option><option value="YA"' + (doc && doc.wajib_konfirmasi_baca === 'YA' ? ' selected' : '') + '>YA (Rekap Bukti Sosialisasi)</option></select></div>',
-      '        <div class="form-group' + (shardList.length <= 1 ? ' hidden' : '') + '"><label class="form-label" for="fShard">Lokasi Drive Shard</label><select id="fShard" class="select">' + shardOpts + '</select></div>',
+      '        <div class="form-group' + (shardList.length <= 1 ? ' hidden' : '') + '"><label class="form-label" for="fShard">Lokasi Penyimpanan (Drive Shard)</label><select id="fShard" class="select">' + shardOpts + '</select></div>',
       '      </div>',
       '      <div class="akred-box">',
       '        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">',
@@ -386,6 +439,13 @@
     ].join('');
 
     modal.classList.remove('hidden');
+
+    // Inisialisasi Cascading Dropdown Bidang/Klaster -> Sub-Unit/Program
+    const klasterSel = modal.querySelector('#fKlaster');
+    populateModalSubUnits(modal, klasterSel.value, doc ? doc.sub_unit_program : '');
+    klasterSel.addEventListener('change', function () {
+      populateModalSubUnits(modal, klasterSel.value, '');
+    });
 
     const closeFn = function () { modal.classList.add('hidden'); };
     modal.querySelector('#closeAdminDocModal').addEventListener('click', closeFn);
@@ -756,6 +816,7 @@
 
   async function openReadReceiptsModal(doc) {
     const U = JDIH.Utils;
+    const orgMeta = JDIH.API.getOrgMeta();
     U.setLoading(true, 'Memuat rekap konfirmasi baca...');
     try {
       const res = await JDIH.API.call('get_read_receipts', { doc_id: doc.doc_id });
@@ -774,7 +835,7 @@
       modal.innerHTML = [
         '<div class="modal-box">',
         '  <div class="modal-header"><h3>✅ Rekap Bukti Baca: ' + U.escapeHtml(doc.nomor_dokumen || doc.judul_dokumen) + '</h3><button type="button" class="modal-close" id="closeRr">&times;</button></div>',
-        '  <div class="modal-body"><div class="table-wrap"><table class="data-table"><thead><tr><th>No</th><th>Nama Pegawai</th><th>Klaster/Unit</th><th>Waktu Konfirmasi</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>',
+        '  <div class="modal-body"><div class="table-wrap"><table class="data-table"><thead><tr><th>No</th><th>Nama Pegawai</th><th>' + U.escapeHtml(orgMeta.label1) + '/Unit</th><th>Waktu Konfirmasi</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>',
         '  <div class="modal-footer"><button type="button" class="btn btn-outline" id="closeRrFoot">Tutup</button></div>',
         '</div>'
       ].join('');
@@ -789,9 +850,6 @@
     }
   }
 
-  /**
-   * Panel Pemetaan Massal Akreditasi (pasca ganti standar baru lintas tahun)
-   */
   function renderRemapPanel() {
     const container = document.getElementById('adminRemapContainer');
     if (!container) return;
