@@ -1,8 +1,9 @@
 /**
  * ============================================================================
- * FILE: js/admin-docs.js
+ * FILE: js/admin-docs.js (Versi Final Patch 1)
  * Modul Operasional Admin & Super Admin: CRUD 3 File, Auto-Nomor & OCR,
- * Smart Picker Akreditasi, Dual Mode Replace vs Revisi, Soft Delete & Remap
+ * Smart Picker Akreditasi, Dual Mode Replace vs Revisi, Quick Status + Pin,
+ * Plafon Keamanan Klasifikasi Admin, Soft Delete & Pemetaan Ulang Massal
  * ============================================================================
  */
 
@@ -11,7 +12,26 @@
 
   const JDIH = global.JDIH;
 
-  const ACCESS_RANK = { BIASA: 1, TERBATAS: 2, RAHASIA: 3, SANGAT_RAHASIA: 4 };
+  const ACCESS_RANK = {
+    BIASA: 1,
+    TERBATAS: 2,
+    RAHASIA: 3,
+    SANGAT_RAHASIA: 4
+  };
+
+  const state = {
+    docs: [],
+    onReloadCallback: null,
+    selectedFiles: { csv: null, pdf_draft: null, pdf_sah: null },
+    akredTags: []
+  };
+
+  function isYearLocked() {
+    const entry = (JDIH.State.years || []).find(function (y) {
+      return Number(y.tahun) === Number(JDIH.State.activeYear);
+    });
+    return Boolean(entry && entry.status_tahun === 'ARSIP_TERKUNCI');
+  }
 
   function canCurrentAdminModifyDoc(doc) {
     const u = JDIH.Auth.getUser();
@@ -38,20 +58,6 @@
         const sel = String(selectedVal || 'BIASA').toUpperCase() === o.val ? ' selected' : '';
         return '<option value="' + o.val + '"' + sel + '>' + o.label + '</option>';
       }).join('');
-  }
-  
-  const state = {
-    docs: [],
-    onReloadCallback: null,
-    selectedFiles: { csv: null, pdf_draft: null, pdf_sah: null },
-    akredTags: []
-  };
-
-  function isYearLocked() {
-    const entry = (JDIH.State.years || []).find(function (y) {
-      return Number(y.tahun) === Number(JDIH.State.activeYear);
-    });
-    return Boolean(entry && entry.status_tahun === 'ARSIP_TERKUNCI');
   }
 
   function init(docs, onReload) {
@@ -103,7 +109,7 @@
         else if (d.status_berkas !== status) return false;
       }
       if (q) {
-        const hay = [d.nomor_dokumen, d.judul_dokumen, d.jenis_dokumen, d.klaster, d.kode_akreditasi].join(' ').toLowerCase();
+        const hay = [d.nomor_dokumen, d.judul_dokumen, d.jenis_dokumen, d.klaster, d.sub_unit_program, d.kode_akreditasi].join(' ').toLowerCase();
         if (hay.indexOf(q) === -1) return false;
       }
       return true;
@@ -127,9 +133,16 @@
       ].filter(Boolean).join(' ');
 
       const expTag = d.expiring_soon ? ' <span class="badge badge-warning">⏳ ' + d.days_to_expiry + 'h</span>' : '';
-      const pinRowHtml = d.status_berkas === 'KADALUARSA'
-        ? '<div style="margin-top:3px;"><span class="badge badge-kadaluarsa">📌 PIN KADALUARSA</span></div>'
-        : (d.status_berkas === 'INAKTIF' ? '<div style="margin-top:3px;"><span class="badge badge-inaktif">📌 PIN INAKTIF</span></div>' : '');
+      const statusBadge = d.status_berkas === 'KADALUARSA'
+        ? '<span class="badge badge-kadaluarsa">📌 KADALUARSA</span>'
+        : (d.status_berkas === 'INAKTIF'
+          ? '<span class="badge badge-inaktif">📌 INAKTIF</span>'
+          : U.statusBadgeHtml(d.status_berkas));
+
+      const lockDlBadge = d.izinkan_unduh_karyawan === 'TIDAK'
+        ? ' <span class="badge badge-terbatas" title="Unduh dikunci bagi karyawan/publik">🔒 Cetak Saja</span>'
+        : '';
+
       const akredTag = d.is_akreditasi === 'YA'
         ? '<div style="margin-top:4px;"><span class="badge badge-akred">' + U.escapeHtml(d.kode_akreditasi || 'Belum Dipetakan') + '</span> ' +
           (d.jenis_bukti_akreditasi ? '<span class="badge badge-rdows">' + U.escapeHtml(d.jenis_bukti_akreditasi) + '</span>' : '') + '</div>'
@@ -140,7 +153,7 @@
         '  <td><div class="doc-number">' + U.escapeHtml(d.nomor_dokumen || '-') + '</div><div class="form-hint">Rev. ' + U.escapeHtml(d.nomor_revisi) + '</div></td>',
         '  <td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong><div class="form-hint">' + U.escapeHtml(d.jenis_dokumen) + '</div>' + akredTag + '</td>',
         '  <td>' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? '<div class="form-hint">' + U.escapeHtml(d.sub_unit_program) + '</div>' : '') + '</td>',
-        '  <td>' + U.statusBadgeHtml(d.status_berkas) + expTag + pinRowHtml + '<div style="margin-top:4px;">' + U.klasifikasiBadgeHtml(d.klasifikasi_keamanan) + '</div></td>',
+        '  <td>' + statusBadge + expTag + '<div style="margin-top:4px;">' + U.klasifikasiBadgeHtml(d.klasifikasi_keamanan) + lockDlBadge + '</div></td>',
         '  <td><div class="form-hint">Terbit: ' + U.formatDateID(d.tanggal_terbit) + '</div><div class="form-hint">Exp: ' + U.formatDateID(d.tanggal_kadaluarsa) + '</div></td>',
         '  <td><div style="display:flex;gap:4px;flex-wrap:wrap;">' + (filesHtml || '-') + '</div></td>',
         '  <td>',
@@ -183,12 +196,11 @@
       JDIH.Utils.showToast('Database tahun ini berstatus ARSIP TERKUNCI. Buka kunci di Manajemen Tahun (Super Admin).', 'warning');
       return;
     }
-
     if (doc && !canCurrentAdminModifyDoc(doc)) {
-  JDIH.Utils.showToast('Akses ditolak: Klasifikasi dokumen ini melebihi level akses akun Anda.', 'error');
-  return;
-}
-    
+      JDIH.Utils.showToast('Akses ditolak: Klasifikasi dokumen ini melebihi level akses akun Anda.', 'error');
+      return;
+    }
+
     const U = JDIH.Utils;
     const refs = JDIH.State.referensi || {};
     state.selectedFiles = { csv: null, pdf_draft: null, pdf_sah: null };
@@ -224,7 +236,8 @@
       return '<option value="' + U.escapeHtml(j.nilai) + '"' + sel + '>' + U.escapeHtml(j.nilai) + '</option>';
     }).join('');
 
-    const shardOpts = (refs.DRIVE_SHARD || [{ kode: 'PRIMARY', nilai: 'Drive Utama Sistem' }]).map(function (s) {
+    const shardList = refs.DRIVE_SHARD || [{ kode: 'PRIMARY', nilai: 'Drive Utama Sistem' }];
+    const shardOpts = shardList.map(function (s) {
       const sel = (doc && doc.drive_shard_key === s.kode) ? ' selected' : '';
       return '<option value="' + U.escapeHtml(s.kode) + '"' + sel + '>' + U.escapeHtml(s.kode + ' - ' + s.nilai) + '</option>';
     }).join('');
@@ -240,6 +253,10 @@
     const stdName = (JDIH.State.activeStandard && JDIH.State.activeStandard.standard)
       ? JDIH.State.activeStandard.standard.nama_standar
       : 'Standar Akreditasi Aktif';
+
+    const plafondHint = !JDIH.Auth.isSuperAdmin()
+      ? '<div class="form-hint">Plafon akun Anda: maks. <strong>' + U.escapeHtml((JDIH.Auth.getUser() || {}).level_akses || 'TERBATAS') + '</strong></div>'
+      : '';
 
     modal.innerHTML = [
       '<div class="modal-box modal-lg">',
@@ -266,17 +283,17 @@
       '        </div>',
       '        <div class="upload-slot" id="slotSah">',
       '          <div class="upload-slot-title">📑 PDF Sah (Setelah Disahkan)</div>',
-      '          <div class="upload-slot-desc">PDF bertanda tangan & stempel resmi (.pdf)</div>',
+      '          <div class="upload-slot-desc">PDF bertanda tangan &amp; stempel resmi (.pdf)</div>',
       '          <input type="file" id="inpFileSah" accept=".pdf,application/pdf">',
       '          <div class="upload-file-info" id="infoSah">' + (isReplace && doc.has_pdf_sah ? 'Tersimpan: ' + U.escapeHtml(doc.nama_file_pdf_sah) : '') + '</div>',
       '        </div>',
       '      </div>',
       '      <div id="detectNumberBanner" class="detect-status hidden"></div>',
       '      <hr style="border:none;border-top:1px solid var(--border);margin:14px 0;">',
-      '      <div style="font-weight:700;color:var(--primary);margin-bottom:8px;">2. Identitas & Metadata Pengendalian Dokumen</div>',
+      '      <div style="font-weight:700;color:var(--primary);margin-bottom:8px;">2. Identitas &amp; Metadata Pengendalian Dokumen</div>',
       '      <div class="form-grid-2">',
       '        <div class="form-group">',
-      '          <label class="form-label" for="fNomor">Nomor Surat / Dokumen (Otomatis terdeteksi & tetap bisa diedit/diisi manual)</label>',
+      '          <label class="form-label" for="fNomor">Nomor Surat / Dokumen (Otomatis terdeteksi &amp; tetap bisa diedit/diisi manual)</label>',
       '          <div style="display:flex;gap:6px;">',
       '            <input type="text" id="fNomor" class="input" placeholder="Contoh: 400.7.2/012/PKM/2026" value="' + U.escapeHtml(doc ? doc.nomor_dokumen : '') + '">',
       '            <button type="button" class="btn btn-outline btn-sm" id="btnCheckDup" title="Cek duplikasi nomor pada tahun ini">Cek</button>',
@@ -308,9 +325,9 @@
       '          </select>',
       '        </div>',
       '        <div class="form-group">',
-      '        <label class="form-label" for="fKlasifikasi">Klasifikasi Keamanan</label>',
-     '          <select id="fKlasifikasi" class="select">' + buildAllowedKlasifikasiOptions(doc ? doc.klasifikasi_keamanan : 'BIASA') + '</select>',
-     (!JDIH.Auth.isSuperAdmin() ? '<div class="form-hint">Plafon akun Anda: maks. <strong>' + U.escapeHtml((JDIH.Auth.getUser() || {}).level_akses || 'TERBATAS') + '</strong></div>' : ''),
+      '          <label class="form-label" for="fKlasifikasi">Klasifikasi Keamanan</label>',
+      '          <select id="fKlasifikasi" class="select">' + buildAllowedKlasifikasiOptions(doc ? doc.klasifikasi_keamanan : 'BIASA') + '</select>',
+      '          ' + plafondHint,
       '        </div>',
       '        <div class="form-group"><label class="form-label" for="fAksesKhusus">Akses Khusus (NIP/Unit, pisah koma)</label><input type="text" id="fAksesKhusus" class="input" placeholder="Khusus Rahasia (opsional)" value="' + U.escapeHtml(doc ? doc.akses_khusus : '') + '"></div>',
       '      </div>',
@@ -320,9 +337,9 @@
       '        <div class="form-group"><label class="form-label" for="fTglExp">Tanggal Kadaluarsa / Tinjauan</label><input type="date" id="fTglExp" class="input" value="' + U.escapeHtml(doc && !isRevise ? doc.tanggal_kadaluarsa : '') + '"></div>',
       '      </div>',
       '      <div class="form-grid-3">',
-      '        <div class="form-group"><label class="form-label" for="fIzinkanUnduh">Izinkan Karyawan Unduh PDF?</label><select id="fIzinkanUnduh" class="select"><option value="YA"' + (!doc || doc.izinkan_unduh_karyawan === 'YA' ? ' selected' : '') + '>YA (Boleh Unduh)</option><option value="TIDAK"' + (doc && doc.izinkan_unduh_karyawan === 'TIDAK' ? ' selected' : '') + '>TIDAK (Kunci View/Cetak Saja)</option></select></div>',
+      '        <div class="form-group"><label class="form-label" for="fIzinkanUnduh">Izinkan Karyawan/Publik Unduh PDF?</label><select id="fIzinkanUnduh" class="select"><option value="YA"' + (!doc || doc.izinkan_unduh_karyawan === 'YA' ? ' selected' : '') + '>YA (Boleh Unduh)</option><option value="TIDAK"' + (doc && doc.izinkan_unduh_karyawan === 'TIDAK' ? ' selected' : '') + '>TIDAK (Kunci View &amp; Cetak Ber-Watermark Saja)</option></select></div>',
       '        <div class="form-group"><label class="form-label" for="fWajibBaca">Wajib Konfirmasi Baca?</label><select id="fWajibBaca" class="select"><option value="TIDAK"' + (!doc || doc.wajib_konfirmasi_baca !== 'YA' ? ' selected' : '') + '>TIDAK</option><option value="YA"' + (doc && doc.wajib_konfirmasi_baca === 'YA' ? ' selected' : '') + '>YA (Rekap Bukti Sosialisasi)</option></select></div>',
-      '        <div class="form-group"><label class="form-label" for="fShard">Lokasi Drive Shard</label><select id="fShard" class="select">' + shardOpts + '</select></div>',
+      '        <div class="form-group' + (shardList.length <= 1 ? ' hidden' : '') + '"><label class="form-label" for="fShard">Lokasi Drive Shard</label><select id="fShard" class="select">' + shardOpts + '</select></div>',
       '      </div>',
       '      <div class="akred-box">',
       '        <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;">',
@@ -374,17 +391,14 @@
     modal.querySelector('#closeAdminDocModal').addEventListener('click', closeFn);
     modal.querySelector('#cancelAdminDocModal').addEventListener('click', closeFn);
 
-    // Bind 3 File Slots + Deteksi Otomatis Nomor Surat
     bindFileSlot(modal, '#inpFileCsv', '#slotCsv', '#infoCsv', 'csv');
     bindFileSlot(modal, '#inpFileDraft', '#slotDraft', '#infoDraft', 'pdf_draft');
     bindFileSlot(modal, '#inpFileSah', '#slotSah', '#infoSah', 'pdf_sah');
 
-    // Cek Duplikasi Nomor
     modal.querySelector('#btnCheckDup').addEventListener('click', function () {
       runDuplicateCheck(modal, isReplace && doc ? doc.doc_id : '');
     });
 
-    // Toggle Akreditasi & Smart Code Picker
     const chkAkred = modal.querySelector('#fIsAkred');
     const akredArea = modal.querySelector('#akredInputArea');
     chkAkred.addEventListener('change', function () {
@@ -427,7 +441,6 @@
       }
     });
 
-    // Submit Form
     modal.querySelector('#adminDocForm').addEventListener('submit', async function (e) {
       e.preventDefault();
       const btn = modal.querySelector('#submitAdminDocBtn');
@@ -451,7 +464,7 @@
           tanggal_kadaluarsa: modal.querySelector('#fTglExp').value,
           izinkan_unduh_karyawan: modal.querySelector('#fIzinkanUnduh').value,
           wajib_konfirmasi_baca: modal.querySelector('#fWajibBaca').value,
-          drive_shard_key: modal.querySelector('#fShard').value,
+          drive_shard_key: modal.querySelector('#fShard').value || 'PRIMARY',
           is_akreditasi: chkAkred.checked ? 'YA' : 'TIDAK',
           kode_akreditasi: chkAkred.checked ? state.akredTags.join(', ') : '',
           jenis_bukti_akreditasi: modal.querySelector('#fJenisBukti').value,
@@ -460,7 +473,6 @@
           lokasi_simpan_fisik: modal.querySelector('#fLokasi').value.trim()
         };
 
-        // Konversi berkas terpilih ke Base64
         if (state.selectedFiles.csv) {
           payload.file_csv = {
             name: state.selectedFiles.csv.name,
@@ -532,7 +544,6 @@
       info.textContent = '✅ ' + file.name + ' (' + Math.round(file.size / 1024) + ' KB)';
       if (check.warning) JDIH.Utils.showToast(check.warning, 'warning');
 
-      // Jalankan Deteksi Otomatis Nomor Surat
       const banner = modal.querySelector('#detectNumberBanner');
       const nomorInput = modal.querySelector('#fNomor');
       const judulInput = modal.querySelector('#fJudul');
@@ -632,6 +643,10 @@
   }
 
   async function confirmSoftDelete(doc) {
+    if (!canCurrentAdminModifyDoc(doc)) {
+      JDIH.Utils.showToast('Klasifikasi dokumen melebihi plafon akses Anda.', 'error');
+      return;
+    }
     const alasan = prompt('Pindahkan dokumen "' + doc.judul_dokumen + '" ke Kotak Sampah (Soft Delete)?\nMasukkan alasan penghapusan:');
     if (alasan === null) return;
     JDIH.Utils.setLoading(true, 'Memindahkan ke Kotak Sampah...');
@@ -691,7 +706,7 @@
       '          <option value="DRAF"' + (doc.status_berkas === 'DRAF' ? ' selected' : '') + '>📝 DRAF (Belum Disahkan)</option>',
       '        </select>',
       '      </div>',
-      '      <div class="form-group" id="qsExpDateGroup">',
+      '      <div class="form-group">',
       '        <label class="form-label" for="qsExpDate">Tanggal Kadaluarsa / Penarikan (Opsional)</label>',
       '        <input type="date" id="qsExpDate" class="input" value="' + U.escapeHtml(doc.tanggal_kadaluarsa || todayStr) + '">',
       '        <div class="form-hint">Saat diubah ke KADALUARSA/INAKTIF, akses publik Drive otomatis dicabut dan unduh mentah dikunci.</div>',
@@ -738,7 +753,7 @@
       }
     });
   }
-  
+
   async function openReadReceiptsModal(doc) {
     const U = JDIH.Utils;
     U.setLoading(true, 'Memuat rekap konfirmasi baca...');
@@ -775,7 +790,7 @@
   }
 
   /**
-   * Panel Pemetaan Massal Akreditasi (khusus dokumen berstatus PERLU_PEMETAAN_ULANG pasca ganti standar)
+   * Panel Pemetaan Massal Akreditasi (pasca ganti standar baru lintas tahun)
    */
   function renderRemapPanel() {
     const container = document.getElementById('adminRemapContainer');
