@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * FILE: js/admin-docs.js (Versi Utuh v3.1)
+ * FILE: js/admin-docs.js (Versi Utuh v3.2)
  * Modul Operasional Admin & Super Admin:
- * - CRUD 3 File + Auto-Nomor & OCR + Fallback Nomor (hanya jika tanpa nomor bawaan)
+ * - CRUD 3 File + Auto-Nomor & OCR + Fallback Baku Permendagri 83/2022 (AI)
  * - Cascading Dropdown Bidang/Klaster -> Sub-Unit/Program (Label Dinamis)
  * - Dual Mode Koreksi/Replace vs Revisi Versi Baru + Jembatan Generator CSV
  * - Quick Status + Pin, Tombol Cepat Tinjau Berkala & Distribusi Fisik Ruangan
@@ -382,11 +382,11 @@
       '        <div class="form-group">',
       '          <label class="form-label" for="fNomor">Nomor Surat / Dokumen (Gunakan nomor bawaan; otomatis tercatat di Buku Register)</label>',
       '          <div style="display:flex;gap:5px;">',
-      '            <input type="text" id="fNomor" class="input" placeholder="Contoh: 400.7.2/012/PKM/2026" value="' + U.escapeHtml(doc ? doc.nomor_dokumen : '') + '">',
+      '            <input type="text" id="fNomor" class="input" placeholder="Contoh: 400.7.2/012/430.9.3.15/2026" value="' + U.escapeHtml(doc ? doc.nomor_dokumen : '') + '">',
       '            <button type="button" class="btn btn-outline btn-sm" id="btnCheckDup" title="Cek duplikasi nomor pada tahun ini">Cek</button>',
-      '            <button type="button" class="btn btn-outline btn-sm" id="btnGenFallbackNum" title="Buat nomor internal otomatis KHUSUS jika dokumen tidak memiliki nomor bawaan">🎲 Fallback</button>',
+      '            <button type="button" class="btn btn-accent btn-sm" id="btnGenFallbackNum" style="white-space:nowrap;" title="Pilih Kode Klasifikasi Permendagri 83/2022 + AI jika dokumen belum memiliki nomor bawaan">🏷️ Fallback AI</button>',
       '          </div>',
-      '          <div class="form-hint">Klik <strong>🎲 Fallback</strong> hanya bila dokumen tidak mempunyai nomor surat bawaan.</div>',
+      '          <div class="form-hint">Klik <strong>🏷️ Fallback AI</strong> jika dokumen tidak punya nomor bawaan untuk membuat format <code>{Klasifikasi}/{NoUrut}/430.9.3.15/' + JDIH.State.activeYear + '</code>.</div>',
       '          <div id="dupCheckMsg" class="form-hint"></div>',
       '        </div>',
       '        <div class="form-group">',
@@ -501,11 +501,32 @@
       runDuplicateCheck(modal, isReplace && doc ? doc.doc_id : '');
     });
 
+    // v3.2: Tombol Fallback AI -> Membuka Modal Kode Klasifikasi Permendagri 83/2022 + Asisten AI
     modal.querySelector('#btnGenFallbackNum').addEventListener('click', async function () {
       const numInp = modal.querySelector('#fNomor');
-      if (numInp.value.trim() && !confirm('Kolom nomor sudah terisi ("' + numInp.value.trim() + '"). Ganti dengan nomor internal Fallback?')) {
+      if (numInp.value.trim() && !confirm('Kolom nomor sudah terisi ("' + numInp.value.trim() + '"). Buka Pemilih Kode Klasifikasi Permendagri untuk menggantinya?')) {
         return;
       }
+
+      if (JDIH.Klasifikasi && typeof JDIH.Klasifikasi.openPickerModal === 'function') {
+        JDIH.Klasifikasi.openPickerModal({
+          judul: modal.querySelector('#fJudul').value.trim(),
+          jenis: modal.querySelector('#fJenis').value,
+          klaster: modal.querySelector('#fKlaster').value,
+          subUnit: modal.querySelector('#fSubUnit').value,
+          tahun: JDIH.State.activeYear,
+          onApply: function (res) {
+            if (res && res.fallback_number) {
+              numInp.value = res.fallback_number;
+              U.showToast('Nomor fallback Permendagri diterapkan: ' + res.fallback_number, 'success');
+              runDuplicateCheck(modal, isReplace && doc ? doc.doc_id : '');
+            }
+          }
+        });
+        return;
+      }
+
+      // Cadangan bila modul klasifikasi-helper belum termuat
       const btn = this;
       btn.disabled = true;
       try {
@@ -709,7 +730,7 @@
               banner.innerHTML = '<span>✅ OCR berhasil mendeteksi nomor: <code>' + JDIH.Utils.escapeHtml(ocrRes.nomor) + '</code> (silakan verifikasi).</span>';
               runDuplicateCheck(modal, '');
             } else {
-              banner.innerHTML = '<span>ℹ️ OCR selesai tetapi pola nomor surat tidak ditemukan otomatis. Silakan isi nomor surat secara manual (atau klik 🎲 Fallback bila tanpa nomor bawaan).</span>';
+              banner.innerHTML = '<span>ℹ️ OCR selesai tetapi pola nomor surat tidak ditemukan otomatis. Silakan ketik manual atau klik <strong>🏷️ Fallback AI</strong>.</span>';
             }
           } catch (err) {
             JDIH.Utils.showToast(err.message, 'error');
@@ -719,7 +740,7 @@
         });
       } else {
         banner.className = 'detect-status detect-warn';
-        banner.innerHTML = '<span>ℹ️ Nomor surat tidak terdeteksi otomatis dari berkas ini. Silakan ketik nomor bawaan secara manual (atau klik 🎲 Fallback bila dokumen tanpa nomor bawaan).</span>';
+        banner.innerHTML = '<span>ℹ️ Nomor surat tidak terdeteksi otomatis dari berkas ini. Ketik nomor bawaan secara manual atau klik <strong>🏷️ Fallback AI</strong> (Permendagri 83/2022) jika dokumen belum bernomor.</span>';
         banner.classList.remove('hidden');
       }
     });
@@ -1161,7 +1182,7 @@
     box.innerHTML = [
       '<div class="form-grid-3">',
       '  <div class="form-group"><label class="form-label">Jenis Berita Acara</label><select id="baJenis" class="select"><option value="PENARIKAN">Berita Acara Penarikan Dokumen Tidak Berlaku</option><option value="PEMUSNAHAN">Berita Acara Pemusnahan Dokumen Tidak Berlaku</option></select></div>',
-      '  <div class="form-group"><label class="form-label">Nomor Berita Acara</label><input type="text" id="baNomor" class="input" placeholder="Misal: 400.7/015/BA-DOK/2026"></div>',
+      '  <div class="form-group"><label class="form-label">Nomor Berita Acara</label><input type="text" id="baNomor" class="input" placeholder="Misal: 000.5.6/015/430.9.3.15/2026"></div>',
       '  <div class="form-group"><label class="form-label">Tanggal Pelaksanaan</label><input type="date" id="baTanggal" class="input" value="' + todayStr + '"></div>',
       '</div>',
       '<div class="form-group"><label class="form-label">Dasar Pelaksanaan (Opsional)</label><input type="text" id="baDasar" class="input" placeholder="Misal: Hasil Rapat Tinjauan Manajemen / Pembaruan Revisi SOP Triwulan IV"></div>',
