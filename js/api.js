@@ -1,8 +1,9 @@
 /**
  * ============================================================================
- * FILE: js/api.js
+ * FILE: js/api.js (Versi Utuh Patch 2C)
  * Klien API GAS (Anti-CORS), Bundled initWorkspace (3-in-1),
- * LocalStorage Cache (24 Jam) & SessionStorage Stale-While-Revalidate (SWR)
+ * Edge Cache Cloudflare (Publik), LocalStorage Cache v2 (24 Jam),
+ * SWR SessionStorage & Helper Struktur Bidang/Klaster + Sub-Unit Multi-Tahun
  * ============================================================================
  */
 
@@ -11,12 +12,13 @@
 
   const JDIH = global.JDIH;
   const YEAR_STORAGE_KEY = 'JDIH_SELECTED_YEAR';
-  const REFS_CACHE_KEY = 'JDIH_CACHE_REFS_v1';
-  const STD_CACHE_PREFIX = 'JDIH_CACHE_STD_v1_';
-  const SWR_DOCS_PREFIX = 'JDIH_SWR_DOCS_v1_';
+  const REFS_CACHE_KEY = 'JDIH_CACHE_REFS_v2';
+  const STD_CACHE_PREFIX = 'JDIH_CACHE_STD_v2_';
+  const ORG_CACHE_PREFIX = 'JDIH_CACHE_ORG_v2_';
+  const SWR_DOCS_PREFIX = 'JDIH_SWR_DOCS_v2_';
 
   const REFS_TTL_MS = 24 * 60 * 60 * 1000; // 24 jam
-  const SWR_TTL_MS = 10 * 60 * 1000;       // 10 menit (tampil instan sambil refresh latar)
+  const SWR_TTL_MS = 10 * 60 * 1000;       // 10 menit
 
   const DOC_WRITE_ACTIONS = [
     'create_document', 'replace_document', 'revise_document',
@@ -25,9 +27,15 @@
   ];
 
   const SYS_WRITE_ACTIONS = [
-    'execute_year_rollover', 'toggle_year_lock',
-    'upsert_referensi', 'import_standard', 'clear_cache'
+    'execute_year_rollover', 'toggle_year_lock', 'bind_year_org_structure',
+    'upsert_referensi', 'import_standard', 'clear_cache',
+    'create_org_structure', 'update_org_structure_meta',
+    'upsert_org_unit', 'delete_org_unit', 'save_drive_shard'
   ];
+
+  // Pastikan properti State Patch 2 selalu terdefinisi
+  JDIH.State.orgStructures = JDIH.State.orgStructures || [];
+  JDIH.State.activeOrgStructure = JDIH.State.activeOrgStructure || null;
 
   function getSelectedYear() {
     const urlYear = JDIH.Utils.getUrlParam('tahun');
@@ -44,7 +52,6 @@
     sessionStorage.setItem(YEAR_STORAGE_KEY, String(y));
   }
 
-  /* --- Helper Cache Browser (localStorage & sessionStorage) --- */
   function readJsonCache(storage, key, maxAgeMs) {
     try {
       const raw = storage.getItem(key);
@@ -60,15 +67,15 @@
   function writeJsonCache(storage, key, data) {
     try {
       storage.setItem(key, JSON.stringify({ ts: Date.now(), data: data }));
-    } catch (e) {
-      // Abaikan bila kuota storage penuh
-    }
+    } catch (e) {}
   }
 
   function clearDocSwrCache() {
     try {
       Object.keys(sessionStorage).forEach(function (k) {
-        if (k.indexOf(SWR_DOCS_PREFIX) === 0) sessionStorage.removeItem(k);
+        if (k.indexOf(SWR_DOCS_PREFIX) === 0 || k.indexOf('JDIH_SWR_DOCS_') === 0) {
+          sessionStorage.removeItem(k);
+        }
       });
     } catch (e) {}
   }
@@ -78,7 +85,13 @@
     try {
       localStorage.removeItem(REFS_CACHE_KEY);
       Object.keys(localStorage).forEach(function (k) {
-        if (k.indexOf(STD_CACHE_PREFIX) === 0) localStorage.removeItem(k);
+        if (
+          k.indexOf(STD_CACHE_PREFIX) === 0 ||
+          k.indexOf(ORG_CACHE_PREFIX) === 0 ||
+          k.indexOf('JDIH_CACHE_') === 0
+        ) {
+          localStorage.removeItem(k);
+        }
       });
     } catch (e) {}
   }
@@ -89,6 +102,44 @@
       if (item.kode === 'NAMA_PUSKESMAS' && item.nilai) JDIH.CONFIG.INSTANSI_NAMA = item.nilai;
       if (item.kode === 'PEMERINTAH_DAERAH' && item.nilai) JDIH.CONFIG.INSTANSI_PEMDA = item.nilai;
     });
+  }
+
+  function getWorkerBaseUrl() {
+    const u = String(JDIH.CONFIG.AI_WORKER_URL || '').trim();
+    if (!u || u.indexOf('PASTE_URL') !== -1) return '';
+    return u.replace(/\/+$/, '');
+  }
+
+  async function fetchPublicEdgeCatalog(tahun, forceFresh) {
+    const base = getWorkerBaseUrl();
+    if (!base) return null;
+    const qs = [];
+    if (tahun) qs.push('tahun=' + encodeURIComponent(tahun));
+    if (forceFresh) qs.push('fresh=1');
+    const url = base + '/public-catalog' + (qs.length ? '?' + qs.join('&') : '');
+
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 18000);
+    try {
+      const resp = await fetch(url, { method: 'GET', signal: controller.signal });
+      const json = await resp.json();
+      if (!resp.ok || !json.ok || !json.data) return null;
+      return json.data;
+    } catch (e) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function purgePublicEdgeCacheAsync(tahun) {
+    const base = getWorkerBaseUrl();
+    if (!base) return;
+    fetch(base + '/purge-public-cache', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tahun: tahun || getSelectedYear() || '' })
+    }).catch(function () {});
   }
 
   /**
@@ -143,7 +194,6 @@
         throw err;
       }
 
-      // Otomatis bersihkan cache browser jika ada operasi tulis/ubah data
       if (SYS_WRITE_ACTIONS.indexOf(action) !== -1) {
         clearAllBrowserCaches();
         purgePublicEdgeCacheAsync(tahun);
@@ -151,7 +201,7 @@
         clearDocSwrCache();
         purgePublicEdgeCacheAsync(tahun);
       }
-      
+
       return json.data;
     } catch (err) {
       if (err.name === 'AbortError') {
@@ -164,46 +214,8 @@
   }
 
   /**
-   * 3-in-1 Workspace Loader dengan Stale-While-Revalidate & LocalStorage Cache
+   * 3-in-1 Workspace Loader (Edge Cache Publik + SWR + LocalStorage v2)
    */
-  function getWorkerBaseUrl() {
-    const u = String(JDIH.CONFIG.AI_WORKER_URL || '').trim();
-    if (!u || u.indexOf('PASTE_URL') !== -1) return '';
-    return u.replace(/\/+$/, '');
-  }
-
-  async function fetchPublicEdgeCatalog(tahun, forceFresh) {
-    const base = getWorkerBaseUrl();
-    if (!base) return null;
-    const qs = [];
-    if (tahun) qs.push('tahun=' + encodeURIComponent(tahun));
-    if (forceFresh) qs.push('fresh=1');
-    const url = base + '/public-catalog' + (qs.length ? '?' + qs.join('&') : '');
-
-    const controller = new AbortController();
-    const timer = setTimeout(function () { controller.abort(); }, 18000);
-    try {
-      const resp = await fetch(url, { method: 'GET', signal: controller.signal });
-      const json = await resp.json();
-      if (!resp.ok || !json.ok || !json.data) return null;
-      return json.data;
-    } catch (e) {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
-  }
-
-  function purgePublicEdgeCacheAsync(tahun) {
-    const base = getWorkerBaseUrl();
-    if (!base) return;
-    fetch(base + '/purge-public-cache', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tahun: tahun || getSelectedYear() || '' })
-    }).catch(function () {});
-  }
-  
   async function initWorkspace(opts) {
     const cfg = Object.assign({
       tahun: null,
@@ -219,27 +231,30 @@
     const roleTag = cachedUser ? cachedUser.role : 'PUBLIC';
     const swrKey = SWR_DOCS_PREFIX + cfg.mode + '_' + roleTag + '_' + (targetYear || 'DEFAULT');
 
-    // 1. Cek cache localStorage (Referensi & Daftar Standar — 24 jam)
     const cachedRefs = cfg.forceFresh ? null : readJsonCache(localStorage, REFS_CACHE_KEY, REFS_TTL_MS);
     if (cachedRefs) {
       JDIH.State.referensi = cachedRefs.referensi || {};
       JDIH.State.standards = cachedRefs.standards || [];
+      JDIH.State.orgStructures = cachedRefs.org_structures || [];
       applyInstansiFromRefs(JDIH.State.referensi);
     }
 
-    // 2. Stale-While-Revalidate: tampilkan data sesi secara instan (< 50 ms) sambil sinkronisasi latar
     const cachedSnap = cfg.forceFresh ? null : readJsonCache(sessionStorage, swrKey, SWR_TTL_MS);
-    let knownStdId = cachedSnap ? cachedSnap.standard_id : null;
-    let cachedStd = (cfg.wantStandard && knownStdId && !cfg.forceFresh)
+    const knownStdId = cachedSnap ? cachedSnap.standard_id : null;
+    const knownOrgId = cachedSnap ? cachedSnap.org_structure_id : null;
+
+    const cachedStd = (cfg.wantStandard && knownStdId && !cfg.forceFresh)
       ? readJsonCache(localStorage, STD_CACHE_PREFIX + knownStdId, REFS_TTL_MS)
       : null;
+    const cachedOrg = (knownOrgId && !cfg.forceFresh)
+      ? readJsonCache(localStorage, ORG_CACHE_PREFIX + knownOrgId, REFS_TTL_MS)
+      : null;
 
-    if (cachedStd) {
-      JDIH.State.activeStandard = cachedStd;
-    }
+    if (cachedStd) JDIH.State.activeStandard = cachedStd;
+    if (cachedOrg) JDIH.State.activeOrgStructure = cachedOrg;
 
     let renderedFromCache = false;
-    if (cachedSnap && cachedRefs && typeof cfg.onCachedData === 'function') {
+    if (cachedSnap && cachedRefs && cachedOrg && typeof cfg.onCachedData === 'function') {
       JDIH.State.years = cachedSnap.years || [];
       JDIH.State.activeYear = cachedSnap.active_year;
       JDIH.State.documents = cachedSnap.documents || [];
@@ -247,7 +262,7 @@
       cfg.onCachedData(cachedSnap);
     }
 
-    // 3. Jika pengunjung publik anonim -> coba jalur Edge Cache Cloudflare dulu (0,2-0,4 detik!)
+    // Jika pengunjung publik anonim -> coba jalur Edge Cache Cloudflare dulu
     const isAnonymousPublic =
       cfg.mode === 'catalog' &&
       !cfg.requireRoles &&
@@ -259,14 +274,15 @@
       res = await fetchPublicEdgeCatalog(targetYear, cfg.forceFresh);
     }
 
-    // Fallback atau request internal/admin -> panggil GAS init_workspace (3-in-1)
     if (!res) {
       const needRefs = !cachedRefs;
+      const needOrg = !cachedOrg;
       const needStandard = Boolean(cfg.wantStandard && !cachedStd);
       res = await callGAS('init_workspace', {
         mode: cfg.mode,
         require_roles: cfg.requireRoles || null,
         include_refs: needRefs,
+        include_org: needOrg,
         include_standard: needStandard
       }, {
         tahun: targetYear,
@@ -285,11 +301,25 @@
     if (res.referensi && res.standards) {
       JDIH.State.referensi = res.referensi;
       JDIH.State.standards = res.standards;
+      if (Array.isArray(res.org_structures)) JDIH.State.orgStructures = res.org_structures;
       applyInstansiFromRefs(res.referensi);
       writeJsonCache(localStorage, REFS_CACHE_KEY, {
         referensi: res.referensi,
-        standards: res.standards
+        standards: res.standards,
+        org_structures: JDIH.State.orgStructures
       });
+    }
+
+    // Simpan / muat Struktur Organisasi Bidang/Klaster tahun aktif
+    if (res.active_org_structure && res.active_org_structure.structure) {
+      JDIH.State.activeOrgStructure = res.active_org_structure;
+      writeJsonCache(
+        localStorage,
+        ORG_CACHE_PREFIX + res.active_org_structure.structure.org_structure_id,
+        res.active_org_structure
+      );
+    } else if (res.org_structure_id) {
+      await ensureOrgStructureLoaded(res.org_structure_id);
     }
 
     if (res.active_standard) {
@@ -304,11 +334,11 @@
       }
     }
 
-    // Simpan snapshot SWR untuk pindah halaman instan
     const snapObj = {
       active_year: res.active_year,
       status_tahun: res.status_tahun,
       standard_id: res.standard_id,
+      org_structure_id: res.org_structure_id || 'ORG_ILP_2023',
       years: res.years,
       documents: res.documents
     };
@@ -322,7 +352,7 @@
   }
 
   /**
-   * Lazy Loader 484 Node Instrumen Akreditasi (cek localStorage 24 jam dulu -> baru GAS)
+   * Lazy Loader 484 Node Instrumen Akreditasi
    */
   async function ensureStandardLoaded(standardId) {
     const activeEntry = (JDIH.State.years || []).find(function (y) {
@@ -348,6 +378,81 @@
     JDIH.State.activeStandard = fresh;
     writeJsonCache(localStorage, STD_CACHE_PREFIX + sid, fresh);
     return fresh;
+  }
+
+  /**
+   * Lazy Loader Struktur Bidang/Klaster & Sub-Unit untuk tahun aktif
+   */
+  async function ensureOrgStructureLoaded(orgStructureId) {
+    const activeEntry = (JDIH.State.years || []).find(function (y) {
+      return Number(y.tahun) === Number(JDIH.State.activeYear);
+    });
+    const oid = orgStructureId || (activeEntry && activeEntry.org_structure_id) || 'ORG_ILP_2023';
+
+    if (
+      JDIH.State.activeOrgStructure &&
+      JDIH.State.activeOrgStructure.structure &&
+      JDIH.State.activeOrgStructure.structure.org_structure_id === oid
+    ) {
+      return JDIH.State.activeOrgStructure;
+    }
+
+    const cached = readJsonCache(localStorage, ORG_CACHE_PREFIX + oid, REFS_TTL_MS);
+    if (cached) {
+      JDIH.State.activeOrgStructure = cached;
+      return cached;
+    }
+
+    const fresh = await callGAS('get_org_structure', { org_structure_id: oid });
+    JDIH.State.activeOrgStructure = fresh;
+    writeJsonCache(localStorage, ORG_CACHE_PREFIX + oid, fresh);
+    return fresh;
+  }
+
+  /**
+   * ==========================================================================
+   * HELPER STRUKTUR ORGANISASI DINAMIS (BIDANG/KLASTER + SUB-UNIT CASCADING)
+   * ==========================================================================
+   */
+  function getOrgMeta() {
+    const st = JDIH.State.activeOrgStructure && JDIH.State.activeOrgStructure.structure;
+    return {
+      org_structure_id: (st && st.org_structure_id) || 'ORG_ILP_2023',
+      nama_struktur: (st && st.nama_struktur) || 'Struktur Klaster ILP',
+      label1: (st && st.label_level_1) || 'Klaster',
+      label2: (st && st.label_level_2) || 'Sub Unit / Program'
+    };
+  }
+
+  function getOrgLevel1List() {
+    const active = JDIH.State.activeOrgStructure;
+    if (active && Array.isArray(active.level1) && active.level1.length > 0) {
+      return active.level1;
+    }
+    // Fallback dari Referensi_Master KLASTER lama
+    const refs = (JDIH.State.referensi && JDIH.State.referensi.KLASTER) || [];
+    return refs.map(function (r) {
+      return {
+        unit_id: 'REF-' + r.kode,
+        kode_unit: r.kode,
+        nama_unit: r.nilai,
+        keterangan: r.keterangan,
+        sub_units: []
+      };
+    });
+  }
+
+  function getOrgSubUnits(level1Name) {
+    const list1 = getOrgLevel1List();
+    if (!level1Name || level1Name === 'ALL') {
+      return list1.map(function (p) {
+        return { parentName: p.nama_unit, subUnits: p.sub_units || [] };
+      });
+    }
+    const found = list1.find(function (p) {
+      return String(p.nama_unit) === String(level1Name) || String(p.unit_id) === String(level1Name);
+    });
+    return found && Array.isArray(found.sub_units) ? found.sub_units : [];
   }
 
   async function callAIWorker(body) {
@@ -383,8 +488,9 @@
       return {
         configured: true,
         online: Boolean(resp.ok && json.ok),
+        edge_cache_enabled: Boolean(json.edge_cache_enabled),
         providers: json.providers_configured || {},
-        message: 'Terhubung ke Cloudflare Worker AI (Read-Only).'
+        message: 'Terhubung ke Cloudflare Worker AI (Read-Only)' + (json.edge_cache_enabled ? ' + Edge Cache Aktif.' : '.')
       };
     } catch (e) {
       return { configured: true, online: false, message: 'Gagal terhubung: ' + e.message };
@@ -417,9 +523,11 @@
       if (isArchive) {
         const stdObj = (JDIH.State.standards || []).find(function (s) { return s.standard_id === currentEntry.standard_id; });
         const stdName = stdObj ? stdObj.nama_standar : currentEntry.standard_id;
+        const orgMeta = getOrgMeta();
         bannerEl.innerHTML = '📂 Anda sedang melihat arsip database tahun <strong>' + activeYear + '</strong>' +
           (currentEntry.status_tahun === 'ARSIP_TERKUNCI' ? ' (ARSIP TERKUNCI / Read-Only)' : '') +
-          ' — Standar Akreditasi: <strong>' + JDIH.Utils.escapeHtml(stdName) + '</strong>.';
+          ' — Struktur: <strong>' + JDIH.Utils.escapeHtml(orgMeta.nama_struktur) + '</strong>' +
+          ' • Standar: <strong>' + JDIH.Utils.escapeHtml(stdName) + '</strong>.';
         bannerEl.classList.remove('hidden');
       } else {
         bannerEl.classList.add('hidden');
@@ -440,6 +548,10 @@
     call: callGAS,
     initWorkspace: initWorkspace,
     ensureStandardLoaded: ensureStandardLoaded,
+    ensureOrgStructureLoaded: ensureOrgStructureLoaded,
+    getOrgMeta: getOrgMeta,
+    getOrgLevel1List: getOrgLevel1List,
+    getOrgSubUnits: getOrgSubUnits,
     clearAllBrowserCaches: clearAllBrowserCaches,
     callAIWorker: callAIWorker,
     pingAIWorker: pingAIWorker,
