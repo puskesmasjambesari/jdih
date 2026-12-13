@@ -1,0 +1,1405 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dokumentasi JDIH &amp; Pengendalian Dokumen Puskesmas v3.2</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="shortcut icon" href="./favicon.svg">
+  <meta name="theme-color" content="#0f4c5c">
+  <style>
+    :root {
+      --primary: #0f4c5c;
+      --primary-dark: #0a3642;
+      --accent: #0d9488;
+      --blue: #2563eb;
+      --blue-hover: #1d4ed8;
+      --purple: #6d28d9;
+      --success: #15803d;
+      --warning: #b45309;
+      --danger: #b91c1c;
+      --bg-page: #f1f5f9;
+      --bg-card: #ffffff;
+      --bg-subtle: #f8fafc;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text-main: #0f172a;
+      --text-body: #334155;
+      --text-muted: #64748b;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background: var(--bg-page);
+      color: var(--text-body);
+      line-height: 1.65;
+      font-size: 14.5px;
+    }
+
+    /* --- Header Topbar --- */
+    .doc-topbar {
+      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    }
+
+    .doc-topbar-inner {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 12px 20px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .doc-brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .doc-brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0f4c5c 0%, #0d9488 100%);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(15, 76, 92, 0.22);
+    }
+
+    .doc-brand-icon img {
+      width: 28px;
+      height: 28px;
+      display: block;
+    }
+
+    .doc-brand-title {
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--text-main);
+      line-height: 1.2;
+    }
+
+    .doc-brand-sub {
+      font-size: 12.5px;
+      color: var(--text-muted);
+      margin-top: 2px;
+    }
+
+    .doc-topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .pill-info {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: #ecfdf5;
+      border: 1px solid #a7f3d0;
+      color: #065f46;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      border: 1px solid transparent;
+      transition: all 0.16s ease;
+      font-family: inherit;
+    }
+
+    .btn-outline {
+      background: #ffffff;
+      border-color: var(--border-strong);
+      color: var(--text-main);
+    }
+    .btn-outline:hover { background: var(--bg-subtle); border-color: #94a3b8; }
+
+    .btn-primary {
+      background: var(--blue);
+      color: #ffffff;
+    }
+    .btn-primary:hover { background: var(--blue-hover); }
+
+    .btn-teal {
+      background: var(--primary);
+      color: #ffffff;
+    }
+    .btn-teal:hover { background: var(--primary-dark); }
+
+    .btn-wa {
+      background: #16a34a;
+      color: #ffffff;
+    }
+    .btn-wa:hover { background: #15803d; }
+
+    /* --- Info Strip --- */
+    .info-strip-wrap {
+      max-width: 1260px;
+      margin: 14px auto 0 auto;
+      padding: 0 20px;
+    }
+
+    .info-strip {
+      background: linear-gradient(90deg, #ecfeff 0%, #f0fdf4 100%);
+      border: 1px solid #99f6e4;
+      border-radius: 10px;
+      padding: 10px 15px;
+      font-size: 13px;
+      color: #0f4c5c;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px 14px;
+    }
+
+    .info-strip a {
+      color: var(--blue);
+      font-weight: 600;
+      text-decoration: none;
+    }
+    .info-strip a:hover { text-decoration: underline; }
+
+    /* --- Main 2-Column Layout --- */
+    .doc-layout {
+      max-width: 1260px;
+      margin: 18px auto 40px auto;
+      padding: 0 20px;
+      display: grid;
+      grid-template-columns: 270px minmax(0, 1fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    /* --- Sidebar TOC --- */
+    .toc-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      position: sticky;
+      top: 82px;
+      box-shadow: var(--shadow);
+      max-height: calc(100vh - 102px);
+      overflow-y: auto;
+    }
+
+    .toc-title {
+      font-size: 13.5px;
+      font-weight: 800;
+      color: var(--text-main);
+      padding: 4px 8px 10px 8px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .toc-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .toc-link {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 9px;
+      border-radius: 8px;
+      text-decoration: none;
+      color: var(--text-body);
+      font-size: 13px;
+      font-weight: 500;
+      transition: all 0.14s ease;
+    }
+
+    .toc-link:hover {
+      background: #f1f5f9;
+      color: var(--text-main);
+    }
+
+    .toc-link.active {
+      background: #eff6ff;
+      color: var(--blue);
+      font-weight: 700;
+    }
+
+    .toc-num {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: #e2e8f0;
+      color: #334155;
+      font-size: 11.5px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .toc-link.active .toc-num {
+      background: var(--blue);
+      color: #ffffff;
+    }
+
+    /* --- Content Sections --- */
+    .doc-content {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+      min-width: 0;
+    }
+
+    .sec-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 22px 24px;
+      box-shadow: var(--shadow);
+      scroll-margin-top: 86px;
+    }
+
+    .sec-head {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding-bottom: 12px;
+      margin-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .sec-badge {
+      width: 28px;
+      height: 28px;
+      border-radius: 7px;
+      background: var(--blue);
+      color: #ffffff;
+      font-size: 13.5px;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .sec-head h2 {
+      margin: 0;
+      font-size: 17.5px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    h3 {
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--primary);
+      margin: 18px 0 8px 0;
+    }
+
+    p { margin: 0 0 11px 0; }
+
+    ul, ol {
+      margin: 0 0 12px 0;
+      padding-left: 20px;
+    }
+
+    li { margin-bottom: 5px; }
+
+    code {
+      background: #f1f5f9;
+      border: 1px solid #e2e8f0;
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12.5px;
+      color: #0f4c5c;
+    }
+
+    /* --- Tables --- */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      margin: 10px 0 14px 0;
+    }
+
+    table.doc-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13.5px;
+      background: #ffffff;
+    }
+
+    table.doc-table th,
+    table.doc-table td {
+      padding: 10px 13px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    table.doc-table tr:last-child td { border-bottom: none; }
+
+    table.doc-table thead th {
+      background: #f8fafc;
+      color: var(--text-main);
+      font-weight: 700;
+      border-bottom: 1.5px solid var(--border-strong);
+    }
+
+    table.kv-table td:first-child {
+      width: 240px;
+      font-weight: 700;
+      color: var(--text-main);
+      background: #f8fafc;
+      border-right: 1px solid var(--border);
+    }
+
+    /* --- Grids & Callouts --- */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+      margin: 10px 0;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 10px 0;
+    }
+
+    .sub-box {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 14px 16px;
+      background: var(--bg-subtle);
+    }
+
+    .sub-box.is-green { background: #f0fdf4; border-color: #bbf7d0; }
+    .sub-box.is-blue { background: #eff6ff; border-color: #bfdbfe; }
+    .sub-box.is-amber { background: #fffbeb; border-color: #fde68a; }
+    .sub-box.is-red { background: #fef2f2; border-color: #fecaca; }
+    .sub-box.is-purple { background: #f5f3ff; border-color: #ddd6fe; }
+
+    .sub-box-title {
+      font-weight: 800;
+      font-size: 14px;
+      color: var(--text-main);
+      margin-bottom: 7px;
+      display: flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .callout {
+      border-radius: 10px;
+      padding: 14px 16px;
+      margin: 12px 0;
+      border: 1px solid #bfdbfe;
+      border-left: 4px solid var(--blue);
+      background: #eff6ff;
+    }
+
+    .callout.warn {
+      background: #fffbeb;
+      border-color: #fde68a;
+      border-left-color: #d97706;
+    }
+
+    .callout.danger {
+      background: #fef2f2;
+      border-color: #fecaca;
+      border-left-color: #dc2626;
+    }
+
+    .callout.success {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      border-left-color: #16a34a;
+    }
+
+    /* --- Step Blocks --- */
+    .step-block {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 15px 17px;
+      margin-bottom: 13px;
+      background: #ffffff;
+    }
+
+    .step-head {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 9px;
+    }
+
+    .step-pill {
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--primary);
+      color: #ffffff;
+      font-size: 11.5px;
+      font-weight: 800;
+      letter-spacing: 0.2px;
+      white-space: nowrap;
+    }
+
+    .step-head h4 {
+      margin: 0;
+      font-size: 14.5px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    /* --- SVG Diagram Wrapper --- */
+    .svg-box {
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      background: #ffffff;
+      padding: 14px;
+      margin: 12px 0 16px 0;
+      overflow-x: auto;
+    }
+
+    .svg-caption {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--text-muted);
+      text-align: center;
+      margin-top: 8px;
+    }
+
+    .svg-box svg {
+      width: 100%;
+      min-width: 680px;
+      height: auto;
+      display: block;
+      margin: 0 auto;
+    }
+
+    /* --- Tag Badges --- */
+    .tag {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+    }
+    .tag-green { background: #dcfce7; color: #166534; }
+    .tag-blue { background: #dbeafe; color: #1e40af; }
+    .tag-amber { background: #fef3c7; color: #92400e; }
+    .tag-red { background: #fee2e2; color: #991b1b; }
+    .tag-purple { background: #ede9fe; color: #5b21b6; }
+
+    /* --- FAQ Accordion --- */
+    .faq-item {
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      margin-bottom: 8px;
+      background: #ffffff;
+      overflow: hidden;
+    }
+
+    .faq-item summary {
+      padding: 12px 15px;
+      font-weight: 700;
+      color: var(--text-main);
+      cursor: pointer;
+      list-style: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .faq-item summary::-webkit-details-marker { display: none; }
+
+    .faq-item summary::after {
+      content: "+";
+      font-size: 18px;
+      font-weight: 700;
+      color: var(--blue);
+      flex-shrink: 0;
+    }
+
+    .faq-item[open] summary::after { content: "−"; }
+    .faq-item[open] summary { background: #f8fafc; border-bottom: 1px solid var(--border); }
+
+    .faq-body {
+      padding: 12px 15px;
+      font-size: 13.5px;
+    }
+
+    .contact-banner {
+      margin-top: 16px;
+      padding: 16px 18px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #f0f9ff 0%, #f0fdf4 100%);
+      border: 1px solid #bae6fd;
+    }
+
+    .doc-footer {
+      max-width: 1260px;
+      margin: 0 auto 30px auto;
+      padding: 16px 20px;
+      text-align: center;
+      font-size: 12.5px;
+      color: var(--text-muted);
+      border-top: 1px solid var(--border-strong);
+    }
+
+    .doc-footer a {
+      color: var(--blue);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    /* --- Responsive --- */
+    @media (max-width: 960px) {
+      .doc-layout { grid-template-columns: 1fr; }
+      .toc-card { position: static; max-height: none; }
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      table.kv-table td:first-child { width: 165px; }
+    }
+
+    /* --- Print / Export PDF Presisi --- */
+    @media print {
+      body { background: #ffffff; font-size: 11pt; }
+      .doc-topbar, .toc-card, .no-print { display: none !important; }
+      .doc-layout { display: block; padding: 0; margin: 0; max-width: 100%; }
+      .info-strip-wrap { padding: 0; margin: 0 0 12px 0; max-width: 100%; }
+      .sec-card { box-shadow: none; border: 1px solid #cbd5e1; page-break-inside: avoid; margin-bottom: 12px; padding: 14px 16px; }
+      .svg-box svg { min-width: 0; width: 100%; }
+      .faq-item { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- TOPBAR -->
+  <header class="doc-topbar">
+    <div class="doc-topbar-inner">
+      <div class="doc-brand">
+        <div class="doc-brand-icon">
+          <img src="./favicon.svg" alt="Ikon JDIH">
+        </div>
+        <div>
+          <div class="doc-brand-title">Dokumentasi JDIH &amp; Pengendalian Dokumen Puskesmas</div>
+          <div class="doc-brand-sub">Sistem Kendali Dokumen Akreditasi &amp; JDIH v3.2 • Multi-Tahun, Multi-Standar, Multi-Drive &amp; AI Terpadu</div>
+        </div>
+      </div>
+      <div class="doc-topbar-actions">
+        <span class="pill-info">🛡️ Versi 3.2 • 11 Bab Panduan</span>
+        <button type="button" class="btn btn-outline no-print" onclick="window.print()">🖨️ Cetak / PDF</button>
+        <a href="https://puskesmasjambesari.github.io/home/" class="btn btn-outline">← Kembali ke Home</a>
+        <a href="./index.html" class="btn btn-primary">🌐 Buka Aplikasi JDIH</a>
+      </div>
+    </div>
+  </header>
+
+  <!-- INFO STRIP -->
+  <div class="info-strip-wrap">
+    <div class="info-strip">
+      <span>ℹ️ <strong>Tautan Aplikasi Aktif:</strong> <a href="./index.html">JDIH Publik</a> • <a href="./portal.html">Portal Karyawan</a> • <a href="./admin.html">Panel Admin</a></span>
+      <span>• <strong>Portal Utama:</strong> <a href="https://puskesmasjambesari.github.io/home/" target="_blank" rel="noopener">puskesmasjambesari.github.io/home/</a></span>
+      <span>• <strong>Pengembang:</strong> Anwar Hidayat (UPTD Puskesmas Jambesari, Kab. Bondowoso).</span>
+    </div>
+  </div>
+
+  <!-- LAYOUT 2 KOLOM -->
+  <div class="doc-layout">
+    <!-- SIDEBAR DAFTAR ISI -->
+    <aside class="toc-card" aria-label="Daftar Isi Dokumentasi">
+      <div class="toc-title">☰ Daftar Isi Dokumentasi</div>
+      <ul class="toc-list" id="tocList">
+        <li><a class="toc-link active" href="#bab-1"><span class="toc-num">1</span> Nama &amp; Identitas Aplikasi</a></li>
+        <li><a class="toc-link" href="#bab-2"><span class="toc-num">2</span> Tujuan dan Manfaat</a></li>
+        <li><a class="toc-link" href="#bab-3"><span class="toc-num">3</span> Sasaran Pengguna &amp; Peran</a></li>
+        <li><a class="toc-link" href="#bab-4"><span class="toc-num">4</span> Kelebihan dan Kekurangan</a></li>
+        <li><a class="toc-link" href="#bab-5"><span class="toc-num">5</span> Alur Kerja &amp; Tahapan Detail</a></li>
+        <li><a class="toc-link" href="#bab-6"><span class="toc-num">6</span> Batasan Penggunaan</a></li>
+        <li><a class="toc-link" href="#bab-7"><span class="toc-num">7</span> Keamanan Aplikasi</a></li>
+        <li><a class="toc-link" href="#bab-8"><span class="toc-num">8</span> Disclaimer &amp; Tanggung Jawab</a></li>
+        <li><a class="toc-link" href="#bab-9"><span class="toc-num">9</span> FAQ &amp; Kontak Bantuan</a></li>
+        <li><a class="toc-link" href="#bab-10"><span class="toc-num">10</span> Privacy Policy (Privasi)</a></li>
+        <li><a class="toc-link" href="#bab-11"><span class="toc-num">11</span> Referensi Teknis &amp; Pemulihan</a></li>
+      </ul>
+    </aside>
+
+    <!-- KONTEN UTAMA 11 BAB -->
+    <main class="doc-content">
+
+      <!-- ================================================================ -->
+      <!-- BAB 1 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-1">
+        <div class="sec-head">
+          <span class="sec-badge">1</span>
+          <h2>Nama &amp; Identitas Aplikasi</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="doc-table kv-table">
+            <tbody>
+              <tr>
+                <td>Nama Resmi Aplikasi</td>
+                <td><strong>Sistem JDIH &amp; Pengendalian Dokumen Terpadu Puskesmas v3.2</strong> by Anwar Hidayat</td>
+              </tr>
+              <tr>
+                <td>Cakupan 3 Pintu Akses</td>
+                <td>
+                  (1) <strong>Portal JDIH Publik</strong> (<code>index.html</code>) — katalog regulasi &amp; dokumen publik berstatus AKTIF &amp; BIASA + verifikasi QR Code;<br>
+                  (2) <strong>Portal Karyawan Internal</strong> (<code>portal.html</code>) — Papan Wajib Baca, katalog dokumen internal (Terbatas/Rahasia sesuai hak akses), View &amp; Cetak Ber-Watermark + QR, serta Pohon Akreditasi 5 Tingkat;<br>
+                  (3) <strong>Panel Admin &amp; Super Admin</strong> (<code>admin.html</code>) — kendali penuh 3 format file, Tinjauan Berkala, Distribusi Fisik Ruangan, Buku Register, Paket Meja Surveior Drive, Rollover Tahunan 0 MB, Multi-Standar, Multi-Struktur Unit &amp; Multi-Drive Sharding.
+                </td>
+              </tr>
+              <tr>
+                <td>Standar &amp; Regulasi Acuan</td>
+                <td>
+                  <strong>KMK No. HK.01.07/MENKES/165/2023</strong> tentang Standar Akreditasi Puskesmas (484 node Bab I–V, khususnya Bab I Kriteria 1.2.2 Pengendalian Dokumen), <strong>Permenkes No. 19 Tahun 2024</strong> (ILP), <strong>Permendagri No. 83 Tahun 2022</strong> tentang Kode Klasifikasi Arsip Pemda, <strong>Permendagri No. 1 Tahun 2023</strong> tentang Tata Naskah Dinas, serta <strong>UU No. 27 Tahun 2022</strong> tentang Pelindungan Data Pribadi (UU PDP).
+                </td>
+              </tr>
+              <tr>
+                <td>Alamat Akses Aplikasi</td>
+                <td><code>https://puskesmasjambesari.github.io/jdih/</code> (Publik: <code>index.html</code>, Internal: <code>portal.html</code>, Admin: <code>admin.html</code>)</td>
+              </tr>
+              <tr>
+                <td>Arsitektur &amp; Platform</td>
+                <td>
+                  Arsitektur <strong>Serverless Zero-Cost</strong>: Frontend modular Vanilla JS + HTML5 + PDF.js di <strong>GitHub Pages</strong>, Backend API &amp; RBAC pada <strong>Google Apps Script (GAS)</strong>, Database multi-tahun di <strong>Google Sheets</strong> (Gzip Cache), penyimpanan file tersegregasi di <strong>Google Drive</strong> (mendukung Multi-Drive Sharding), serta proxy <strong>Cloudflare Workers</strong> untuk Edge Cache publik dan Asisten AI Read-Only.
+                </td>
+              </tr>
+              <tr>
+                <td>Pengembang &amp; Instansi</td>
+                <td>Anwar Hidayat — UPTD Puskesmas Jambesari, Dinas Kesehatan Kabupaten Bondowoso.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- SVG 1: ARSITEKTUR & 3 PINTU AKSES -->
+        <div class="svg-box">
+          <svg viewBox="0 0 880 315" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram Arsitektur Sistem dan 3 Pintu Akses JDIH Puskesmas">
+            <defs>
+              <marker id="arrBlue" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L8,4 L0,7 Z" fill="#0f4c5c"/>
+              </marker>
+              <marker id="arrTeal" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L8,4 L0,7 Z" fill="#0d9488"/>
+              </marker>
+            </defs>
+            <rect x="0" y="0" width="880" height="315" rx="8" fill="#f8fafc"/>
+            <!-- Judul Kolom -->
+            <text x="135" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">1. PENGGUNA &amp; 3 PINTU AKSES</text>
+            <text x="440" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">2. ANTARMUKA &amp; PROXY EDGE</text>
+            <text x="745" y="22" text-anchor="middle" font-size="12" font-weight="700" fill="#475569">3. BACKEND &amp; PENYIMPANAN</text>
+
+            <!-- Kolom Kiri: 3 Pintu -->
+            <rect x="20" y="36" width="230" height="76" rx="9" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5"/>
+            <text x="34" y="58" font-size="13" font-weight="800" fill="#065f46">🌐 Masyarakat / Publik</text>
+            <text x="34" y="76" font-size="11" fill="#047857">index.html (Tanpa Login)</text>
+            <text x="34" y="94" font-size="10.5" fill="#334155">Dokumen BIASA Aktif + Scan QR</text>
+
+            <rect x="20" y="126" width="230" height="76" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="1.5"/>
+            <text x="34" y="148" font-size="13" font-weight="800" fill="#1e40af">👩‍⚕️ Karyawan Puskesmas</text>
+            <text x="34" y="166" font-size="11" fill="#1d4ed8">portal.html (Login NIP/Sandi)</text>
+            <text x="34" y="184" font-size="10.5" fill="#334155">Wajib Baca, Watermark+QR, Pohon EP</text>
+
+            <rect x="20" y="216" width="230" height="76" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.5"/>
+            <text x="34" y="238" font-size="13" font-weight="800" fill="#5b21b6">⚙️ Admin &amp; Super Admin</text>
+            <text x="34" y="256" font-size="11" fill="#6d28d9">admin.html (RBAC + Plafon)</text>
+            <text x="34" y="274" font-size="10.5" fill="#334155">CRUD 3 File, Kendali, Surveior, Rollover</text>
+
+            <!-- Kolom Tengah: Frontend & Worker -->
+            <rect x="320" y="46" width="240" height="104" rx="10" fill="#ffffff" stroke="#0f4c5c" stroke-width="2"/>
+            <text x="440" y="72" text-anchor="middle" font-size="13" font-weight="800" fill="#0f4c5c">Frontend GitHub Pages</text>
+            <text x="440" y="92" text-anchor="middle" font-size="11" fill="#334155">Vanilla JS + PDF.js Viewer</text>
+            <text x="440" y="109" text-anchor="middle" font-size="10.5" fill="#475569">Watermark + QR Pojok Kanan Bawah</text>
+            <text x="440" y="126" text-anchor="middle" font-size="10.5" fill="#475569">SWR Cache &amp; CSV Permendagri 83/2022</text>
+
+            <rect x="320" y="176" width="240" height="104" rx="10" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+            <text x="440" y="202" text-anchor="middle" font-size="13" font-weight="800" fill="#92400e">Cloudflare Worker Proxy</text>
+            <text x="440" y="222" text-anchor="middle" font-size="11" fill="#78350f">1. Edge Cache Katalog Publik</text>
+            <text x="440" y="239" text-anchor="middle" font-size="10.5" fill="#78350f">2. AI Read-Only Multi-Provider</text>
+            <text x="440" y="256" text-anchor="middle" font-size="10.5" fill="#78350f">(Cari Dokumen, Modal &amp; Kode Surat)</text>
+
+            <!-- Kolom Kanan: GAS, Sheets, Drive -->
+            <rect x="630" y="36" width="230" height="76" rx="9" fill="#0f4c5c"/>
+            <text x="745" y="60" text-anchor="middle" font-size="13" font-weight="800" fill="#ffffff">Google Apps Script API</text>
+            <text x="745" y="79" text-anchor="middle" font-size="11" fill="#ccfbf1">Auth SHA-256, RBAC, OCR, Trigger H-30</text>
+            <text x="745" y="96" text-anchor="middle" font-size="10.5" fill="#e2e8f0">CacheService Gzip + Reference Guard</text>
+
+            <rect x="630" y="126" width="230" height="76" rx="9" fill="#ffffff" stroke="#0d9488" stroke-width="1.5"/>
+            <text x="745" y="148" text-anchor="middle" font-size="13" font-weight="800" fill="#0f4c5c">📊 Google Sheets DB</text>
+            <text x="745" y="166" text-anchor="middle" font-size="10.5" fill="#334155">DB_MASTER_CORE + DB_DOKUMEN_YYYY</text>
+            <text x="745" y="183" text-anchor="middle" font-size="10.5" fill="#475569">Tinjauan, Distribusi Fisik &amp; Register</text>
+
+            <rect x="630" y="216" width="230" height="76" rx="9" fill="#ffffff" stroke="#0d9488" stroke-width="1.5"/>
+            <text x="745" y="238" text-anchor="middle" font-size="13" font-weight="800" fill="#0f4c5c">🗄️ Multi-Drive Storage</text>
+            <text x="745" y="256" text-anchor="middle" font-size="10.5" fill="#334155">00_Publik | 01_Privat | 04_Arsip</text>
+            <text x="745" y="273" text-anchor="middle" font-size="10.5" fill="#475569">98_Meja_Surveior + Drive Shard (15GB+)</text>
+
+            <!-- Panah Koneksi -->
+            <path d="M250,74 L318,74" stroke="#0f4c5c" stroke-width="1.6" fill="none" marker-end="url(#arrBlue)"/>
+            <path d="M250,164 L285,164 L285,98 L318,98" stroke="#0f4c5c" stroke-width="1.6" fill="none" marker-end="url(#arrBlue)"/>
+            <path d="M250,254 L298,254 L298,122 L318,122" stroke="#0f4c5c" stroke-width="1.6" fill="none" marker-end="url(#arrBlue)"/>
+
+            <path d="M440,150 L440,174" stroke="#d97706" stroke-width="1.6" stroke-dasharray="4,3" fill="none" marker-end="url(#arrBlue)"/>
+            <path d="M560,74 L628,74" stroke="#0f4c5c" stroke-width="1.8" fill="none" marker-end="url(#arrBlue)"/>
+            <path d="M560,228 L595,228 L595,92 L628,92" stroke="#d97706" stroke-width="1.5" stroke-dasharray="4,3" fill="none" marker-end="url(#arrBlue)"/>
+
+            <path d="M745,112 L745,124" stroke="#0d9488" stroke-width="1.8" fill="none" marker-end="url(#arrTeal)"/>
+            <path d="M745,202 L745,214" stroke="#0d9488" stroke-width="1.8" fill="none" marker-end="url(#arrTeal)"/>
+          </svg>
+          <div class="svg-caption">Gambar 1. Arsitektur Serverless 3 Pintu Akses, Proxy Edge AI &amp; Penyimpanan Multi-Drive JDIH Puskesmas v3.2</div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 2 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-2">
+        <div class="sec-head">
+          <span class="sec-badge">2</span>
+          <h2>Tujuan dan Manfaat</h2>
+        </div>
+        <p>Dalam standar akreditasi Puskesmas (terutama <strong>Kriteria 1.2.2 Pengendalian Dokumen</strong>), dokumen regulasi dan bukti kegiatan tidak cukup hanya disimpan di komputer pribadi—dokumen harus dikendalikan seluruh siklus hidupnya: teregistrasi, teridentifikasi status berlakunya, mudah diakses di ruang pelayanan, terbukti tersosialisasi, ditinjau berkala, dan segera ditarik jika sudah kedaluwarsa.</p>
+
+        <div class="grid-2">
+          <div class="sub-box is-blue">
+            <div class="sub-box-title">🎯 Tujuan Utama</div>
+            <ul>
+              <li>Menyatukan <strong>JDIH Publik</strong> dan <strong>Pengendalian Dokumen Internal Akreditasi</strong> dalam satu portal berbasis cloud tanpa biaya sewa server bulanan.</li>
+              <li>Mencegah penggunaan dokumen kedaluwarsa di unit pelayanan melalui <strong>Watermark Salinan Terkendali + QR Code di setiap halaman</strong> serta pelacakan penarikan salinan fisik per ruangan.</li>
+              <li>Menyediakan bukti telusur akreditasi siap cetak dan siap bagikan ke Surveior LPA (DID, Buku Register, Rekap Tinjauan Berkala, Bukti Sosialisasi Baca, Gap Analysis RTM, Berita Acara Penarikan, &amp; Paket Folder Meja Surveior).</li>
+              <li>Menjamin kesinambungan lintas tahun &amp; lintas kebijakan melalui arsitektur <strong>Multi-Tahun (Rollover 0 MB)</strong>, <strong>Multi-Standar Akreditasi</strong>, dan <strong>Multi-Struktur Bidang/Klaster</strong>.</li>
+            </ul>
+          </div>
+          <div class="sub-box is-green">
+            <div class="sub-box-title">⭐ Manfaat Praktis di Lapangan</div>
+            <ul>
+              <li><strong>Kendali 3 Berkas Sekaligus:</strong> Menyimpan <code>CSV Master</code> (untuk revisi cepat di generator SOP/SK/KAP/KAK), <code>PDF Draf</code>, dan <code>PDF Sah</code> dalam satu entri terkendali.</li>
+              <li><strong>Cek Status Sekali Pindai:</strong> Setiap halaman yang dilihat atau dicetak otomatis memuat QR Code di pojok kanan bawah—surveior maupun petugas cukup memindai pakai kamera HP untuk membuktikan dokumen masih BERLAKU.</li>
+              <li><strong>Peringatan Proaktif &amp; Tanpa Lupa:</strong> Papan Wajib Baca otomatis muncul di portal pegawai, salinan cetak ruangan otomatis ditandai <code>PERLU_DITARIK</code> saat dokumen direvisi, dan notifikasi H-30 terkirim otomatis ke Email/Telegram PJ Mutu.</li>
+              <li><strong>Hemat Waktu Persiapan Survei:</strong> 1 klik membangun folder Google Drive <strong>Meja Surveior</strong> tersusun rapi <code>BAB › Standar › Kriteria › EP</code> lengkap dengan Daftar Isi Spreadsheet.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 3 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-3">
+        <div class="sec-head">
+          <span class="sec-badge">3</span>
+          <h2>Sasaran Pengguna &amp; Pembagian Hak Akses (RBAC)</h2>
+        </div>
+        <p>Aplikasi memisahkan hak akses secara tegas pada sisi server (Google Apps Script) agar kerahasiaan dokumen tetap terjaga sekaligus memudahkan pelayanan informasi publik:</p>
+        <div class="grid-2">
+          <div class="sub-box is-green">
+            <div class="sub-box-title">🌐 Masyarakat Umum &amp; Lintas Sektor (Tanpa Login)</div>
+            <p style="margin-bottom:0;">Mengakses <code>index.html</code> untuk mencari, membaca, mencetak, atau mengunduh regulasi publik berstatus <strong>AKTIF</strong> dan klasifikasi <strong>BIASA</strong> (misal Maklumat Pelayanan, SK Tarif, Alur Layanan), serta memverifikasi keabsahan dokumen cetak melalui pemindaian QR Code.</p>
+          </div>
+          <div class="sub-box is-blue">
+            <div class="sub-box-title">👩‍⚕️ Karyawan / Staf Puskesmas (Role: KARYAWAN)</div>
+            <p style="margin-bottom:0;">Login ke <code>portal.html</code> untuk melihat Papan Wajib Baca, membuka SOP/Pedoman internal sesuai level akses, melakukan <strong>Konfirmasi Sudah Baca</strong>, mencetak salinan terkendali ber-Watermark + QR, dan menelusuri Pohon Akreditasi 5 Tingkat.</p>
+          </div>
+          <div class="sub-box is-amber">
+            <div class="sub-box-title">📋 Tim Mutu &amp; PJ Pengendali Dokumen (Role: ADMIN)</div>
+            <p style="margin-bottom:0;">Mengelola unggah 3 file, koreksi/revisi, tinjauan berkala, distribusi &amp; penarikan fisik ruangan, Buku Register, Matriks Kepatuhan Baca, Paket Meja Surveior, Stiker QR A4, DID, dan Berita Acara—dengan pembatasan otomatis sesuai <strong>Plafon Level Akses</strong> akunnya.</p>
+          </div>
+          <div class="sub-box is-purple">
+            <div class="sub-box-title">👑 Kepala Puskesmas / Admin Utama IT (Role: SUPER_ADMIN)</div>
+            <p style="margin-bottom:0;">Memiliki seluruh kendali Admin ditambah 8 tab khusus: <strong>Kotak Sampah</strong> (Restore/Hard Delete), <strong>Pengguna &amp; Impor CSV</strong>, <strong>Tahun &amp; Rollover</strong>, <strong>Standar Akreditasi &amp; Crosswalk</strong>, <strong>Bidang &amp; Sub-Unit</strong>, <strong>Referensi &amp; Permendagri CSV</strong>, <strong>Audit Log</strong>, serta <strong>Kesehatan Sistem (Notif H-30 &amp; Multi-Drive)</strong>.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 4 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-4">
+        <div class="sec-head">
+          <span class="sec-badge">4</span>
+          <h2>Kelebihan dan Kekurangan</h2>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box is-green">
+            <div class="sub-box-title">✅ Kelebihan Utama Aplikasi</div>
+            <ul>
+              <li><strong>Zero-Cost &amp; Kepemilikan Data Penuh:</strong> Berjalan gratis di GitHub Pages, Google Drive/Sheets, dan Cloudflare Workers; seluruh dokumen tersimpan di Google Drive milik instansi sendiri.</li>
+              <li><strong>Watermark + QR Code Otomatis per Halaman:</strong> Setiap halaman pada View Ber-Watermark &amp; Cetak Langsung otomatis memuat teks <em>SALINAN TERKENDALI</em> (kiri bawah), cap status diagonal (untuk Draf/Inaktif/Kadaluarsa/Rahasia), dan QR Code verifikasi (kanan bawah).</li>
+              <li><strong>Fleksibel Antisipasi Perubahan Kebijakan:</strong> Jika Kemenkes menerbitkan standar akreditasi baru atau mengubah struktur <em>Klaster</em> menjadi <em>Bidang</em>, Super Admin cukup mengimpor CSV standar / mengubah label tanpa menulis ulang kode.</li>
+              <li><strong>Rollover Tahunan 0 MB + Reference Guard:</strong> Replikasi dokumen aktif ke tahun berikutnya tidak menggandakan file PDF di Drive dan melindungi file yang masih dipakai tahun lain dari penghapusan tidak sengaja.</li>
+              <li><strong>3 Asisten AI Terpadu (Read-Only):</strong> AI Pencari Dokumen global, AI Pencari File di modal Tinjauan &amp; Distribusi Ruangan, serta AI Pencari Kode Klasifikasi Permendagri 83/2022 untuk penomoran fallback.</li>
+              <li><strong>Lengkap untuk Audit EP 1.2.2:</strong> Mulai dari Buku Register, Tinjauan Berkala, Kendali Salinan Fisik per Ruangan, Matriks Wajib Baca, Stiker QR Massal A4, Berita Acara, hingga Paket Meja Surveior.</li>
+            </ul>
+          </div>
+          <div class="sub-box is-amber">
+            <div class="sub-box-title">⚠️ Kekurangan &amp; Catatan Teknis</div>
+            <ul>
+              <li><strong>Batas Ukuran Unggah 5 MB per File:</strong> Karena pengiriman berkas melewati JSON Base64 ke Google Apps Script, tiap file dibatasi maks. 5 MB (disarankan mengompres PDF hasil pindai sebelum diunggah).</li>
+              <li><strong>Memerlukan Koneksi Internet Aktif:</strong> Seluruh data, autentikasi, streaming berkas privat, pustaka PDF.js, dan pembangkit QR memerlukan koneksi internet.</li>
+              <li><strong>Batas Kuota Harian &amp; Waktu Eksekusi GAS:</strong> Google Apps Script gratis memiliki batas waktu eksekusi ~6 menit per aksi (pembuatan Paket Meja Surveior mode <em>Copy</em> untuk ratusan file sekaligus disarankan dilakukan per Bab bila jumlah PDF sangat besar).</li>
+              <li><strong>Aturan Kuota 15 GB pada Multi-Drive Gmail Pribadi:</strong> Pada akun <code>@gmail.com</code> non-Workspace, file baru di Drive Shard tetap memotong kuota akun pembuat skrip sebelum dilakukan <em>Transfer Ownership</em> ke akun kedua.</li>
+              <li><strong>PDF Hasil Scan Tanpa Lapisan Teks:</strong> Deteksi nomor otomatis memerlukan klik tombol <strong>OCR Server</strong> (menggunakan konversi Google Docs) jika PDF berupa hasil foto/scan gambar.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 5 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-5">
+        <div class="sec-head">
+          <span class="sec-badge">5</span>
+          <h2>Alur Kerja &amp; Tahapan Penggunaan Aplikasi Secara Detail</h2>
+        </div>
+        <p>Diagram berikut menggambarkan siklus hidup lengkap pengendalian dokumen sejak diunggah hingga penarikan fisik, pembuatan Berita Acara, dan persiapan telusur akreditasi:</p>
+
+        <!-- SVG 2: SIKLUS HIDUP PENGENDALIAN DOKUMEN -->
+        <div class="svg-box">
+          <svg viewBox="0 0 880 335" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram Alur Kerja Siklus Hidup Pengendalian Dokumen JDIH">
+            <defs>
+              <marker id="arrFlow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L8,4 L0,7 Z" fill="#0f4c5c"/>
+              </marker>
+              <marker id="arrWarn" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                <path d="M0,1 L8,4 L0,7 Z" fill="#b45309"/>
+              </marker>
+            </defs>
+            <rect x="0" y="0" width="880" height="335" rx="8" fill="#f8fafc"/>
+
+            <!-- Baris 1: Kiri ke Kanan -->
+            <rect x="20" y="24" width="186" height="96" rx="9" fill="#eff6ff" stroke="#2563eb" stroke-width="1.6"/>
+            <rect x="20" y="24" width="186" height="24" rx="9" fill="#2563eb"/>
+            <text x="113" y="40" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">1. UNGGAH 3 FORMAT</text>
+            <text x="113" y="65" text-anchor="middle" font-size="10.5" fill="#1e293b">CSV Master + PDF Draf + PDF Sah</text>
+            <text x="113" y="82" text-anchor="middle" font-size="10" fill="#475569">Deteksi Nomor / OCR Otomatis</text>
+            <text x="113" y="98" text-anchor="middle" font-size="10" fill="#1d4ed8">Fallback AI Permendagri 83/2022</text>
+
+            <rect x="238" y="24" width="186" height="96" rx="9" fill="#ecfeff" stroke="#0f4c5c" stroke-width="1.6"/>
+            <rect x="238" y="24" width="186" height="24" rx="9" fill="#0f4c5c"/>
+            <text x="331" y="40" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">2. REGISTER &amp; METADATA</text>
+            <text x="331" y="65" text-anchor="middle" font-size="10.5" fill="#1e293b">Auto Buku Register REG/YYYY</text>
+            <text x="331" y="82" text-anchor="middle" font-size="10" fill="#475569">Bidang/Klaster → Sub-Unit</text>
+            <text x="331" y="98" text-anchor="middle" font-size="10" fill="#0f4c5c">Klasifikasi, Kunci Unduh &amp; EP</text>
+
+            <rect x="456" y="24" width="186" height="96" rx="9" fill="#f0fdf4" stroke="#16a34a" stroke-width="1.6"/>
+            <rect x="456" y="24" width="186" height="24" rx="9" fill="#16a34a"/>
+            <text x="549" y="40" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">3. DISTRIBUSI &amp; WAJIB BACA</text>
+            <text x="549" y="65" text-anchor="middle" font-size="10.5" fill="#1e293b">Tayang JDIH Publik / Portal</text>
+            <text x="549" y="82" text-anchor="middle" font-size="10" fill="#475569">Papan Wajib Baca &amp; Matriks</text>
+            <text x="549" y="98" text-anchor="middle" font-size="10" fill="#15803d">Catat Salinan Fisik per Ruangan</text>
+
+            <rect x="674" y="24" width="186" height="96" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
+            <rect x="674" y="24" width="186" height="24" rx="9" fill="#7c3aed"/>
+            <text x="767" y="40" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">4. AKSES &amp; TELUSUR</text>
+            <text x="767" y="65" text-anchor="middle" font-size="10.5" fill="#1e293b">View/Cetak Watermark + QR</text>
+            <text x="767" y="82" text-anchor="middle" font-size="10" fill="#475569">Stiker QR A4 &amp; Pohon EP 5 Level</text>
+            <text x="767" y="98" text-anchor="middle" font-size="10" fill="#6d28d9">Paket Meja Surveior Drive</text>
+
+            <!-- Panah Baris 1 -->
+            <path d="M206,72 L236,72" stroke="#0f4c5c" stroke-width="1.8" fill="none" marker-end="url(#arrFlow)"/>
+            <path d="M424,72 L454,72" stroke="#0f4c5c" stroke-width="1.8" fill="none" marker-end="url(#arrFlow)"/>
+            <path d="M642,72 L672,72" stroke="#0f4c5c" stroke-width="1.8" fill="none" marker-end="url(#arrFlow)"/>
+
+            <!-- Panah Turun dari Step 4 ke Step 5 -->
+            <path d="M767,120 L767,168" stroke="#0f4c5c" stroke-width="1.8" fill="none" marker-end="url(#arrFlow)"/>
+            <text x="776" y="148" font-size="10" font-weight="700" fill="#475569">Monitoring H-30</text>
+
+            <!-- Baris 2: Kanan ke Kiri -->
+            <rect x="674" y="172" width="186" height="98" rx="9" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+            <rect x="674" y="172" width="186" height="24" rx="9" fill="#d97706"/>
+            <text x="767" y="188" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">5. TINJAUAN BERKALA</text>
+            <text x="767" y="213" text-anchor="middle" font-size="10.5" fill="#1e293b">Evaluasi EP 1.2.2 + AI Picker</text>
+            <text x="767" y="230" text-anchor="middle" font-size="10" fill="#475569">Notif H-30 Email / Telegram</text>
+            <text x="767" y="247" text-anchor="middle" font-size="10" fill="#b45309">Tetap Berlaku / Revisi / Tarik</text>
+
+            <rect x="456" y="172" width="186" height="98" rx="9" fill="#ecfeff" stroke="#0d9488" stroke-width="1.6"/>
+            <rect x="456" y="172" width="186" height="24" rx="9" fill="#0d9488"/>
+            <text x="549" y="188" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">6. KOREKSI vs REVISI</text>
+            <text x="549" y="213" text-anchor="middle" font-size="10.5" fill="#1e293b">Mode 1: Koreksi (Tetap Rev)</text>
+            <text x="549" y="230" text-anchor="middle" font-size="10" fill="#475569">Mode 2: Revisi Naik Versi</text>
+            <text x="549" y="247" text-anchor="middle" font-size="10" fill="#0f766e">Jembatan CSV ke Generator</text>
+
+            <rect x="238" y="172" width="186" height="98" rx="9" fill="#fef2f2" stroke="#dc2626" stroke-width="1.6"/>
+            <rect x="238" y="172" width="186" height="24" rx="9" fill="#dc2626"/>
+            <text x="331" y="188" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">7. AUTO-INAKTIF &amp; TARIK</text>
+            <text x="331" y="213" text-anchor="middle" font-size="10.5" fill="#1e293b">Versi Lama → INAKTIF</text>
+            <text x="331" y="230" text-anchor="middle" font-size="10" fill="#475569">Ruangan → PERLU_DITARIK</text>
+            <text x="331" y="247" text-anchor="middle" font-size="10" fill="#b91c1c">Cap Watermark Tidak Berlaku</text>
+
+            <rect x="20" y="172" width="186" height="98" rx="9" fill="#f1f5f9" stroke="#475569" stroke-width="1.6"/>
+            <rect x="20" y="172" width="186" height="24" rx="9" fill="#475569"/>
+            <text x="113" y="188" text-anchor="middle" font-size="11.5" font-weight="800" fill="#ffffff">8. BERITA ACARA &amp; ARSIP</text>
+            <text x="113" y="213" text-anchor="middle" font-size="10.5" fill="#1e293b">Cetak BA Penarikan / Musnah</text>
+            <text x="113" y="230" text-anchor="middle" font-size="10" fill="#475569">Rekap DID &amp; Gap Analysis RTM</text>
+            <text x="113" y="247" text-anchor="middle" font-size="10" fill="#334155">Rollover Tahun Baru (0 MB)</text>
+
+            <!-- Panah Baris 2 (Kanan ke Kiri) -->
+            <path d="M674,221 L644,221" stroke="#b45309" stroke-width="1.8" fill="none" marker-end="url(#arrWarn)"/>
+            <path d="M456,221 L426,221" stroke="#b45309" stroke-width="1.8" fill="none" marker-end="url(#arrWarn)"/>
+            <path d="M238,221 L208,221" stroke="#b45309" stroke-width="1.8" fill="none" marker-end="url(#arrWarn)"/>
+
+            <!-- Panah Siklus Kembali -->
+            <path d="M113,270 L113,306 L440,306 L440,295" stroke="#64748b" stroke-width="1.4" stroke-dasharray="5,4" fill="none"/>
+            <text x="440" y="320" text-anchor="middle" font-size="10.5" font-weight="700" fill="#475569">↺ Siklus Pengendalian Berkelanjutan (PDCA / PDSA &amp; Audit Internal Berkala)</text>
+          </svg>
+          <div class="svg-caption">Gambar 2. Alur Kerja End-to-End Siklus Hidup Pengendalian Dokumen Puskesmas (8 Tahap Terintegrasi)</div>
+        </div>
+
+        <div class="step-block">
+          <div class="step-head"><span class="step-pill">Tahap 1</span><h4>Akses Publik (index.html) &amp; Verifikasi Keabsahan QR Code</h4></div>
+          <ol>
+            <li>Buka halaman utama JDIH Publik di <code>index.html</code>. Pengunjung dapat langsung memfilter dokumen berdasarkan <strong>Tahun</strong>, pil <strong>Bidang/Klaster</strong>, dropdown <strong>Sub-Unit/Program</strong>, jenis dokumen, atau kata kunci.</li>
+            <li>Klik <strong>👁️ Lihat</strong> untuk membaca cepat PDF publik, <strong>🖨️ Cetak</strong> untuk mencetak otomatis lengkap dengan <em>Watermark Salinan Terkendali</em> &amp; <em>QR Code</em> di pojok kanan bawah tiap halaman, atau <strong>⬇️ Unduh</strong> (bila tidak dikunci admin).</li>
+            <li>Bila masyarakat/surveior memindai QR Code pada dokumen cetak menggunakan kamera HP, browser otomatis membuka halaman verifikasi status langsung (<strong>SAH BERLAKU</strong>, <strong>INAKTIF</strong> beserta info revisi pengganti, atau <strong>KADALUARSA</strong>).</li>
+            <li>Untuk pencarian bahasa alami, klik tombol mengambang <strong>✨ AI Cari Dokumen</strong> di pojok kanan bawah layar.</li>
+          </ol>
+        </div>
+
+        <div class="step-block">
+          <div class="step-head"><span class="step-pill">Tahap 2</span><h4>Portal Karyawan (portal.html): Papan Wajib Baca, View Ber-Watermark+QR &amp; Pohon Akreditasi</h4></div>
+          <ol>
+            <li>Klik tombol <strong>🔐 Login</strong> di kanan atas <code>index.html</code> lalu masukkan <strong>Username/NIP</strong> dan <strong>Kata Sandi</strong>. Pegawai otomatis diarahkan ke <code>portal.html</code>.</li>
+            <li><strong>Papan Wajib Baca:</strong> Jika ada dokumen aktif yang ditandai <em>Wajib Konfirmasi Baca</em> oleh Admin, kotak peringatan kuning otomatis muncul di bagian paling atas. Klik <strong>👁️ Baca PDF</strong> untuk mempelajari isinya, lalu klik <strong>✅ Konfirmasi Sudah Baca</strong> agar tercatat sebagai bukti sosialisasi akreditasi.</li>
+            <li><strong>View &amp; Cetak Terkendali:</strong> Seluruh PDF yang dibuka pegawai login di <code>portal.html</code> otomatis ditampilkan dengan <strong>Watermark Salinan Terkendali</strong> (mencantumkan nama, NIP, &amp; waktu akses di pojok kiri bawah) dan <strong>QR Code Verifikasi</strong> (di pojok kanan bawah setiap halaman).</li>
+            <li><strong>Mode Pohon Akreditasi (5 Tingkat):</strong> Klik tab <strong>🏅 Mode Pohon Akreditasi</strong> untuk menelusuri seluruh Bab → Standar → Kriteria → Elemen Penilaian (EP) → Sub-Bukti, mengaktifkan <strong>Mode Telusur Surveior</strong>, atau menyaring celah (<em>Gap Analysis</em>) lalu mencetak bahan RTM.</li>
+          </ol>
+        </div>
+
+        <div class="step-block">
+          <div class="step-head"><span class="step-pill">Tahap 3</span><h4>Unggah Dokumen Baru, Auto-Nomor / OCR, Fallback AI Permendagri &amp; Pemetaan EP (admin.html)</h4></div>
+          <ol>
+            <li>Login sebagai <strong>Admin</strong> atau <strong>Super Admin</strong>, lalu masuk ke <strong>⚙️ Panel Admin</strong> (<code>admin.html</code>) → tab <strong>📑 Kelola Dokumen</strong> → klik <strong>➕ Unggah Dokumen Baru</strong>.</li>
+            <li><strong>Unggah 3 Format (Maks. 5 MB/file):</strong> Masukkan file <strong>CSV Master</strong> (jika ada), <strong>PDF Draf</strong> (sebelum TTD), dan/atau <strong>PDF Sah</strong> (sudah TTD &amp; stempel). Sistem otomatis membaca nomor surat dari CSV atau PDF teks; jika PDF berupa hasil scan gambar, klik tombol <strong>🔍 Pindai Nomor dari Gambar (OCR)</strong>.</li>
+            <li><strong>Penomoran Surat &amp; Fallback AI Permendagri 83/2022:</strong>
+              <ul>
+                <li>Pada prinsipnya gunakan <strong>nomor surat bawaan</strong> yang tertera pada dokumen (klik <strong>Cek</strong> untuk memastikan tidak ganda).</li>
+                <li>Khusus bila dokumen belum memiliki nomor bawaan, klik tombol <strong>🏷️ Fallback AI</strong> → ketik topik dokumen lalu klik <strong>✨ Tanya AI</strong> untuk memilih kode klasifikasi baku <strong>Permendagri No. 83 Tahun 2022</strong> → klik <strong>✅ Buat &amp; Terapkan Nomor Fallback</strong> untuk membentuk nomor berformat <code>{Klasifikasi}/{Nomor Urut}/430.9.3.15/{Tahun}</code>.</li>
+              </ul>
+            </li>
+            <li><strong>Metadata &amp; Keamanan:</strong> Pilih <strong>Bidang/Klaster</strong> (dropdown <strong>Sub-Unit/Program</strong> otomatis menyesuaikan), atur <strong>Klasifikasi Keamanan</strong> (maksimal sesuai plafon akun Admin), pilih <strong>Izinkan Unduh = TIDAK</strong> bila ingin mengunci dokumen hanya untuk View &amp; Cetak Ber-Watermark+QR, serta aktifkan <strong>Wajib Konfirmasi Baca = YA</strong> bila perlu bukti sosialisasi pegawai.</li>
+            <li><strong>Pemetaan Akreditasi:</strong> Centang opsi akreditasi, pilih jenis bukti (<code>R</code>, <code>D</code>, atau <code>R+D</code>), lalu cari kode EP lewat <strong>Smart Picker</strong> (satu dokumen boleh dipetakan ke banyak kode EP sekaligus). Klik <strong>💾 Simpan Dokumen</strong> — sistem otomatis mencatatnya ke <strong>Buku Register</strong> (<code>REG/YYYY/0001</code>).</li>
+          </ol>
+        </div>
+
+        <div class="step-block">
+          <div class="step-head"><span class="step-pill">Tahap 4</span><h4>Dual Mode Pembaruan (Koreksi vs Revisi), Jembatan Generator CSV &amp; Quick Status</h4></div>
+          <ul>
+            <li><strong>Mode 1 — ✏️ Koreksi / Replace (Tanpa Naik Revisi):</strong> Gunakan untuk meralat salah ketik metadata atau menimpa berkas yang salah unggah pada nomor revisi yang sama. File lama yang tertimpa otomatis diamankan di folder <code>90_KARANTINA_REPLACE</code>.</li>
+            <li><strong>Mode 2 — 🔄 Revisi Versi Baru (Naik Revisi):</strong> Gunakan saat isi dokumen diperbarui (misal Rev. 00 → Rev. 01). Di bagian atas modal tersedia <strong>⚡ Alur Cepat Revisi dengan Generator</strong> (1 klik unduh CSV lama → buka Generator SOP/KAP/KAK/Regulasi → unggah kembali CSV &amp; PDF baru). Begitu versi baru berstatus AKTIF, versi lama otomatis berubah menjadi <strong>INAKTIF</strong> dan seluruh salinan fisiknya di ruangan otomatis ditandai <strong>🚨 PERLU DITARIK</strong>.</li>
+            <li><strong>📌 Status Cepat (Quick Status):</strong> Mengubah status dokumen (Aktif / Draf / Inaktif / Kadaluarsa) tanpa perlu mengunggah berkas baru, langsung menyinkronkan keamanan Drive, pin arsip, dan status penarikan fisik.</li>
+          </ul>
+        </div>
+
+        <div class="step-block">
+          <div class="step-head"><span class="step-pill">Tahap 5</span><h4>Tab 🗂️ Kendali &amp; Register: Tinjauan Berkala, Distribusi Fisik Ruangan &amp; Buku Register</h4></div>
+          <ol>
+            <li><strong>1. Tinjauan Berkala (EP 1.2.2):</strong> Klik tombol <strong>📅 Tinjau</strong> pada baris dokumen atau klik <strong>➕ Catat Tinjauan Berkala</strong> (tersedia <strong>✨ Asisten AI Pencari Dokumen</strong> yang langsung memilihkan file ke dropdown). Pilih hasil: <em>Tetap Berlaku</em> (otomatis memperpanjang tanggal masa berlaku), <em>Perlu Revisi</em>, atau <em>Ditarik/Inaktif</em>. Cetak rekapnya lewat <strong>🖨️ Cetak Rekap (A4)</strong>.</li>
+            <li><strong>2. Distribusi &amp; Penarikan Fisik Ruangan:</strong> Klik tombol <strong>📍 Fisik</strong> pada baris dokumen atau klik <strong>➕ Catat Distribusi Ruangan</strong> (juga dilengkapi Asisten AI Pencari Dokumen) → centang ruangan penerima (UGD, Poli Umum, KIA, Farmasi, Lab, Pustu, dll.) beserta jumlah eksemplar. Jika dokumen direvisi/inaktif, daftar ruangan pemegang versi lama otomatis menyala merah <strong>🚨 PERLU DITARIK</strong> → centang barisnya → klik <strong>✅ Tandai Sudah Ditarik</strong> dan <strong>📜 Cetak BA Penarikan Fisik</strong>.</li>
+            <li><strong>3. Buku Register Dokumen:</strong> Menampilkan seluruh registrasi berurutan (<code>REG/YYYY/0001</code>) dengan lencana sumber nomor (<code>Bawaan</code> vs <code>Fallback Sistem</code>). Klik <strong>🔄 Sinkronkan Register</strong> bila perlu menyamakan dokumen lama, lalu ekspor CSV atau <strong>🖨️ Cetak Buku Register</strong>.</li>
+          </ol>
+        </div>
+
+        <div class="step-block">
+          <div class="step-head"><span class="step-pill">Tahap 6</span><h4>Paket Meja Surveior, Matriks Kepatuhan Baca, DID, Stiker QR Massal &amp; Berita Acara</h4></div>
+          <ul>
+            <li><strong>📁 Tab Meja Surveior:</strong> Pilih lingkup Bab (lengkap atau per Bab) dan mode penyusunan: <strong>⚡ Shortcut Pintas (0 MB)</strong> untuk hemat kuota atau <strong>📦 Salinan Paket Survei</strong> agar 1 tautan Read-Only langsung terbuka bagi Surveior LPA tanpa login internal. Klik <strong>🚀 Bangun Paket Meja Surveior</strong> → sistem membentuk folder <code>BAB › Standar › Kriteria › EP</code> beserta file <code>00_DAFTAR_ISI</code> Spreadsheet di Google Drive.</li>
+            <li><strong>📋 Tab Kepatuhan Baca:</strong> Memantau persentase konfirmasi baca per dokumen maupun per pegawai lengkap dengan progress bar, ekspor CSV, dan tombol <strong>🖨️ Cetak Bukti Sosialisasi</strong>.</li>
+            <li><strong>🖨️ Tab DID, Stiker QR &amp; BA:</strong> (1) Cetak/CSV Daftar Induk Dokumen per Bidang/Klaster &amp; Sub-Unit; (2) Pilih banyak dokumen aktif untuk <strong>Cetak Lembar Stiker QR Massal A4 (12 atau 16 stiker/halaman)</strong> untuk ditempel di ordner/dinding ruangan; (3) Pilih dokumen Inaktif/Kadaluarsa/Sampah untuk <strong>Cetak Berita Acara Penarikan atau Pemusnahan</strong> siap tanda tangan.</li>
+          </ul>
+        </div>
+
+        <div class="step-block">
+          <div class="step-head"><span class="step-pill">Tahap 7</span><h4>Operasional Khusus Super Admin: Rollover Tahunan, Multi-Standar, Bidang/Unit, Impor CSV &amp; Multi-Drive</h4></div>
+          <ol>
+            <li><strong>👥 Impor Pegawai Massal CSV:</strong> Di tab Pengguna, klik <strong>📥 Impor Pegawai Massal (CSV)</strong> → unduh template CSV → isi data hingga 300 pegawai sekaligus → unggah (NIP yang sudah terdaftar otomatis dilewati aman).</li>
+            <li><strong>🏛️ Bidang &amp; Sub-Unit Dinamis:</strong> Kelola Level 1 &amp; Level 2, ubah label <code>Klaster</code> ↔ <code>Bidang</code> (otomatis memperbarui seluruh filter, modal, Pohon Akreditasi, AI, dan kop DID), atau buat versi struktur baru untuk tahun mendatang.</li>
+            <li><strong>📜 Standar Akreditasi &amp; Crosswalk:</strong> Impor CSV standar akreditasi baru bila regulasi Kemenkes berubah dan isi tabel <strong>Crosswalk</strong> agar kode EP lama otomatis dipetakan ke kode baru saat Rollover.</li>
+            <li><strong>📅 Rollover Tahun Baru (0 MB):</strong> Di tab <strong>Tahun &amp; Rollover</strong>, pilih tahun sumber, tahun tujuan, standar akreditasi, dan struktur unit → klik <strong>🔍 Pratinjau</strong> → <strong>✅ Eksekusi Replikasi</strong>.</li>
+            <li><strong>💚 Kesehatan Sistem (Notifikasi H-30 &amp; Multi-Drive Sharding):</strong> Aktifkan peringatan otomatis H-30 ke Email PJ Mutu / Bot Telegram, serta tambahkan folder Google Drive kedua (bagikan akses <strong>Editor</strong> ke email sistem → klik <strong>🔍 Tes Koneksi</strong> → <strong>💾 Simpan Drive Shard</strong>).</li>
+          </ol>
+
+          <!-- SVG 3: ROLLOVER 0 MB & MULTI-STANDAR / MULTI-STRUKTUR -->
+          <div class="svg-box" style="margin-bottom:0;">
+            <svg viewBox="0 0 880 185" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Diagram Alur Rollover Tahunan 0 MB dan Crosswalk Multi-Standar">
+              <defs>
+                <marker id="arrRo" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                  <path d="M0,1 L8,4 L0,7 Z" fill="#0d9488"/>
+                </marker>
+              </defs>
+              <rect x="0" y="0" width="880" height="185" rx="8" fill="#f8fafc"/>
+
+              <rect x="18" y="34" width="188" height="114" rx="9" fill="#ffffff" stroke="#475569" stroke-width="1.6"/>
+              <text x="112" y="58" text-anchor="middle" font-size="12" font-weight="800" fill="#0f172a">DB_DOKUMEN_2026</text>
+              <text x="112" y="78" text-anchor="middle" font-size="10.5" fill="#475569">Dokumen Aktif, Draf,</text>
+              <text x="112" y="94" text-anchor="middle" font-size="10.5" fill="#475569">Inaktif &amp; Kadaluarsa</text>
+              <rect x="44" y="110" width="136" height="22" rx="11" fill="#e2e8f0"/>
+              <text x="112" y="125" text-anchor="middle" font-size="10" font-weight="700" fill="#334155">🔒 ARSIP_TERKUNCI</text>
+
+              <rect x="238" y="34" width="188" height="114" rx="9" fill="#fffbeb" stroke="#d97706" stroke-width="1.6"/>
+              <text x="332" y="58" text-anchor="middle" font-size="12" font-weight="800" fill="#92400e">FILTER OTOMATIS</text>
+              <text x="332" y="80" text-anchor="middle" font-size="10.5" fill="#15803d">✓ Bawa Dokumen AKTIF</text>
+              <text x="332" y="98" text-anchor="middle" font-size="10.5" fill="#b91c1c">✗ Saring Kadaluarsa &lt; 1 Jan</text>
+              <text x="332" y="116" text-anchor="middle" font-size="10.5" fill="#b91c1c">✗ Saring Inaktif &amp; Sampah</text>
+
+              <rect x="458" y="34" width="188" height="114" rx="9" fill="#f5f3ff" stroke="#7c3aed" stroke-width="1.6"/>
+              <text x="552" y="58" text-anchor="middle" font-size="12" font-weight="800" fill="#5b21b6">ADAPTASI KEBIJAKAN</text>
+              <text x="552" y="80" text-anchor="middle" font-size="10.5" fill="#4c1d95">Padanan Crosswalk EP Baru</text>
+              <text x="552" y="98" text-anchor="middle" font-size="10.5" fill="#4c1d95">Pilih Struktur Klaster/Bidang</text>
+              <text x="552" y="116" text-anchor="middle" font-size="10" fill="#6d28d9">Auto-Register Buku Tahun Baru</text>
+
+              <rect x="678" y="34" width="184" height="114" rx="9" fill="#ecfdf5" stroke="#0d9488" stroke-width="2"/>
+              <text x="770" y="58" text-anchor="middle" font-size="12" font-weight="800" fill="#065f46">DB_DOKUMEN_2027</text>
+              <text x="770" y="80" text-anchor="middle" font-size="10.5" fill="#047857">Tambahan Drive: 0 MB</text>
+              <text x="770" y="98" text-anchor="middle" font-size="10.5" fill="#047857">Reference Guard Aktif</text>
+              <rect x="702" y="110" width="136" height="22" rx="11" fill="#10b981"/>
+              <text x="770" y="125" text-anchor="middle" font-size="10" font-weight="700" fill="#ffffff">✅ TAHUN AKTIF</text>
+
+              <path d="M206,91 L236,91" stroke="#0d9488" stroke-width="2" fill="none" marker-end="url(#arrRo)"/>
+              <path d="M426,91 L456,91" stroke="#0d9488" stroke-width="2" fill="none" marker-end="url(#arrRo)"/>
+              <path d="M646,91 L676,91" stroke="#0d9488" stroke-width="2" fill="none" marker-end="url(#arrRo)"/>
+            </svg>
+            <div class="svg-caption">Gambar 3. Mekanisme Replikasi / Rollover Database Tahunan Tanpa Duplikasi Berkas Drive (0 MB)</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 6 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-6">
+        <div class="sec-head">
+          <span class="sec-badge">6</span>
+          <h2>Batasan Penggunaan</h2>
+        </div>
+        <ul>
+          <li><strong>Batas Ukuran Unggahan Berkas:</strong> Maksimal <strong>5 MB per file</strong> (CSV Master, PDF Draf, dan PDF Sah masing-masing maks. 5 MB). PDF hasil scan yang terlalu besar disarankan dikompres terlebih dahulu pada resolusi 150 DPI agar tajam sekaligus ringan saat streaming.</li>
+          <li><strong>Format Berkas yang Diterima:</strong> Hanya berkas <code>.csv</code> (untuk slot CSV Master &amp; impor massal) dan <code>.pdf</code> (untuk slot PDF Draf &amp; PDF Sah).</li>
+          <li><strong>Batas Impor Massal CSV Sekali Jalan:</strong> Impor Akun Pegawai dibatasi maksimal <strong>300 baris</strong> per unggah; Impor Klasifikasi Surat Permendagri maksimal <strong>5.000 baris</strong> per unggah.</li>
+          <li><strong>Plafon Kewenangan Admin Biasa:</strong> Admin Biasa hanya dapat membuat, mengoreksi, merevisi, meninjau, mengubah status, atau menghapus dokumen dengan klasifikasi keamanan maksimal setara kolom <code>level_akses</code> miliknya. Dokumen berklasifikasi lebih tinggi hanya dapat dikelola oleh Super Admin.</li>
+          <li><strong>Kunci Arsip Tahun Terkunci:</strong> Database tahun berstatus <code>ARSIP_TERKUNCI</code> bersifat <em>Read-Only</em>. Seluruh aksi ubah, tambah, tinjau, distribusi, dan hapus ditolak server sampai Super Admin membuka kunci sementara di tab <strong>📅 Tahun &amp; Rollover</strong>.</li>
+          <li><strong>Kewenangan AI Assistant (Strictly Read-Only):</strong> Seluruh fitur AI (Pencari Dokumen, AI Modal Tinjauan/Distribusi, &amp; AI Kode Permendagri) hanya membaca metadata yang sah diakses pengguna dan <strong>tidak pernah</strong> memiliki izin menulis, mengubah, atau menghapus data database maupun file Drive.</li>
+        </ul>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 7 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-7">
+        <div class="sec-head">
+          <span class="sec-badge">7</span>
+          <h2>Keamanan Aplikasi</h2>
+        </div>
+        <div class="grid-2">
+          <div class="sub-box">
+            <div class="sub-box-title">🔐 Autentikasi SHA-256 + Salt &amp; Anti Brute-Force</div>
+            <p style="margin-bottom:0;">Kata sandi pengguna tidak pernah disimpan sebagai teks polos—seluruhnya di-<em>hash</em> menggunakan <strong>SHA-256 + 16 karakter Salt acak</strong>. Sesi token berlaku 6 jam di <code>CacheService</code>, serta akun otomatis terkunci sementara 15 menit setelah 5 kali salah sandi berturut-turut.</p>
+          </div>
+          <div class="sub-box">
+            <div class="sub-box-title">🗂️ Segregasi Folder Drive Publik vs Privat</div>
+            <p style="margin-bottom:0;">Hanya dokumen <strong>BIASA + AKTIF + Boleh Unduh</strong> yang memperoleh izin berbagi publik Google Drive. Dokumen <strong>TERBATAS, RAHASIA, SANGAT RAHASIA, DRAF, INAKTIF, KADALUARSA</strong>, maupun dokumen <em>Kunci Unduh</em> disimpan pada folder privat dan dialirkan aman (<em>streaming Base64</em>) setelah verifikasi RBAC server.</p>
+          </div>
+          <div class="sub-box">
+            <div class="sub-box-title">🛡️ Perlindungan Dokumen Cetak (Watermark + QR)</div>
+            <p style="margin-bottom:0;">View Ber-Watermark dan Cetak Langsung merender halaman via PDF.js dan menanamkan langsung <strong>Watermark Salinan Terkendali</strong> (nama, NIP, waktu cetak), cap status diagonal untuk dokumen tidak berlaku, serta <strong>QR Code Verifikasi</strong> di pojok kanan bawah setiap halaman.</p>
+          </div>
+          <div class="sub-box">
+            <div class="sub-box-title">🧾 Jejak Audit, Karantina &amp; Reference Guard</div>
+            <p style="margin-bottom:0;">Setiap login, unggah, koreksi, revisi, perubahan status, unduh privat, tinjauan berkala, hingga hapus permanen dicatat pada <code>Audit_Log_Dokumen</code> &amp; <code>Audit_Log_Global</code>. File tertimpa masuk Karantina, hapus reguler memakai Soft Delete, dan <strong>Reference Guard</strong> mencegah terhapusnya file Drive yang masih direferensikan tahun lain.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 8 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-8">
+        <div class="sec-head">
+          <span class="sec-badge">8</span>
+          <h2>Disclaimer (Sanggahan &amp; Tanggung Jawab Profesional)</h2>
+        </div>
+        <div class="callout warn">
+          <strong>⚠️ PERHATIAN PENTING: VERIFIKASI PENGENDALIAN DOKUMEN &amp; PENGGUNAAN AI</strong>
+          <ul style="margin-top:8px;margin-bottom:0;">
+            <li><strong>Keabsahan Dokumen Tetap pada Pengesahan Resmi:</strong> Status <em>AKTIF</em> pada aplikasi didasarkan pada input dan verifikasi Admin/PJ Pengendali Dokumen. Dokumen baru sah digunakan di ruang pelayanan setelah berkas <code>PDF Sah</code> yang ditandatangani Kepala Puskesmas dan berstempel resmi diunggah.</li>
+            <li><strong>AI Bersifat Asisten Rekomendasi:</strong> Saran dokumen pada AI Pencari, AI Modal Tinjauan/Distribusi, maupun rekomendasi Kode Klasifikasi Surat Permendagri 83/2022 wajib diperiksa ulang kesesuaiannya oleh Admin dengan Peraturan Bupati/Tata Naskah Dinas setempat sebelum diterapkan.</li>
+            <li><strong>Kepatuhan Pemilahan Klasifikasi &amp; Paket Surveior:</strong> Admin dan Super Admin bertanggung jawab penuh menentukan klasifikasi dokumen (<em>Biasa / Terbatas / Rahasia / Sangat Rahasia</em>) serta memastikan dokumen rahasia tidak disertakan dalam tautan publik maupun Paket Meja Surveior tanpa persetujuan pimpinan.</li>
+            <li><strong>Tanggung Jawab Operasional:</strong> Aplikasi disediakan sebagaimana adanya (<em>as is</em>). Seluruh kelengkapan bukti telusur akreditasi, penarikan salinan cetak di lapangan, dan keamanan akun Google pemilik Drive sepenuhnya menjadi tanggung jawab instansi pengguna.</li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 9 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-9">
+        <div class="sec-head">
+          <span class="sec-badge">9</span>
+          <h2>FAQ (Pertanyaan yang Sering Diajukan) &amp; Kontak Bantuan</h2>
+        </div>
+
+        <details class="faq-item" open>
+          <summary>1. Apa perbedaan Mode 1 (✏️ Koreksi / Replace) dan Mode 2 (🔄 Revisi Versi Baru)?</summary>
+          <div class="faq-body">
+            <strong>Mode 1 (Koreksi)</strong> digunakan bila terjadi salah ketik metadata, salah unggah file, atau perubahan redaksional minor tanpa menaikkan nomor revisi (file lama otomatis diamankan ke Karantina). <strong>Mode 2 (Revisi)</strong> digunakan saat kebijakan/SOP berubah secara substantif sehingga naik revisi (misal Rev. 00 → Rev. 01); versi lama tetap tersimpan rapi sebagai arsip berstatus <strong>INAKTIF</strong> dan salinan fisiknya di ruangan otomatis ditandai <strong>PERLU_DITARIK</strong>.
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>2. Kapan saya harus menggunakan tombol 🏷️ Fallback AI Permendagri pada kolom Nomor Surat?</summary>
+          <div class="faq-body">
+            Hanya apabila dokumen yang diunggah <strong>memang belum memiliki nomor surat bawaan</strong>. Jika dokumen sudah memiliki nomor surat resmi di naskah/kopnya, cukup gunakan nomor bawaan tersebut—Buku Register tetap otomatis memberikan nomor urut registrasi (<code>REG/YYYY/0001</code>) dan menandainya sebagai <code>Bawaan</code>.
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>3. Mengapa tombol "Unduh PDF" hilang pada beberapa dokumen tertentu?</summary>
+          <div class="faq-body">
+            Ada 3 penyebab sah: (1) Admin mengaktifkan opsi <strong>Izinkan Unduh = TIDAK</strong> (Kunci Cetak Saja), (2) Klasifikasi dokumen adalah <strong>RAHASIA / SANGAT RAHASIA</strong>, atau (3) Status dokumen sudah <strong>INAKTIF / KADALUARSA</strong>. Pengguna tetap dapat membacanya melalui View Ber-Watermark + QR atau mencetak salinan terkendali.
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>4. Pada Paket Meja Surveior, kapan memilih Mode Shortcut (0 MB) dan kapan Mode Salinan?</summary>
+          <div class="faq-body">
+            Pilih <strong>⚡ Shortcut (0 MB)</strong> jika mayoritas dokumen berklasifikasi <em>BIASA</em> atau Anda mengundang email surveior ke folder privat Drive. Pilih <strong>📦 Salinan Paket Survei</strong> saat survei daring LPA jika banyak dokumen berklasifikasi <em>TERBATAS</em> dan Anda ingin membagikan <strong>satu tautan Read-Only</strong> yang langsung terbuka semua isinya tanpa surveior harus login akun internal (setelah survei selesai, cukup klik <strong>🗑️ Hapus Paket</strong>—dokumen asli di JDIH tetap utuh).
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>5. Bagaimana cara menambah ruang penyimpanan Google Drive kedua (Multi-Drive Sharding)?</summary>
+          <div class="faq-body">
+            Buka tab <strong>💚 Kesehatan Sistem</strong> (Super Admin) → salin <strong>Email Sistem</strong> → buat folder baru (misal <code>JDIH_STORAGE_2</code>) di akun Google ke-2 lalu bagikan (<em>Share</em>) dengan hak akses <strong>Editor</strong> ke Email Sistem tersebut → tempel URL foldernya pada form Multi-Drive Storage → klik <strong>🔍 Tes Koneksi &amp; Izin Editor</strong> → klik <strong>💾 Simpan Drive Shard</strong>. Untuk akun Gmail pribadi 15 GB, lakukan <em>Transfer Ownership</em> berkala ke akun ke-2 agar beban kuota benar-benar berpindah ke akun baru.
+          </div>
+        </details>
+
+        <details class="faq-item">
+          <summary>6. Bagaimana jika seluruh Super Admin lupa kata sandi atau username?</summary>
+          <div class="faq-body">
+            Selama memegang akun Google pemilik Drive/Apps Script, sistem tidak pernah terkunci permanen. Username dapat dilihat pada file <code>DB_MASTER_CORE_JDIH</code> sheet <code>Users</code>, sedangkan sandi dapat dipulihkan langsung dengan menjalankan fungsi <code>resetDaruratSuperAdmin()</code> di editor Google Apps Script (rincian langkah tersedia pada <strong>Bab 11 bagian C</strong>).
+          </div>
+        </details>
+
+        <div class="contact-banner">
+          <div style="font-weight:800;font-size:14.5px;color:var(--primary);margin-bottom:6px;">💬 Masih Ada Pertanyaan atau Kendala Teknis?</div>
+          <p style="margin-bottom:10px;font-size:13.5px;">Hubungi pengembang secara langsung untuk pertanyaan seputar implementasi JDIH &amp; Pengendalian Dokumen Puskesmas, integrasi generator CSV, penambahan standar/klasifikasi, atau masukan pengembangan:</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <a href="https://wa.me/6288809999079" target="_blank" rel="noopener" class="btn btn-wa">📱 WhatsApp Anwar Hidayat (088809999079)</a>
+            <a href="mailto:sip.puskesmas.jambesari@gmail.com" class="btn btn-outline">✉️ sip.puskesmas.jambesari@gmail.com</a>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 10 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-10">
+        <div class="sec-head">
+          <span class="sec-badge">10</span>
+          <h2>Privacy Policy (Kebijakan Privasi)</h2>
+        </div>
+        <ol>
+          <li><strong>Kepemilikan &amp; Lokasi Penyimpanan Data:</strong> Seluruh metadata dokumen, data akun pegawai, log audit, catatan tinjauan berkala, distribusi fisik, Buku Register, serta file PDF/CSV disimpan sepenuhnya pada <strong>Google Drive dan Google Sheets milik instansi</strong> sendiri. Pengembang maupun pihak ketiga tidak memiliki akses terhadap database instansi.</li>
+          <li><strong>Penyimpanan Lokal Browser (Cache &amp; Sesi):</strong> Aplikasi menyimpan token sesi sementara pada <code>sessionStorage</code> (otomatis terhapus saat keluar/tutup tab) serta cache katalog referensi, standar akreditasi, struktur unit, dan daftar Permendagri di <code>localStorage</code> untuk mempercepat waktu muat halaman.</li>
+          <li><strong>Pemrosesan Fitur Asisten AI (Opsional &amp; Minim Data):</strong> Data hanya dikirim melalui proxy Cloudflare Workers ke penyedia AI apabila pengguna menekan tombol cari/tanya AI. Payload yang dikirim terbatas pada <strong>kueri pencarian dan metadata ringkas</strong> (nomor, judul, bidang/klaster, kode EP)—<strong>isi file PDF/CSV tidak pernah dikirim ke server AI</strong> dan tidak disimpan permanen di proxy.</li>
+          <li><strong>Kepatuhan UU PDP (Perlindungan Data Pasien):</strong> Pengelola dokumen dilarang mengunggah dokumen yang memuat data pribadi pasien yang dapat diidentifikasi (Nama Pasien, NIK, Nomor Rekam Medis, foto klinis identitas pasien) ke klasifikasi <strong>BIASA (Publik)</strong> maupun memasukkannya ke kueri AI.</li>
+          <li><strong>Transparansi Pembaruan:</strong> Perubahan kebijakan privasi dan peningkatan standar keamanan akan diinformasikan melalui pembaruan versi pada halaman dokumentasi ini.</li>
+        </ol>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- BAB 11 -->
+      <!-- ================================================================ -->
+      <section class="sec-card" id="bab-11">
+        <div class="sec-head">
+          <span class="sec-badge">11</span>
+          <h2>Referensi Teknis, Skema CSV, Pemulihan Darurat &amp; Ringkasan Versi</h2>
+        </div>
+
+        <h3>A. Matriks Klasifikasi Keamanan &amp; Hak Akses</h3>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Klasifikasi</th>
+                <th>JDIH Publik</th>
+                <th>Karyawan Login</th>
+                <th>Lokasi Drive</th>
+                <th>Mode Akses &amp; Unduh</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="tag tag-green">BIASA</span></td>
+                <td>Tampil (jika AKTIF)</td>
+                <td>Tampil penuh</td>
+                <td><code>00_JDIH_PUBLIK</code></td>
+                <td>Publik: Fast Preview / Unduh (bila diizinkan). Karyawan: Watermark + QR.</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-blue">TERBATAS</span></td>
+                <td>Disembunyikan</td>
+                <td>Tampil (min. akses TERBATAS)</td>
+                <td><code>03_PDF_SAH_PRIVAT</code></td>
+                <td>Streaming aman PDF.js + Watermark + QR (unduh sesuai opsi Admin).</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-amber">RAHASIA</span></td>
+                <td>Disembunyikan</td>
+                <td>Hanya level RAHASIA / Akses Khusus</td>
+                <td><code>03_PDF_SAH_PRIVAT</code></td>
+                <td>Streaming privat + Cap Diagonal + QR. Unduh dikunci default.</td>
+              </tr>
+              <tr>
+                <td><span class="tag tag-red">SANGAT_RAHASIA</span></td>
+                <td>Disembunyikan</td>
+                <td>Hanya SANGAT_RAHASIA / Super Admin</td>
+                <td><code>03_PDF_SAH_PRIVAT</code></td>
+                <td>Streaming ketat + Audit Log penuh + Cap Diagonal + QR. Unduh dikunci.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>B. Skema Template CSV Impor Massal (Otomatis Mendukung Koma <code>,</code> &amp; Titik Koma <code>;</code>)</h3>
+        <div class="table-wrap">
+          <table class="doc-table">
+            <thead>
+              <tr>
+                <th>Modul Impor CSV</th>
+                <th>Lokasi Menu (Super Admin)</th>
+                <th>Header Kolom Wajib</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Impor Pegawai Massal</strong></td>
+                <td>Tab <code>👥 Pengguna</code></td>
+                <td><code>username_nip, nama_lengkap, jabatan, klaster_unit, role, level_akses, password</code></td>
+              </tr>
+              <tr>
+                <td><strong>Standar Akreditasi Baru</strong></td>
+                <td>Tab <code>📜 Standar &amp; Crosswalk</code></td>
+                <td><code>node_code, parent_code, level, sort_order, judul_ringkas, uraian_lengkap, metode_rdows, klaster_rekomendasi</code></td>
+              </tr>
+              <tr>
+                <td><strong>Crosswalk Antar-Standar</strong></td>
+                <td>Tab <code>📜 Standar &amp; Crosswalk</code></td>
+                <td><code>from_standard_id, from_code, to_standard_id, to_code, catatan_padanan</code></td>
+              </tr>
+              <tr>
+                <td><strong>Klasifikasi Permendagri</strong></td>
+                <td>Tab <code>⚙️ Referensi</code></td>
+                <td><code>kode, uraian, kelompok, kata_kunci</code></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>C. Prosedur Pemulihan Darurat Akun Super Admin</h3>
+        <div class="callout success">
+          <strong>🔑 Jika Semua Super Admin Lupa Username atau Kata Sandi:</strong>
+          <ol style="margin-top:6px;margin-bottom:0;">
+            <li><strong>Cek Username:</strong> Login ke Google Drive akun pemilik → buka <code>JDIH_PENGENDALIAN_DOKUMEN_PUSKESMAS / 01_DATABASE / DB_MASTER_CORE_JDIH</code> → sheet <code>Users</code> → lihat kolom <code>username_nip</code> pada baris ber-role <code>SUPER_ADMIN</code>.</li>
+            <li><strong>Reset Sandi Darurat:</strong> Buka proyek Apps Script (<code>script.google.com</code>) → jalankan fungsi <code>resetDaruratSuperAdmin()</code> di file <code>Auth.gs</code> → baca sandi sementara pada <strong>Log Eksekusi</strong> (otomatis mengaktifkan akun &amp; menghapus kunci brute-force).</li>
+            <li>Login ke <code>admin.html</code> menggunakan sandi sementara tersebut, lalu segera klik tombol <strong>🔑 Sandi</strong> di pojok kanan atas untuk menetapkan kata sandi pribadi baru.</li>
+          </ol>
+        </div>
+
+        <h3>D. Rekomendasi Perangkat &amp; Ringkasan Kapabilitas v3.2</h3>
+        <div class="grid-2">
+          <div class="sub-box">
+            <div class="sub-box-title">💻 Rekomendasi Lingkungan Kerja</div>
+            <ul style="margin-bottom:0;">
+              <li><strong>Browser:</strong> Google Chrome atau Microsoft Edge versi terbaru untuk rendering PDF.js cepat dan hasil cetak A4/F4 presisi.</li>
+              <li><strong>Opsi Cetak Presisi:</strong> Saat mencetak DID, Stiker QR, Berita Acara, atau PDF ber-Watermark+QR, pastikan opsi <em>Background graphics</em> aktif dan <em>Scale: Default (100%)</em>.</li>
+              <li><strong>Kompresi Scan PDF:</strong> Gunakan resolusi 150 DPI hitam-putih/abu-abu agar berkas &lt; 2 MB sehingga pratinjau cepat di HP maupun laptop.</li>
+            </ul>
+          </div>
+          <div class="sub-box">
+            <div class="sub-box-title">🚀 Ringkasan Evolusi Fitur v1.0 → v3.2</div>
+            <ul style="margin-bottom:0;">
+              <li><strong>v2.0:</strong> Plafon keamanan Admin, Kunci Unduh total, Quick Status + Pin, Struktur Bidang/Klaster &amp; Sub-Unit dinamis, serta Multi-Drive Sharding.</li>
+              <li><strong>v3.0:</strong> Watermark + QR Code di pojok kanan bawah tiap halaman, Papan Wajib Baca &amp; Matriks Kepatuhan, Stiker QR Massal A4, Berita Acara, Gap Analysis RTM, Impor Pegawai CSV, Crosswalk UI &amp; Notifikasi H-30 Email/Telegram.</li>
+              <li><strong>v3.1–v3.2:</strong> Tinjauan Berkala EP 1.2.2 + AI Picker, Distribusi &amp; Penarikan Fisik Ruangan + AI Picker, Buku Register, Paket Meja Surveior Drive, serta Fallback Penomoran Permendagri 83/2022 (<code>{Klasifikasi}/{NoUrut}/430.9.3.15/{Tahun}</code>) + AI Pencari Kode.</li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <footer class="doc-footer">
+    <strong>UPTD Puskesmas Jambesari — Dinas Kesehatan Kabupaten Bondowoso</strong><br>
+    Dokumentasi Resmi Sistem JDIH &amp; Pengendalian Dokumen Puskesmas v3.2 • Kontak: <a href="https://wa.me/6288809999079" target="_blank" rel="noopener">088809999079</a> / <a href="mailto:sip.puskesmas.jambesari@gmail.com">sip.puskesmas.jambesari@gmail.com</a><br>
+    <a href="https://puskesmasjambesari.github.io/home/">Portal Home</a> • <a href="./index.html">JDIH Publik</a> • <a href="./portal.html">Portal Karyawan</a> • <a href="./admin.html">Panel Admin</a> • Dikembangkan oleh Anwar Hidayat
+  </footer>
+
+  <script>
+    // Scroll-Spy otomatis menyorot bab aktif di Daftar Isi kiri
+    (function () {
+      const links = Array.from(document.querySelectorAll('#tocList .toc-link'));
+      const sections = links
+        .map(function (a) { return document.querySelector(a.getAttribute('href')); })
+        .filter(Boolean);
+
+      if (!('IntersectionObserver' in window) || sections.length === 0) return;
+
+      const observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          const id = '#' + entry.target.id;
+          links.forEach(function (a) {
+            a.classList.toggle('active', a.getAttribute('href') === id);
+          });
+        });
+      }, { rootMargin: '-18% 0px -70% 0px', threshold: 0.01 });
+
+      sections.forEach(function (s) { observer.observe(s); });
+    })();
+  </script>
+</body>
+</html>
