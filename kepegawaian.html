@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kepegawaian Saya — Portal SDM &amp; JDIH Puskesmas</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="shortcut icon" href="./favicon.svg">
+  <meta name="theme-color" content="#0f4c5c">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/viewer.css">
+  <link rel="stylesheet" href="./css/v3-extras.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="brand-logo">SDM</div>
+        <div>
+          <div class="brand-title" id="hrBrandTitle">Kepegawaian Saya</div>
+          <div class="brand-sub" id="hrUserSub">Memverifikasi sesi karyawan...</div>
+        </div>
+      </div>
+      <div class="topbar-actions" id="hrTopbarActions">
+        <a href="./portal.html" class="btn btn-ghost-light btn-sm">📂 Portal Dokumen</a>
+        <a href="./data-dasar.html" class="btn btn-ghost-light btn-sm">🏥 Data Dasar</a>
+        <a href="./admin.html" id="hrBtnAdmin" class="btn btn-warning btn-sm hidden">⚙️ Panel Pengelola</a>
+        <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
+        <button type="button" id="btnHrChangePwd" class="btn btn-ghost-light btn-sm">🔑 Sandi</button>
+        <button type="button" id="btnHrLogout" class="btn btn-danger btn-sm">🚪 Keluar</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <div id="portalHrRoot"></div>
+  </main>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/auth.js"></script>
+  <script src="./js/sso-bridge.js"></script>
+  <script src="./js/portal-hr.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      const U = JDIH.Utils;
+
+      if (!JDIH.Auth.getToken()) {
+        window.location.href = './index.html?needLogin=1';
+        return;
+      }
+
+      document.getElementById('btnHrChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
+      document.getElementById('btnHrLogout').addEventListener('click', function () {
+        JDIH.Auth.logout('./index.html');
+      });
+
+      U.setLoading(true, 'Memverifikasi sesi akun terpadu...');
+      try {
+        const meRes = await JDIH.API.call('me', {});
+        if (meRes && meRes.user) {
+          JDIH.Auth.syncVerifiedUser(meRes.user);
+        }
+        const u = JDIH.Auth.getUser();
+        document.getElementById('hrBrandTitle').textContent = (JDIH.CONFIG.INSTANSI_NAMA || 'Puskesmas') + ' — Kepegawaian Saya';
+        document.getElementById('hrUserSub').textContent =
+          (u ? (u.nama_lengkap + ' (' + u.username_nip + ') • ' + (u.jabatan || u.role)) : 'Karyawan');
+
+        if (JDIH.Auth.canOpenAdminPanel()) {
+          document.getElementById('hrBtnAdmin').classList.remove('hidden');
+        }
+        JDIH.Ecosystem.mountAppSwitcher(document.getElementById('hrTopbarActions'));
+
+        U.setLoading(false);
+        const initTab = U.getUrlParam('tab') || 'files';
+        await JDIH.PortalHR.mount(document.getElementById('portalHrRoot'), initTab);
+      } catch (err) {
+        U.setLoading(false);
+        if (err.code === 401) {
+          window.location.href = './index.html?needLogin=1';
+          return;
+        }
+        U.showToast(err.message || 'Gagal memuat ruang kepegawaian.', 'error');
+      }
+    });
+  </script>
+</body>
+</html>
