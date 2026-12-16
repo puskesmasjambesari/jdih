@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Profil &amp; Data Dasar Puskesmas — JDIH Puskesmas</title>
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <link rel="shortcut icon" href="./favicon.svg">
+  <meta name="theme-color" content="#0f4c5c">
+  <link rel="stylesheet" href="./css/tokens.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/v3-extras.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand-wrap">
+        <div class="brand-logo">PKM</div>
+        <div>
+          <div class="brand-title" id="ddBrandTitle">Profil &amp; Data Dasar Puskesmas</div>
+          <div class="brand-sub" id="ddBrandSub">Memuat informasi resmi instansi...</div>
+        </div>
+      </div>
+      <div class="topbar-actions" id="ddTopbarActions">
+        <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
+        <a href="./portal.html" id="ddBtnPortal" class="btn btn-ghost-light btn-sm hidden">📂 Portal Karyawan</a>
+        <a href="./admin.html" id="ddBtnAdmin" class="btn btn-warning btn-sm hidden">⚙️ Panel Pengelola</a>
+        <a href="./dokumentasi.html" class="btn btn-ghost-light btn-sm">📖 Panduan</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="page-container">
+    <div id="dataDasarRoot"></div>
+  </main>
+
+  <script src="./js/config.js"></script>
+  <script src="./js/api.js"></script>
+  <script src="./js/auth.js"></script>
+  <script src="./js/sso-bridge.js"></script>
+  <script src="./js/data-dasar.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async function () {
+      const isLoggedIn = JDIH.Auth.isLoggedIn();
+      const user = JDIH.Auth.getUser();
+
+      if (isLoggedIn) {
+        document.getElementById('ddBtnPortal').classList.remove('hidden');
+        if (JDIH.Auth.canOpenAdminPanel()) {
+          document.getElementById('ddBtnAdmin').classList.remove('hidden');
+        }
+        document.getElementById('ddBrandSub').textContent =
+          'Mode Internal Karyawan • ' + (user ? user.nama_lengkap : 'Pengguna Login');
+      } else {
+        document.getElementById('ddBrandSub').textContent =
+          'Informasi Publik Resmi Puskesmas (UU No. 14/2008 KIP & UU PDP)';
+      }
+
+      JDIH.Ecosystem.mountAppSwitcher(document.getElementById('ddTopbarActions'));
+
+      await JDIH.DataDasar.render(document.getElementById('dataDasarRoot'), {
+        publicOnly: !isLoggedIn,
+        allowEdit: Boolean(isLoggedIn && JDIH.Auth.hasDataDasarEditor()),
+        forceFresh: false
+      });
+
+      document.getElementById('ddBrandTitle').textContent =
+        (JDIH.CONFIG.INSTANSI_NAMA || 'Puskesmas') + ' — Data Dasar';
+    });
+  </script>
+</body>
+</html>
