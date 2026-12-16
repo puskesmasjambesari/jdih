@@ -28,6 +28,8 @@
           <select id="yearSwitcher" aria-label="Pilih Tahun Dokumen"></select>
         </div>
         <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
+        <a href="./kepegawaian.html" class="btn btn-accent btn-sm" title="Kelengkapan Berkas PDF, STR/SIP, Karier, Absensi, Cuti &amp; Aset Saya">👤 Kepegawaian Saya</a>
+        <a href="./data-dasar.html" class="btn btn-ghost-light btn-sm" title="Data Dasar Puskesmas (Mode Internal)">🏥 Data Dasar</a>
         <a href="./admin.html" id="btnGoAdmin" class="btn btn-warning btn-sm hidden">⚙️ Panel Admin</a>
         <a href="./dokumentasi.html" class="btn btn-ghost-light btn-sm" title="Buka Panduan &amp; Dokumentasi Lengkap Aplikasi">📖 Panduan</a>
         <button type="button" id="btnChangePwd" class="btn btn-ghost-light btn-sm">🔑 Sandi</button>
@@ -89,6 +91,7 @@
   <script src="./js/export-did.js"></script>
   <script src="./js/akreditasi-tree.js"></script>
   <script src="./js/ai-assistant.js"></script>
+  <script src="./js/sso-bridge.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async function () {
       const U = JDIH.Utils;
