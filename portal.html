@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Portal Karyawan &amp; Pohon Akreditasi — JDIH Puskesmas</title>
+  <title>Portal Dokumen Internal Karyawan — JDIH Puskesmas</title>
   <link rel="icon" type="image/svg+xml" href="./favicon.svg">
   <link rel="shortcut icon" href="./favicon.svg">
   <meta name="theme-color" content="#0f4c5c">
@@ -18,20 +18,20 @@
       <div class="brand-wrap">
         <div class="brand-logo">INT</div>
         <div>
-          <div class="brand-title" id="brandInstansi">Portal Pengendalian Dokumen Internal</div>
-          <div class="brand-sub" id="userSubtitle">Memverifikasi sesi...</div>
+          <div class="brand-title" id="brandInstansi">Portal Dokumen Internal</div>
+          <div class="brand-sub" id="portalUserSub">Memverifikasi sesi karyawan...</div>
         </div>
       </div>
-      <div class="topbar-actions">
+      <div class="topbar-actions" id="portalTopbarActions">
         <div class="year-switcher-wrap">
           <span>📅 Tahun:</span>
-          <select id="yearSwitcher" aria-label="Pilih Tahun Dokumen"></select>
+          <select id="yearSwitcher" aria-label="Pilih Tahun Database"></select>
         </div>
-        <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
         <a href="./kepegawaian.html" class="btn btn-accent btn-sm" title="Kelengkapan Berkas PDF, STR/SIP, Karier, Absensi, Cuti &amp; Aset Saya">👤 Kepegawaian Saya</a>
-        <a href="./data-dasar.html" class="btn btn-ghost-light btn-sm" title="Data Dasar Puskesmas (Mode Internal)">🏥 Data Dasar</a>
-        <a href="./admin.html" id="btnGoAdmin" class="btn btn-warning btn-sm hidden">⚙️ Panel Admin</a>
-        <a href="./dokumentasi.html" class="btn btn-ghost-light btn-sm" title="Buka Panduan &amp; Dokumentasi Lengkap Aplikasi">📖 Panduan</a>
+        <a href="./data-dasar.html" class="btn btn-ghost-light btn-sm" title="Profil &amp; Data Dasar Puskesmas (Mode Internal)">🏥 Data Dasar</a>
+        <a href="./dokumentasi.html" class="btn btn-ghost-light btn-sm" title="Panduan &amp; Dokumentasi Aplikasi">📖 Panduan</a>
+        <a href="./admin.html" id="btnGoAdmin" class="btn btn-warning btn-sm hidden">⚙️ Panel Pengelola</a>
+        <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
         <button type="button" id="btnChangePwd" class="btn btn-ghost-light btn-sm">🔑 Sandi</button>
         <button type="button" id="btnLogout" class="btn btn-danger btn-sm">🚪 Keluar</button>
       </div>
@@ -41,57 +41,84 @@
   <div id="archiveBanner" class="archive-banner hidden"></div>
 
   <main class="page-container">
-    <!-- PAPAN WAJIB BACA KARYAWAN (v3.0 — Otomatis tampil jika ada dokumen wajib konfirmasi baca) -->
-    <section id="mandatoryReadBoard" class="hidden"></section>
+    <!-- PAPAN WAJIB BACA KARYAWAN -->
+    <section id="wajibBacaBoard" class="hidden" style="margin-bottom:16px;"></section>
 
-    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px;">
-      <div class="mode-tabs" role="tablist">
-        <button type="button" class="mode-tab active" id="tabModeKatalog">📚 Mode Katalog</button>
-        <button type="button" class="mode-tab" id="tabModeAkreditasi">🏅 Mode Pohon Akreditasi (5 Tingkat)</button>
+    <!-- RINGKASAN STATISTIK PORTAL -->
+    <div id="portalStatsRow" class="stats-row"></div>
+
+    <!-- NAVIGASI MODE PORTAL -->
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button type="button" class="btn btn-primary btn-sm" id="btnTabCatalog">📚 Katalog Dokumen Internal</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btnTabAkred">🏅 Mode Pohon Akreditasi (5 Tingkat)</button>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <span class="badge badge-aktif" id="portalOrgBadge">Memuat struktur...</span>
-        <span class="badge badge-draf" id="portalStdBadge">Memuat standar...</span>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label id="surveyorToggleWrap" class="hidden" style="font-size:13px;font-weight:600;color:var(--primary);cursor:pointer;display:inline-flex;align-items:center;gap:6px;">
+          <input type="checkbox" id="chkSurveyorMode"> 🔎 Mode Telusur Surveior
+        </label>
+        <button type="button" id="btnPortalRefresh" class="btn btn-outline btn-sm">🔄 Segarkan</button>
       </div>
     </div>
 
-    <!-- MODE 1: KATALOG BIDANG/KLASTER + SUB-UNIT -->
-    <section id="viewKatalog">
-      <div id="intKlasterPills" class="cluster-pills"></div>
-      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;margin-bottom:14px;">
-        <input type="text" id="intSearch" class="input" placeholder="Cari nomor, judul, program, atau kode EP...">
-        <select id="intSubUnit" class="select"></select>
-        <select id="intJenis" class="select"></select>
-        <select id="intKlasifikasi" class="select"></select>
-        <select id="intStatus" class="select">
-          <option value="AKTIF" selected>Dokumen AKTIF (Berlaku)</option>
-          <option value="AKREDITASI">Khusus Dokumen Akreditasi</option>
-          <option value="EXPIRING">Mendekati Kadaluarsa (≤30 hr)</option>
-          <option value="INAKTIF">📌 Arsip INAKTIF (Ber-Watermark)</option>
-          <option value="KADALUARSA">📌 Arsip KADALUARSA (Ber-Watermark)</option>
-          <option value="ALL">Semua Status (Aktif + Arsip)</option>
-        </select>
-        <button type="button" id="intReset" class="btn btn-outline">Reset</button>
+    <!-- PANE 1: KATALOG DOKUMEN INTERNAL -->
+    <section id="panePortalCatalog">
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-body">
+          <!-- Pil Cepat Bidang/Klaster -->
+          <div id="portalKlasterPills" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;"></div>
+
+          <!-- Bar Filter Rinci -->
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px;">
+            <input type="text" id="portalSearchInput" class="input" placeholder="Cari nomor, judul, program, kode EP...">
+            <select id="portalFilterKlaster" class="select"></select>
+            <select id="portalFilterSubUnit" class="select"></select>
+            <select id="portalFilterJenis" class="select"></select>
+            <select id="portalFilterKlasifikasi" class="select">
+              <option value="ALL">Semua Klasifikasi</option>
+              <option value="BIASA">Biasa (Publik)</option>
+              <option value="TERBATAS">Terbatas (Internal)</option>
+              <option value="RAHASIA">Rahasia</option>
+              <option value="SANGAT_RAHASIA">Sangat Rahasia</option>
+            </select>
+            <select id="portalFilterStatus" class="select">
+              <option value="AKTIF">Hanya AKTIF (Berlaku)</option>
+              <option value="ALL">Semua Status</option>
+              <option value="INAKTIF">INAKTIF (Arsip)</option>
+              <option value="KADALUARSA">KADALUARSA</option>
+            </select>
+          </div>
+
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;">
+            <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:13px;">
+              <label style="cursor:pointer;"><input type="checkbox" id="portalAkredOnly"> 🏅 Hanya Dokumen Akreditasi</label>
+              <label style="cursor:pointer;"><input type="checkbox" id="portalUnreadOnly"> 🔔 Hanya Wajib Baca Belum Dikonfirmasi</label>
+            </div>
+            <div class="form-hint" id="portalResultCount">Memuat dokumen...</div>
+          </div>
+        </div>
       </div>
-      <div class="form-hint" id="intCountInfo" style="margin-bottom:10px;"></div>
-      <div id="intDocGrid" class="doc-grid"></div>
-      <nav id="intPagination" class="pagination"></nav>
+
+      <!-- Daftar Kartu Dokumen -->
+      <div id="portalDocsContainer" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:14px;"></div>
     </section>
 
-    <!-- MODE 2: POHON HIRARKI AKREDITASI 5 TINGKAT + GAP ANALYSIS -->
-    <section id="viewAkreditasi" class="hidden"></section>
+    <!-- PANE 2: POHON AKREDITASI 5 TINGKAT + GAP ANALYSIS RTM -->
+    <section id="panePortalAkred" class="hidden">
+      <div id="portalAkredTreeRoot"></div>
+    </section>
   </main>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="./js/config.js"></script>
   <script src="./js/api.js"></script>
   <script src="./js/auth.js"></script>
+  <script src="./js/sso-bridge.js"></script>
   <script src="./js/viewer.js"></script>
   <script src="./js/catalog.js"></script>
-  <script src="./js/export-did.js"></script>
   <script src="./js/akreditasi-tree.js"></script>
+  <script src="./js/export-did.js"></script>
   <script src="./js/ai-assistant.js"></script>
-  <script src="./js/sso-bridge.js"></script>
   <script>
     document.addEventListener('DOMContentLoaded', async function () {
       const U = JDIH.Utils;
@@ -101,193 +128,407 @@
         return;
       }
 
-      const tabKat = document.getElementById('tabModeKatalog');
-      const tabAkr = document.getElementById('tabModeAkreditasi');
-      const viewKat = document.getElementById('viewKatalog');
-      const viewAkr = document.getElementById('viewAkreditasi');
-      let catalog = null;
-      let boardCollapsed = false;
+      let activeTab = U.getUrlParam('tab') === 'akred' ? 'akred' : 'catalog';
 
       function applyUserHeader(u) {
         if (!u) return;
-        document.getElementById('userSubtitle').textContent =
-          u.nama_lengkap + ' (' + u.username_nip + ') • ' + u.role + ' • Akses: ' + u.level_akses;
-        if (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN') {
-          document.getElementById('btnGoAdmin').classList.remove('hidden');
+        const flagLabels = [];
+        if (u.role === 'SUPER_ADMIN') flagLabels.push('SUPER ADMIN');
+        else if (u.role === 'ADMIN') flagLabels.push('ADMIN JDIH');
+        else flagLabels.push('KARYAWAN');
+
+        if (u.role !== 'SUPER_ADMIN') {
+          if (String(u.flag_verifikator_sdm).toUpperCase() === 'YA') flagLabels.push('Verifikator SDM');
+          if (String(u.flag_brankas_statis).toUpperCase() === 'YA') flagLabels.push('Brankas Statis');
+          if (String(u.flag_editor_data_dasar).toUpperCase() === 'YA') flagLabels.push('Editor Data Dasar');
+        }
+
+        document.getElementById('portalUserSub').textContent =
+          u.nama_lengkap + ' (' + u.username_nip + ') • ' + flagLabels.join(' • ');
+
+        const btnAdmin = document.getElementById('btnGoAdmin');
+        if (btnAdmin) {
+          btnAdmin.classList.toggle('hidden', !JDIH.Auth.canOpenAdminPanel());
         }
       }
 
       applyUserHeader(JDIH.Auth.getUser());
+      JDIH.Ecosystem.mountAppSwitcher(document.getElementById('portalTopbarActions'));
+
       document.getElementById('btnChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
-      document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
+      document.getElementById('btnLogout').addEventListener('click', function () {
+        JDIH.Auth.logout('./index.html');
+      });
 
-      /**
-       * Papan Wajib Baca Karyawan (v3.0)
-       * Menyaring dokumen AKTIF dengan wajib_konfirmasi_baca === 'YA' yang belum dibaca user saat ini
-       */
-      function renderMandatoryReadBoard() {
-        const board = document.getElementById('mandatoryReadBoard');
-        if (!board) return;
+      function populateSubUnitFilter(parentVal) {
+        const subSel = document.getElementById('portalFilterSubUnit');
+        if (!subSel) return;
+        const orgMeta = JDIH.API.getOrgMeta();
+        const prev = subSel.value || 'ALL';
+        let html = '<option value="ALL">Semua ' + U.escapeHtml(orgMeta.label2) + '</option>';
 
-        const allDocs = JDIH.State.documents || [];
-        const readSet = new Set(JDIH.State.userReadDocIds || []);
-        const mandatoryDocs = allDocs.filter(function (d) {
-          return String(d.status_berkas).toUpperCase() === 'AKTIF' &&
-                 String(d.wajib_konfirmasi_baca).toUpperCase() === 'YA';
-        });
-
-        if (mandatoryDocs.length === 0) {
-          board.className = 'hidden';
-          board.innerHTML = '';
-          return;
+        if (!parentVal || parentVal === 'ALL') {
+          const grouped = JDIH.API.getOrgSubUnits('ALL');
+          grouped.forEach(function (g) {
+            if (!g.subUnits || g.subUnits.length === 0) return;
+            html += '<optgroup label="' + U.escapeHtml(g.parentName) + '">';
+            g.subUnits.forEach(function (sub) {
+              html += '<option value="' + U.escapeHtml(sub.nama_unit) + '">' + U.escapeHtml(sub.nama_unit) + '</option>';
+            });
+            html += '</optgroup>';
+          });
+        } else {
+          const subs = JDIH.API.getOrgSubUnits(parentVal);
+          subs.forEach(function (sub) {
+            html += '<option value="' + U.escapeHtml(sub.nama_unit) + '">' + U.escapeHtml(sub.nama_unit) + '</option>';
+          });
         }
 
-        const pendingDocs = mandatoryDocs.filter(function (d) { return !readSet.has(d.doc_id); });
-
-        if (pendingDocs.length === 0) {
-          board.className = 'mandatory-read-ok';
-          board.innerHTML = '<span>✅ Seluruh <strong>' + mandatoryDocs.length + ' dokumen wajib baca</strong> tahun ' +
-            JDIH.State.activeYear + ' telah Anda baca &amp; konfirmasi. Terima kasih atas kepatuhan pengendalian dokumen Anda.</span>';
-          return;
+        subSel.innerHTML = html;
+        if (Array.from(subSel.options).some(function (o) { return o.value === prev; })) {
+          subSel.value = prev;
+        } else {
+          subSel.value = 'ALL';
         }
+      }
 
-        const cardsHtml = pendingDocs.map(function (d) {
-          return [
-            '<div class="mandatory-read-item">',
-            '  <div>',
-            '    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:4px;">',
-            '      <span class="doc-number">' + U.escapeHtml(d.nomor_dokumen || 'Tanpa No.') + '</span>',
-            '      <span class="badge badge-warning">Rev. ' + U.escapeHtml(d.nomor_revisi || '00') + '</span>',
-            '    </div>',
-            '    <div style="font-weight:700;font-size:13.5px;color:var(--primary);line-height:1.3;">' + U.escapeHtml(d.judul_dokumen) + '</div>',
-            '    <div class="form-hint" style="margin-top:3px;">🏷️ ' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? ' › ' + U.escapeHtml(d.sub_unit_program) : '') + '</div>',
-            '  </div>',
-            '  <div style="display:flex;gap:6px;flex-wrap:wrap;padding-top:4px;border-top:1px solid #fef3c7;">',
-            (d.has_pdf_sah ? '<button type="button" class="btn btn-primary btn-xs" data-mr-view="' + U.escapeHtml(d.doc_id) + '">👁️ Baca PDF</button>' : ''),
-            '    <button type="button" class="btn btn-outline btn-xs" data-mr-detail="' + U.escapeHtml(d.doc_id) + '">ℹ️ Detail</button>',
-            '    <button type="button" class="btn btn-success btn-xs" data-mr-confirm="' + U.escapeHtml(d.doc_id) + '">✅ Konfirmasi Sudah Baca</button>',
-            '  </div>',
-            '</div>'
-          ].join('');
+      function populateFilters() {
+        const orgMeta = JDIH.API.getOrgMeta();
+        const level1List = JDIH.API.getOrgLevel1List();
+        const jenisList = (JDIH.State.referensi && JDIH.State.referensi.JENIS_DOKUMEN) || [];
+
+        const klSel = document.getElementById('portalFilterKlaster');
+        const prevKl = klSel.value || 'ALL';
+        klSel.innerHTML = '<option value="ALL">Semua ' + U.escapeHtml(orgMeta.label1) + '</option>' +
+          level1List.map(function (u) {
+            return '<option value="' + U.escapeHtml(u.nama_unit) + '">' + U.escapeHtml(u.nama_unit) + '</option>';
+          }).join('');
+        if (Array.from(klSel.options).some(function (o) { return o.value === prevKl; })) klSel.value = prevKl;
+
+        const jnSel = document.getElementById('portalFilterJenis');
+        const prevJn = jnSel.value || 'ALL';
+        jnSel.innerHTML = '<option value="ALL">Semua Jenis Dokumen</option>' +
+          jenisList.map(function (j) {
+            return '<option value="' + U.escapeHtml(j.nilai) + '">' + U.escapeHtml(j.nilai) + '</option>';
+          }).join('');
+        if (Array.from(jnSel.options).some(function (o) { return o.value === prevJn; })) jnSel.value = prevJn;
+
+        populateSubUnitFilter(klSel.value);
+        renderKlasterPills();
+      }
+
+      function renderKlasterPills() {
+        const box = document.getElementById('portalKlasterPills');
+        if (!box) return;
+        const orgMeta = JDIH.API.getOrgMeta();
+        const level1List = JDIH.API.getOrgLevel1List();
+        const curKl = document.getElementById('portalFilterKlaster').value || 'ALL';
+
+        const pills = [{ val: 'ALL', label: 'Semua ' + orgMeta.label1 }].concat(
+          level1List.map(function (u) { return { val: u.nama_unit, label: u.nama_unit }; })
+        );
+
+        box.innerHTML = pills.map(function (p) {
+          const active = curKl === p.val;
+          return '<button type="button" class="btn btn-xs ' + (active ? 'btn-primary' : 'btn-outline') + '" data-kl-pill="' + U.escapeHtml(p.val) + '">' + U.escapeHtml(p.label) + '</button>';
         }).join('');
 
-        board.className = 'mandatory-read-board';
-        board.innerHTML = [
-          '<div class="mandatory-read-header">',
-          '  <div class="mandatory-read-title">🔔 Perhatian: Ada ' + pendingDocs.length + ' Dokumen Wajib Baca yang Belum Anda Konfirmasi (' + (mandatoryDocs.length - pendingDocs.length) + '/' + mandatoryDocs.length + ' selesai)</div>',
-          '  <button type="button" class="btn btn-outline btn-xs" id="btnToggleMrBoard">' + (boardCollapsed ? 'Tampilkan Daftar (' + pendingDocs.length + ')' : 'Sembunyikan Sementara') + '</button>',
-          '</div>',
-          (!boardCollapsed ? '<div class="mandatory-read-list">' + cardsHtml + '</div>' : '')
-        ].join('');
-
-        board.querySelector('#btnToggleMrBoard').addEventListener('click', function () {
-          boardCollapsed = !boardCollapsed;
-          renderMandatoryReadBoard();
-        });
-
-        board.querySelectorAll('button[data-mr-view]').forEach(function (b) {
+        box.querySelectorAll('button[data-kl-pill]').forEach(function (b) {
           b.addEventListener('click', function () {
-            const doc = pendingDocs.find(function (x) { return x.doc_id === b.dataset.mrView; });
-            if (doc) JDIH.Viewer.open(doc, 'pdf_sah', 'view');
-          });
-        });
-
-        board.querySelectorAll('button[data-mr-detail]').forEach(function (b) {
-          b.addEventListener('click', function () {
-            JDIH.Catalog.openDetailModal(b.dataset.mrDetail, JDIH.State.activeYear);
-          });
-        });
-
-        board.querySelectorAll('button[data-mr-confirm]').forEach(function (b) {
-          b.addEventListener('click', async function () {
-            const docId = b.dataset.mrConfirm;
-            b.disabled = true;
-            b.textContent = 'Menyimpan...';
-            try {
-              await JDIH.API.call('confirm_read', { doc_id: docId }, { tahun: JDIH.State.activeYear });
-              U.showToast('Konfirmasi baca berhasil dicatat sebagai bukti sosialisasi.', 'success');
-              renderMandatoryReadBoard();
-            } catch (err) {
-              U.showToast(err.message || 'Gagal mencatat konfirmasi baca.', 'error');
-              b.disabled = false;
-              b.textContent = '✅ Konfirmasi Sudah Baca';
-            }
+            document.getElementById('portalFilterKlaster').value = b.dataset.klPill;
+            document.getElementById('portalFilterSubUnit').value = 'ALL';
+            populateSubUnitFilter(b.dataset.klPill);
+            renderKlasterPills();
+            renderCatalogCards();
           });
         });
       }
 
-      // Sinkron otomatis jika user menekan tombol konfirmasi baca dari dalam Modal Detail
-      window.addEventListener('jdih:read-updated', renderMandatoryReadBoard);
+      function renderWajibBacaBoard() {
+        const board = document.getElementById('wajibBacaBoard');
+        if (!board) return;
+        const docs = JDIH.State.documents || [];
+        const readSet = new Set(JDIH.State.userReadDocIds || []);
 
-      async function switchMode(mode) {
-        const isAkr = mode === 'akreditasi';
-        tabKat.classList.toggle('active', !isAkr);
-        tabAkr.classList.toggle('active', isAkr);
-        viewKat.classList.toggle('hidden', isAkr);
-        viewAkr.classList.toggle('hidden', !isAkr);
-        if (isAkr) {
-          U.setLoading(true, 'Menyiapkan Pohon Akreditasi 5 Tingkat...');
+        const pending = docs.filter(function (d) {
+          return String(d.status_berkas).toUpperCase() === 'AKTIF' &&
+                 String(d.wajib_konfirmasi_baca).toUpperCase() === 'YA' &&
+                 !readSet.has(String(d.doc_id));
+        });
+
+        if (pending.length === 0) {
+          board.classList.add('hidden');
+          board.innerHTML = '';
+          return;
+        }
+
+        board.innerHTML = [
+          '<div class="card" style="border:1.5px solid #f59e0b;background:#fffbeb;">',
+          '  <div class="card-header" style="background:#fef3c7;border-bottom:1px solid #fde68a;">',
+          '    <div>',
+          '      <h4 class="card-title" style="color:#92400e;">🔔 Papan Wajib Baca — ' + pending.length + ' Dokumen Menunggu Konfirmasi Anda</h4>',
+          '      <div class="form-hint" style="color:#78350f;">Silakan baca dokumen aktif berikut lalu klik <strong>✅ Konfirmasi Sudah Baca</strong> sebagai bukti sosialisasi akreditasi.</div>',
+          '    </div>',
+          '  </div>',
+          '  <div class="card-body" style="padding:10px 14px;display:flex;flex-direction:column;gap:8px;">',
+          pending.map(function (d) {
+            return '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 10px;border-radius:8px;background:#ffffff;border:1px solid #fde68a;">' +
+              '<div>' +
+              '  <span class="doc-number">' + U.escapeHtml(d.nomor_dokumen || '-') + '</span> <span class="badge badge-rdows">Rev.' + U.escapeHtml(d.nomor_revisi || '00') + '</span>' +
+              '  <div style="font-weight:700;color:var(--primary);margin-top:2px;">' + U.escapeHtml(d.judul_dokumen) + '</div>' +
+              '  <div class="form-hint">' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? ' › ' + U.escapeHtml(d.sub_unit_program) : '') + '</div>' +
+              '</div>' +
+              '<div style="display:flex;gap:6px;flex-wrap:wrap;">' +
+              (d.has_pdf_sah ? '<button type="button" class="btn btn-primary btn-xs" data-wb-view="' + U.escapeHtml(d.doc_id) + '">👁️ Baca PDF</button>' : '') +
+              '  <button type="button" class="btn btn-success btn-xs" data-wb-confirm="' + U.escapeHtml(d.doc_id) + '">✅ Konfirmasi Sudah Baca</button>' +
+              '</div>' +
+              '</div>';
+          }).join(''),
+          '  </div>',
+          '</div>'
+        ].join('');
+
+        board.classList.remove('hidden');
+
+        board.querySelectorAll('button[data-wb-view]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            const doc = docs.find(function (x) { return x.doc_id === b.dataset.wbView; });
+            if (doc) JDIH.Viewer.open(doc, 'pdf_sah', 'view');
+          });
+        });
+
+        board.querySelectorAll('button[data-wb-confirm]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            confirmDocRead(b.dataset.wbConfirm, b);
+          });
+        });
+      }
+
+      async function confirmDocRead(docId, btnEl) {
+        if (btnEl) btnEl.disabled = true;
+        U.setLoading(true, 'Mencatat konfirmasi baca Anda...');
+        try {
+          await JDIH.API.call('confirm_read', { doc_id: docId });
+          U.showToast('Konfirmasi baca berhasil tercatat!', 'success');
+          renderWajibBacaBoard();
+          renderStats();
+          renderCatalogCards();
+        } catch (err) {
+          U.showToast(err.message || 'Gagal mencatat konfirmasi baca.', 'error');
+          if (btnEl) btnEl.disabled = false;
+        } finally {
+          U.setLoading(false);
+        }
+      }
+
+      function renderStats() {
+        const el = document.getElementById('portalStatsRow');
+        if (!el) return;
+        const docs = JDIH.State.documents || [];
+        const readSet = new Set(JDIH.State.userReadDocIds || []);
+        let aktif = 0, akred = 0, wajibTotal = 0, wajibDone = 0;
+
+        docs.forEach(function (d) {
+          if (String(d.status_berkas).toUpperCase() === 'AKTIF') {
+            aktif++;
+            if (String(d.wajib_konfirmasi_baca).toUpperCase() === 'YA') {
+              wajibTotal++;
+              if (readSet.has(String(d.doc_id))) wajibDone++;
+            }
+          }
+          if (String(d.is_akreditasi).toUpperCase() === 'YA') akred++;
+        });
+
+        el.innerHTML = [
+          '<div class="stat-card stat-green"><div class="stat-num">' + aktif + '</div><div class="stat-lbl">Dokumen Aktif (' + JDIH.State.activeYear + ')</div></div>',
+          '<div class="stat-card stat-blue"><div class="stat-num">' + docs.length + '</div><div class="stat-lbl">Total Dapat Diakses</div></div>',
+          '<div class="stat-card stat-amber"><div class="stat-num">' + wajibDone + ' / ' + wajibTotal + '</div><div class="stat-lbl">Wajib Baca Selesai</div></div>',
+          '<div class="stat-card"><div class="stat-num">' + akred + '</div><div class="stat-lbl">Dokumen Akreditasi</div></div>'
+        ].join('');
+      }
+
+      function renderCatalogCards() {
+        const box = document.getElementById('portalDocsContainer');
+        const countEl = document.getElementById('portalResultCount');
+        if (!box) return;
+
+        const docs = JDIH.State.documents || [];
+        const readSet = new Set(JDIH.State.userReadDocIds || []);
+
+        const q = (document.getElementById('portalSearchInput')?.value || '').trim().toLowerCase();
+        const kl = document.getElementById('portalFilterKlaster')?.value || 'ALL';
+        const sub = document.getElementById('portalFilterSubUnit')?.value || 'ALL';
+        const jn = document.getElementById('portalFilterJenis')?.value || 'ALL';
+        const klas = document.getElementById('portalFilterKlasifikasi')?.value || 'ALL';
+        const st = document.getElementById('portalFilterStatus')?.value || 'AKTIF';
+        const akredOnly = Boolean(document.getElementById('portalAkredOnly')?.checked);
+        const unreadOnly = Boolean(document.getElementById('portalUnreadOnly')?.checked);
+
+        const list = docs.filter(function (d) {
+          if (st !== 'ALL' && String(d.status_berkas).toUpperCase() !== st) return false;
+          if (kl !== 'ALL' && d.klaster !== kl) return false;
+          if (sub !== 'ALL' && String(d.sub_unit_program || '').trim() !== sub) return false;
+          if (jn !== 'ALL' && d.jenis_dokumen !== jn) return false;
+          if (klas !== 'ALL' && d.klasifikasi_keamanan !== klas) return false;
+          if (akredOnly && String(d.is_akreditasi).toUpperCase() !== 'YA') return false;
+          if (unreadOnly) {
+            if (String(d.wajib_konfirmasi_baca).toUpperCase() !== 'YA' || readSet.has(String(d.doc_id))) return false;
+          }
+          if (q) {
+            const hay = [
+              d.nomor_dokumen, d.judul_dokumen, d.jenis_dokumen,
+              d.klaster, d.sub_unit_program, d.kode_akreditasi, d.ringkasan_isi
+            ].join(' ').toLowerCase();
+            if (hay.indexOf(q) === -1) return false;
+          }
+          return true;
+        });
+
+        if (countEl) countEl.textContent = 'Menampilkan ' + list.length + ' dari ' + docs.length + ' dokumen internal tahun ' + JDIH.State.activeYear;
+
+        if (list.length === 0) {
+          box.innerHTML = '<div class="empty-state" style="grid-column:1/-1;">Tidak ditemukan dokumen yang sesuai dengan filter pencarian Anda.</div>';
+          return;
+        }
+
+        box.innerHTML = list.map(function (d) {
+          const isWajib = String(d.wajib_konfirmasi_baca).toUpperCase() === 'YA';
+          const isRead = readSet.has(String(d.doc_id));
+          const readBadge = isWajib
+            ? (isRead
+              ? '<span class="badge badge-aktif">✅ Sudah Dibaca</span>'
+              : '<span class="badge badge-warning">🔔 Wajib Baca</span>')
+            : '';
+
+          const akredBadge = d.is_akreditasi === 'YA' && d.kode_akreditasi
+            ? '<span class="badge badge-akred">EP: ' + U.escapeHtml(d.kode_akreditasi.toUpperCase()) + '</span>'
+            : '';
+
+          const expWarn = d.expiring_soon
+            ? '<span class="badge badge-warning">⏳ ' + d.days_to_expiry + ' hr lagi</span>'
+            : '';
+
+          return [
+            '<article class="card" style="display:flex;flex-direction:column;justify-content:space-between;">',
+            '  <div class="card-body" style="padding:14px 16px;">',
+            '    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;flex-wrap:wrap;margin-bottom:6px;">',
+            '      <div><span class="doc-number">' + U.escapeHtml(d.nomor_dokumen || '-') + '</span> <span class="badge badge-rdows">Rev.' + U.escapeHtml(d.nomor_revisi || '00') + '</span></div>',
+            '      <div style="display:flex;gap:4px;flex-wrap:wrap;">' + U.statusBadgeHtml(d.status_berkas) + ' ' + U.klasifikasiBadgeHtml(d.klasifikasi_keamanan) + '</div>',
+            '    </div>',
+            '    <h4 style="margin:4px 0 6px 0;font-size:14.5px;line-height:1.38;color:var(--primary);">' + U.escapeHtml(d.judul_dokumen) + '</h4>',
+            '    <div class="form-hint" style="margin-bottom:6px;">',
+            '      <strong>' + U.escapeHtml(d.jenis_dokumen) + '</strong> • ' + U.escapeHtml(d.klaster) + (d.sub_unit_program ? ' › ' + U.escapeHtml(d.sub_unit_program) : ''),
+            '    </div>',
+            (d.ringkasan_isi ? '<p style="font-size:12.5px;color:var(--text-muted);margin:0 0 8px 0;line-height:1.45;">' + U.escapeHtml(d.ringkasan_isi).substring(0, 140) + (d.ringkasan_isi.length > 140 ? '...' : '') + '</p>' : ''),
+            '    <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">' + akredBadge + ' ' + readBadge + ' ' + expWarn + '</div>',
+            '    <div class="form-hint">Terbit: ' + U.formatDateID(d.tanggal_terbit) + (d.tanggal_kadaluarsa ? ' • Berlaku s.d.: ' + U.formatDateID(d.tanggal_kadaluarsa) : '') + '</div>',
+            '  </div>',
+            '  <div style="padding:10px 16px;background:var(--bg-subtle);border-top:1px solid var(--border);display:flex;gap:6px;flex-wrap:wrap;align-items:center;">',
+            (d.has_pdf_sah ? '<button type="button" class="btn btn-primary btn-xs" data-p-act="view" data-id="' + U.escapeHtml(d.doc_id) + '">👁️ Baca (WM+QR)</button>' : ''),
+            (d.has_pdf_sah ? '<button type="button" class="btn btn-outline btn-xs" data-p-act="print" data-id="' + U.escapeHtml(d.doc_id) + '">🖨️ Cetak</button>' : ''),
+            (d.has_pdf_sah && d.can_download_pdf_sah ? '<button type="button" class="btn btn-accent btn-xs" data-p-act="dl" data-id="' + U.escapeHtml(d.doc_id) + '">⬇️ Unduh</button>' : ''),
+            '    <button type="button" class="btn btn-outline btn-xs" data-p-act="detail" data-id="' + U.escapeHtml(d.doc_id) + '">ℹ️ Detail</button>',
+            (isWajib && !isRead && d.status_berkas === 'AKTIF' ? '<button type="button" class="btn btn-success btn-xs" data-p-act="confirm" data-id="' + U.escapeHtml(d.doc_id) + '">✅ Konfirmasi Baca</button>' : ''),
+            '  </div>',
+            '</article>'
+          ].join('');
+        }).join('');
+
+        box.querySelectorAll('button[data-p-act]').forEach(function (btn) {
+          btn.addEventListener('click', function () {
+            const doc = docs.find(function (x) { return x.doc_id === btn.dataset.id; });
+            if (!doc) return;
+            const act = btn.dataset.pAct;
+            if (act === 'view') JDIH.Viewer.open(doc, 'pdf_sah', 'view');
+            else if (act === 'print') JDIH.Viewer.open(doc, 'pdf_sah', 'print');
+            else if (act === 'dl') JDIH.Viewer.downloadDirect(doc, 'pdf_sah');
+            else if (act === 'detail') JDIH.Catalog.openDetailModal(doc.doc_id, JDIH.State.activeYear);
+            else if (act === 'confirm') confirmDocRead(doc.doc_id, btn);
+          });
+        });
+      }
+
+      async function switchTab(tabName) {
+        activeTab = tabName;
+        const isAkred = tabName === 'akred';
+        document.getElementById('panePortalCatalog').classList.toggle('hidden', isAkred);
+        document.getElementById('panePortalAkred').classList.toggle('hidden', !isAkred);
+        document.getElementById('surveyorToggleWrap').classList.toggle('hidden', !isAkred);
+
+        document.getElementById('btnTabCatalog').classList.toggle('btn-primary', !isAkred);
+        document.getElementById('btnTabCatalog').classList.toggle('btn-outline', isAkred);
+        document.getElementById('btnTabAkred').classList.toggle('btn-primary', isAkred);
+        document.getElementById('btnTabAkred').classList.toggle('btn-outline', !isAkred);
+
+        if (isAkred) {
+          U.setLoading(true, 'Memuat Pohon Instrumen Akreditasi...');
           try {
             const stdBundle = await JDIH.API.ensureStandardLoaded();
-            JDIH.AkreditasiTree.renderDashboard(viewAkr, stdBundle, JDIH.State.documents, { surveyorMode: false });
+            const isSurveyor = Boolean(document.getElementById('chkSurveyorMode')?.checked);
+            JDIH.AkreditasiTree.renderDashboard(
+              document.getElementById('portalAkredTreeRoot'),
+              stdBundle,
+              JDIH.State.documents,
+              { surveyorMode: isSurveyor }
+            );
           } catch (err) {
-            U.showToast(err.message, 'error');
+            U.showToast(err.message || 'Gagal memuat pohon akreditasi.', 'error');
           } finally {
             U.setLoading(false);
           }
         }
       }
-      tabKat.addEventListener('click', function () { switchMode('katalog'); });
-      tabAkr.addEventListener('click', function () { switchMode('akreditasi'); });
+
+      document.getElementById('btnTabCatalog').addEventListener('click', function () { switchTab('catalog'); });
+      document.getElementById('btnTabAkred').addEventListener('click', function () { switchTab('akred'); });
+      document.getElementById('chkSurveyorMode').addEventListener('change', function () {
+        if (activeTab === 'akred') switchTab('akred');
+      });
+
+      document.getElementById('portalFilterKlaster').addEventListener('change', function () {
+        document.getElementById('portalFilterSubUnit').value = 'ALL';
+        populateSubUnitFilter(this.value);
+        renderKlasterPills();
+        renderCatalogCards();
+      });
+
+      [
+        'portalSearchInput', 'portalFilterSubUnit', 'portalFilterJenis',
+        'portalFilterKlasifikasi', 'portalFilterStatus',
+        'portalAkredOnly', 'portalUnreadOnly'
+      ].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) el.addEventListener(id === 'portalSearchInput' ? 'input' : 'change', renderCatalogCards);
+      });
+
+      window.addEventListener('jdih:read-updated', function () {
+        renderWajibBacaBoard();
+        renderStats();
+        renderCatalogCards();
+      });
 
       function paintPortalUI() {
-        const orgMeta = JDIH.API.getOrgMeta();
-        document.getElementById('brandInstansi').textContent = JDIH.CONFIG.INSTANSI_NAMA + ' — Portal Karyawan';
-        tabKat.textContent = '📚 Mode Katalog ' + orgMeta.label1;
-        document.getElementById('portalOrgBadge').textContent = '🏛️ ' + orgMeta.nama_struktur;
-
+        document.getElementById('brandInstansi').textContent = (JDIH.CONFIG.INSTANSI_NAMA || 'Puskesmas') + ' — Portal Internal';
         JDIH.API.renderYearSwitcher(
           document.getElementById('yearSwitcher'),
           document.getElementById('archiveBanner'),
-          loadYearData
+          function (yr) { return reloadPortal(yr, false); }
         );
-
-        const activeEntry = (JDIH.State.years || []).find(function (y) { return Number(y.tahun) === Number(JDIH.State.activeYear); });
-        const stdObj = (JDIH.State.standards || []).find(function (s) { return activeEntry && s.standard_id === activeEntry.standard_id; });
-        document.getElementById('portalStdBadge').textContent = '🏅 Standar ' + JDIH.State.activeYear + ': ' + (stdObj ? stdObj.nama_standar : '-');
-
-        renderMandatoryReadBoard();
-
-        if (!catalog) {
-          catalog = JDIH.Catalog.create({
-            pillsEl: document.getElementById('intKlasterPills'),
-            searchEl: document.getElementById('intSearch'),
-            subUnitEl: document.getElementById('intSubUnit'),
-            jenisEl: document.getElementById('intJenis'),
-            klasifikasiEl: document.getElementById('intKlasifikasi'),
-            statusEl: document.getElementById('intStatus'),
-            resetBtnEl: document.getElementById('intReset'),
-            gridEl: document.getElementById('intDocGrid'),
-            paginationEl: document.getElementById('intPagination'),
-            countEl: document.getElementById('intCountInfo'),
-            isInternal: true,
-            defaultStatus: 'AKTIF'
-          });
-        } else {
-          catalog.refreshOptions();
-        }
-        catalog.setDocuments(JDIH.State.documents);
+        populateFilters();
+        renderWajibBacaBoard();
+        renderStats();
+        renderCatalogCards();
       }
 
-      async function loadYearData(targetYear) {
-        const isAkrOpen = !viewAkr.classList.contains('hidden');
-        U.setLoading(true, 'Memuat dokumen terkendali...');
+      async function reloadPortal(targetYear, forceFresh) {
+        U.setLoading(true, 'Memuat Portal Dokumen Internal...');
         try {
           const res = await JDIH.API.initWorkspace({
             tahun: targetYear,
             mode: 'catalog',
             requireRoles: ['KARYAWAN', 'ADMIN', 'SUPER_ADMIN'],
-            wantStandard: isAkrOpen,
+            wantStandard: activeTab === 'akred',
+            forceFresh: Boolean(forceFresh),
             onCachedData: function () {
               U.setLoading(false);
               paintPortalUI();
@@ -295,20 +536,25 @@
           });
           applyUserHeader(res.user);
           paintPortalUI();
-          if (isAkrOpen) {
-            const stdBundle = await JDIH.API.ensureStandardLoaded(res.standard_id);
-            JDIH.AkreditasiTree.renderDashboard(viewAkr, stdBundle, JDIH.State.documents, { surveyorMode: false });
-          }
+          if (activeTab === 'akred') await switchTab('akred');
         } catch (err) {
-          if (err.code === 401) { window.location.href = './index.html?needLogin=1'; return; }
-          U.showToast(err.message || 'Gagal memuat data.', 'error');
+          if (err.code === 401) {
+            window.location.href = './index.html?needLogin=1';
+            return;
+          }
+          U.showToast(err.message || 'Gagal memuat Portal Karyawan.', 'error');
         } finally {
           U.setLoading(false);
         }
       }
 
+      document.getElementById('btnPortalRefresh').addEventListener('click', function () {
+        JDIH.API.clearAllBrowserCaches();
+        reloadPortal(JDIH.State.activeYear, true);
+      });
+
       JDIH.AIAssistant.mount();
-      await loadYearData();
+      await reloadPortal(null, false);
     });
   </script>
 </body>
