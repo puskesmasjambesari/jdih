@@ -27,8 +27,8 @@
           <span>📅 Tahun:</span>
           <select id="yearSwitcher" aria-label="Pilih Tahun Database"></select>
         </div>
-        <a href="./kepegawaian.html" class="btn btn-accent btn-sm" title="Berkas Pribadi &amp; Karier Saya">👤 Kepegawaian Saya</a>
-        <a href="./data-dasar.html" class="btn btn-ghost-light btn-sm" title="Profil &amp; Data Dasar Puskesmas">🏥 Data Dasar</a>
+        <a href="./kepegawaian.html" class="btn btn-accent btn-sm">👤 Kepegawaian Saya</a>
+        <a href="./data-dasar.html" class="btn btn-ghost-light btn-sm">🏥 Data Dasar</a>
         <a href="./portal.html" class="btn btn-ghost-light btn-sm">📚 Portal Internal</a>
         <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
         <button type="button" id="btnChangePwd" class="btn btn-ghost-light btn-sm">🔑 Sandi</button>
@@ -40,20 +40,14 @@
   <div id="archiveBanner" class="archive-banner hidden"></div>
 
   <main class="page-container">
-    <!-- NAVIGASI TAB BERBASIS ROLE & 3 FLAG GRANULAR INDEPENDEN -->
     <nav id="adminTabNav" style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px;padding-bottom:10px;border-bottom:2px solid var(--border);">
-      <!-- Grup A: Pengelola Dokumen JDIH (ADMIN & SUPER_ADMIN) -->
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="docs" data-perm="jdih">📄 Dokumen JDIH</button>
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="akred" data-perm="jdih">🏅 Pohon Akreditasi</button>
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="control" data-perm="jdih">🗂️ Kendali &amp; Register</button>
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="compliance" data-perm="jdih">🔔 Kepatuhan Wajib Baca</button>
-
-      <!-- Grup B: Mandat Flag Granular (Bisa dimiliki Karyawan Biasa maupun Admin/Super Admin) -->
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="hr" data-perm="sdm">👥 SDM &amp; Verifikator</button>
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="vault" data-perm="vault">🔐 Brankas Statis &amp; BA</button>
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="datadasar" data-perm="datadasar">🏥 Editor Data Dasar</button>
-
-      <!-- Grup C: Kendali Khusus Super Admin -->
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="users" data-perm="super">🛡️ Pengguna &amp; Flag</button>
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="org" data-perm="super">🏛️ Organisasi</button>
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="ref" data-perm="super">🏷️ Referensi</button>
@@ -61,7 +55,7 @@
       <button type="button" class="btn btn-sm btn-outline hidden" data-admin-tab="settings" data-perm="super">⚙️ Pengaturan</button>
     </nav>
 
-    <!-- PANE 1: DOKUMEN JDIH (ADMIN & SUPER_ADMIN) -->
+    <!-- PANE 1: DOKUMEN JDIH -->
     <section id="pane-docs" class="admin-pane hidden">
       <div id="adminStatsRow" class="stats-row"></div>
       <div class="card">
@@ -80,9 +74,9 @@
         <div class="card-body">
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px;">
             <input type="text" id="adminSearchInput" class="input" placeholder="Cari nomor, judul, program, kode EP...">
-            <select id="adminFilterKlaster" class="select"></select>
-            <select id="adminFilterSubUnit" class="select"></select>
-            <select id="adminFilterJenis" class="select"></select>
+            <select id="adminFilterKlaster" class="select"><option value="ALL">Semua Klaster / Bidang</option></select>
+            <select id="adminFilterSubUnit" class="select"><option value="ALL">Semua Sub-Unit / Program</option></select>
+            <select id="adminFilterJenis" class="select"><option value="ALL">Semua Jenis Dokumen</option></select>
             <select id="adminFilterStatus" class="select">
               <option value="ALL">Semua Status</option>
               <option value="AKTIF">AKTIF</option>
@@ -114,95 +108,19 @@
       </div>
     </section>
 
-    <!-- PANE 2: POHON AKREDITASI 5 TINGKAT -->
-    <section id="pane-akred" class="admin-pane hidden">
-      <div id="adminAkredTreeRoot"></div>
-    </section>
-
-    <!-- PANE 3: KENDALI DOKUMEN & REGISTER (TINJAUAN BERKALA EP 1.2.2, DISTRIBUSI FISIK) -->
-    <section id="pane-control" class="admin-pane hidden">
-      <div id="adminControlContainer"></div>
-    </section>
-
-    <!-- PANE 4: KEPATUHAN WAJIB BACA KARYAWAN -->
-    <section id="pane-compliance" class="admin-pane hidden">
-      <div id="adminComplianceContainer"></div>
-    </section>
-
-    <!-- PANE 5: SDM & VERIFIKATOR (FLAG flag_verifikator_sdm / SUPER_ADMIN) -->
-    <section id="pane-hr" class="admin-pane hidden">
-      <div id="adminHrContainer"></div>
-    </section>
-
-    <!-- PANE 6: BRANKAS DOKUMEN STATIS & BA ALIH MEDIA (FLAG flag_brankas_statis / SUPER_ADMIN) -->
-    <section id="pane-vault" class="admin-pane hidden">
-      <div id="adminVaultContainer"></div>
-    </section>
-
-    <!-- PANE 7: EDITOR DATA DASAR PUSKESMAS (FLAG flag_editor_data_dasar / SUPER_ADMIN) -->
-    <section id="pane-datadasar" class="admin-pane hidden">
-      <div class="card">
-        <div class="card-header">
-          <div>
-            <h3 class="card-title">🏥 Editor Profil &amp; Data Dasar Puskesmas (Pilar 4)</h3>
-            <div class="form-hint">Pemutakhiran identitas fasilitas, wilayah kerja desa/kelurahan, demografi penduduk, jejaring layanan, jam pelayanan, serta indikator mutu tahunan.</div>
-          </div>
-          <a href="./data-dasar.html?mode=edit" class="btn btn-primary btn-sm">✏️ Buka Halaman Editor Data Dasar</a>
-        </div>
-        <div class="card-body">
-          <div class="detect-status detect-ok" style="margin-bottom:12px;">
-            ✅ Akun Anda memiliki mandat <strong>Editor Data Dasar Puskesmas</strong>. Seluruh perubahan data dasar tersinkronisasi ke halaman publik <code>data-dasar.html</code> serta dapat dijadikan konteks referensi oleh ekosistem generator dokumen.
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
-            <div class="card" style="background:var(--bg-subtle);">
-              <div class="card-body" style="padding:14px;">
-                <strong>📍 Profil &amp; Wilayah Kerja</strong>
-                <p class="form-hint" style="margin:6px 0 10px 0;">Kode Puskesmas, status akreditasi/BLUD, alamat, koordinat, daftar desa binaan, luas wilayah, dan batas geografis.</p>
-                <a href="./data-dasar.html?mode=edit&amp;sec=profil" class="btn btn-outline btn-xs">Edit Profil &amp; Wilayah →</a>
-              </div>
-            </div>
-            <div class="card" style="background:var(--bg-subtle);">
-              <div class="card-body" style="padding:14px;">
-                <strong>👨‍👩‍👧‍👦 Demografi &amp; Sasaran ILP</strong>
-                <p class="form-hint" style="margin:6px 0 10px 0;">Jumlah penduduk, KK, sasaran ibu hamil, balita, usia sekolah, produktif, lansia, serta jumlah Posyandu/Pustu.</p>
-                <a href="./data-dasar.html?mode=edit&amp;sec=demografi" class="btn btn-outline btn-xs">Edit Demografi &amp; ILP →</a>
-              </div>
-            </div>
-            <div class="card" style="background:var(--bg-subtle);">
-              <div class="card-body" style="padding:14px;">
-                <strong>🩺 Layanan, Sarpras &amp; Mutu</strong>
-                <p class="form-hint" style="margin:6px 0 10px 0;">Daftar poli/klaster, jadwal layanan, kapasitas tempat tidur/ambulans, serta capaian indikator nasional mutu.</p>
-                <a href="./data-dasar.html?mode=edit&amp;sec=layanan" class="btn btn-outline btn-xs">Edit Layanan &amp; Mutu →</a>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- PANE 8–12: KENDALI KHUSUS SUPER ADMIN -->
-    <section id="pane-users" class="admin-pane hidden">
-      <div id="superUsersContainer"></div>
-    </section>
-
-    <section id="pane-org" class="admin-pane hidden">
-      <div id="superOrgContainer"></div>
-    </section>
-
-    <section id="pane-ref" class="admin-pane hidden">
-      <div id="superRefContainer"></div>
-    </section>
-
-    <section id="pane-audit" class="admin-pane hidden">
-      <div id="superAuditContainer"></div>
-    </section>
-
-    <section id="pane-settings" class="admin-pane hidden">
-      <div id="adminSettingsContainer"></div>
-    </section>
+    <section id="pane-akred" class="admin-pane hidden"><div id="adminAkredTreeRoot"></div></section>
+    <section id="pane-control" class="admin-pane hidden"><div id="adminControlContainer"></div></section>
+    <section id="pane-compliance" class="admin-pane hidden"><div id="adminComplianceContainer"></div></section>
+    <section id="pane-hr" class="admin-pane hidden"><div id="adminHrContainer"></div></section>
+    <section id="pane-vault" class="admin-pane hidden"><div id="adminVaultContainer"></div></section>
+    <section id="pane-datadasar" class="admin-pane hidden"><div id="adminDataDasarContainer"></div></section>
+    <section id="pane-users" class="admin-pane hidden"><div id="superUsersContainer"></div></section>
+    <section id="pane-org" class="admin-pane hidden"><div id="superOrgContainer"></div></section>
+    <section id="pane-ref" class="admin-pane hidden"><div id="superRefContainer"></div></section>
+    <section id="pane-audit" class="admin-pane hidden"><div id="superAuditContainer"></div></section>
+    <section id="pane-settings" class="admin-pane hidden"><div id="adminSettingsContainer"></div></section>
   </main>
 
-  <!-- MODAL DOKUMEN JDIH (MOUNT POINT UNTUK js/admin-docs.js) -->
   <div id="adminDocModal" class="modal-backdrop hidden"></div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
@@ -215,6 +133,7 @@
   <script src="./js/akreditasi-tree.js"></script>
   <script src="./js/export-did.js"></script>
   <script src="./js/export-v4.js"></script>
+  <script src="./js/data-dasar.js"></script>
   <script src="./js/admin-docs.js"></script>
   <script src="./js/admin-control.js"></script>
   <script src="./js/admin-hr.js"></script>
@@ -231,7 +150,6 @@
         return;
       }
 
-      // Evaluasi hak akses berbasis Role + 3 Flag Granular Independen
       function getPermissions(u) {
         const role = String((u && u.role) || 'KARYAWAN').toUpperCase();
         const isSuper = role === 'SUPER_ADMIN';
@@ -240,19 +158,14 @@
         const canVault = isSuper || String(u && u.flag_brankas_statis).toUpperCase() === 'YA';
         const canDataDasar = isSuper || String(u && u.flag_editor_data_dasar).toUpperCase() === 'YA';
         return {
-          isSuper: isSuper,
-          jdih: isAdminJdih,
-          sdm: canSdm,
-          vault: canVault,
-          datadasar: canDataDasar,
-          super: isSuper,
+          isSuper: isSuper, jdih: isAdminJdih, sdm: canSdm, vault: canVault,
+          datadasar: canDataDasar, super: isSuper,
           any: isAdminJdih || canSdm || canVault || canDataDasar
         };
       }
 
       let perms = getPermissions(JDIH.Auth.getUser());
       if (!perms.any) {
-        U.showToast('Akun Anda tidak memiliki hak akses Panel Pengelola. Mengalihkan ke Portal Karyawan...', 'warning');
         window.location.href = './portal.html';
         return;
       }
@@ -261,16 +174,12 @@
 
       function applyHeaderAndTabs(u) {
         perms = getPermissions(u);
-        if (!perms.any) {
-          window.location.href = './portal.html';
-          return;
-        }
+        if (!perms.any) { window.location.href = './portal.html'; return; }
 
         const badges = [];
         if (perms.isSuper) badges.push('SUPER ADMIN');
         else if (perms.jdih) badges.push('ADMIN JDIH');
         else badges.push('KARYAWAN MANDAT');
-
         if (!perms.isSuper) {
           if (perms.sdm) badges.push('Verifikator SDM');
           if (perms.vault) badges.push('Brankas Statis');
@@ -281,51 +190,94 @@
         document.getElementById('adminUserSub').textContent =
           (u ? u.nama_lengkap + ' (' + u.username_nip + ')' : '') + ' • ' + badges.join(' • ');
 
-        // Tampilkan hanya tombol tab yang diizinkan oleh Role / Flag
         document.querySelectorAll('#adminTabNav button[data-admin-tab]').forEach(function (btn) {
-          const need = btn.dataset.perm;
-          btn.classList.toggle('hidden', !perms[need]);
+          btn.classList.toggle('hidden', !perms[btn.dataset.perm]);
         });
-
-        // Sembunyikan year switcher jika pengguna bukan Pengelola JDIH/Super Admin (opsional tetap tampil jika JDIH)
         const yrWrap = document.getElementById('adminYearWrap');
         if (yrWrap) yrWrap.classList.toggle('hidden', !perms.jdih);
       }
 
+      function populateAdminDocFilters() {
+        const orgMeta = JDIH.API.getOrgMeta ? JDIH.API.getOrgMeta() : { label1: 'Klaster', label2: 'Sub-Unit' };
+        const level1 = JDIH.API.getOrgLevel1List ? JDIH.API.getOrgLevel1List() : [];
+        const jenisList = (JDIH.State.referensi && JDIH.State.referensi.JENIS_DOKUMEN) || [];
+
+        const klSel = document.getElementById('adminFilterKlaster');
+        const subSel = document.getElementById('adminFilterSubUnit');
+        const jnSel = document.getElementById('adminFilterJenis');
+
+        if (klSel) {
+          const prev = klSel.value || 'ALL';
+          klSel.innerHTML = '<option value="ALL">Semua ' + U.escapeHtml(orgMeta.label1) + '</option>' +
+            level1.map(function (u) { return '<option value="' + U.escapeHtml(u.nama_unit) + '">' + U.escapeHtml(u.nama_unit) + '</option>'; }).join('');
+          klSel.value = Array.from(klSel.options).some(function (o) { return o.value === prev; }) ? prev : 'ALL';
+        }
+        if (subSel) {
+          const prevS = subSel.value || 'ALL';
+          const subs = JDIH.API.getOrgSubUnits ? JDIH.API.getOrgSubUnits(klSel ? klSel.value : 'ALL') : [];
+          let h = '<option value="ALL">Semua ' + U.escapeHtml(orgMeta.label2) + '</option>';
+          if (subs.length && subs[0].subUnits) {
+            subs.forEach(function (g) {
+              if (!g.subUnits.length) return;
+              h += '<optgroup label="' + U.escapeHtml(g.parentName) + '">' + g.subUnits.map(function (s) {
+                return '<option value="' + U.escapeHtml(s.nama_unit) + '">' + U.escapeHtml(s.nama_unit) + '</option>';
+              }).join('') + '</optgroup>';
+            });
+          } else {
+            h += subs.map(function (s) { return '<option value="' + U.escapeHtml(s.nama_unit) + '">' + U.escapeHtml(s.nama_unit) + '</option>'; }).join('');
+          }
+          subSel.innerHTML = h;
+          subSel.value = Array.from(subSel.options).some(function (o) { return o.value === prevS; }) ? prevS : 'ALL';
+        }
+        if (jnSel) {
+          const prevJ = jnSel.value || 'ALL';
+          jnSel.innerHTML = '<option value="ALL">Semua Jenis Dokumen</option>' +
+            jenisList.map(function (j) { return '<option value="' + U.escapeHtml(j.nilai) + '">' + U.escapeHtml(j.nilai) + '</option>'; }).join('');
+          jnSel.value = Array.from(jnSel.options).some(function (o) { return o.value === prevJ; }) ? prevJ : 'ALL';
+        }
+      }
+
+      function syncAdminDocsModule() {
+        const docs = JDIH.State.documents || [];
+        populateAdminDocFilters();
+        if (JDIH.AdminDocs) {
+          if (typeof JDIH.AdminDocs.init === 'function') {
+            JDIH.AdminDocs.init(docs, function () {
+              return reloadAdminWorkspace(JDIH.State.activeYear, true);
+            });
+          } else if (typeof JDIH.AdminDocs.renderDocsTable === 'function') {
+            JDIH.AdminDocs.renderDocsTable(docs);
+          }
+        }
+      }
+
       function resolveInitialTab() {
         const reqTab = (U.getUrlParam('tab') || '').toLowerCase();
-        const allowedOrder = [];
-        if (perms.jdih) allowedOrder.push('docs', 'akred', 'control', 'compliance');
-        if (perms.sdm) allowedOrder.push('hr');
-        if (perms.vault) allowedOrder.push('vault');
-        if (perms.datadasar) allowedOrder.push('datadasar');
-        if (perms.super) allowedOrder.push('users', 'org', 'ref', 'audit', 'settings');
-
-        if (reqTab && allowedOrder.indexOf(reqTab) !== -1) return reqTab;
-        return allowedOrder[0] || 'hr';
+        const allowed = [];
+        if (perms.jdih) allowed.push('docs', 'akred', 'control', 'compliance');
+        if (perms.sdm) allowed.push('hr');
+        if (perms.vault) allowed.push('vault');
+        if (perms.datadasar) allowed.push('datadasar');
+        if (perms.super) allowed.push('users', 'org', 'ref', 'audit', 'settings');
+        return (reqTab && allowed.indexOf(reqTab) !== -1) ? reqTab : (allowed[0] || 'hr');
       }
 
       async function switchAdminTab(tabName) {
         const btn = document.querySelector('#adminTabNav button[data-admin-tab="' + tabName + '"]');
         if (!btn || btn.classList.contains('hidden')) return;
-
         activeTab = tabName;
 
         document.querySelectorAll('#adminTabNav button[data-admin-tab]').forEach(function (b) {
-          const isCur = b.dataset.adminTab === tabName;
-          b.classList.toggle('btn-primary', isCur);
-          b.classList.toggle('btn-outline', !isCur);
+          const cur = b.dataset.adminTab === tabName;
+          b.classList.toggle('btn-primary', cur);
+          b.classList.toggle('btn-outline', !cur);
         });
-
         document.querySelectorAll('.admin-pane').forEach(function (p) {
           p.classList.toggle('hidden', p.id !== 'pane-' + tabName);
         });
 
-        // Muat konten spesifik per tab secara lazy-load agar cepat
         if (tabName === 'docs') {
-          if (JDIH.AdminDocs && typeof JDIH.AdminDocs.renderAll === 'function') {
-            JDIH.AdminDocs.renderAll();
-          }
+          syncAdminDocsModule();
         } else if (tabName === 'akred') {
           U.setLoading(true, 'Memuat Pohon Instrumen Akreditasi...');
           try {
@@ -333,64 +285,91 @@
             JDIH.AkreditasiTree.renderDashboard(
               document.getElementById('adminAkredTreeRoot'),
               stdBundle,
-              JDIH.State.documents,
+              JDIH.State.documents || [],
               { surveyorMode: false, isAdmin: true }
             );
-          } catch (err) {
-            U.showToast(err.message, 'error');
-          } finally {
-            U.setLoading(false);
-          }
+          } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
         } else if (tabName === 'control') {
-          if (JDIH.AdminControl && typeof JDIH.AdminControl.loadControlHub === 'function') {
-            await JDIH.AdminControl.loadControlHub();
-          } else if (JDIH.AdminControl && typeof JDIH.AdminControl.init === 'function') {
-            await JDIH.AdminControl.init();
-          }
+          if (JDIH.AdminControl && JDIH.AdminControl.loadControlHub) await JDIH.AdminControl.loadControlHub();
         } else if (tabName === 'compliance') {
-          if (JDIH.AdminControl && typeof JDIH.AdminControl.loadCompliance === 'function') {
-            await JDIH.AdminControl.loadCompliance();
-          } else if (JDIH.AdminDocs && typeof JDIH.AdminDocs.loadCompliance === 'function') {
-            await JDIH.AdminDocs.loadCompliance();
+          if (JDIH.AdminControl && JDIH.AdminControl.loadCompliance) await JDIH.AdminControl.loadCompliance();
+          else {
+            // Fallback langsung panggil matriks kepatuhan baca
+            const cBox = document.getElementById('adminComplianceContainer');
+            if (cBox) {
+              cBox.innerHTML = '<div class="empty-state">⏳ Memuat matriks kepatuhan wajib baca...</div>';
+              try {
+                const mat = await JDIH.API.call('get_read_compliance_matrix', { tahun: JDIH.State.activeYear });
+                const rows = (mat.documents || []).map(function (d) {
+                  return '<tr><td><span class="doc-number">' + U.escapeHtml(d.nomor_dokumen) + '</span><div style="font-weight:700;">' + U.escapeHtml(d.judul_dokumen) + '</div></td><td>' + U.escapeHtml(d.klaster) + '</td><td style="text-align:center;"><strong>' + d.read_count + ' / ' + mat.total_active_employees + ' (' + d.percent + '%)</strong></td></tr>';
+                }).join('');
+                cBox.innerHTML = '<div class="card"><div class="card-header"><h4 class="card-title">🔔 Matriks Kepatuhan Wajib Baca (' + (mat.documents ? mat.documents.length : 0) + ' Dokumen)</h4></div><div class="card-body"><div class="table-wrap"><table class="data-table"><thead><tr><th>Dokumen Wajib Baca</th><th>Klaster</th><th style="text-align:center;">Sudah Baca</th></tr></thead><tbody>' + (rows || '<tr><td colspan="3" style="text-align:center;">Belum ada dokumen wajib baca.</td></tr>') + '</tbody></table></div></div></div>';
+              } catch (e) { cBox.innerHTML = '<div class="detect-status detect-dup">⛔ ' + U.escapeHtml(e.message) + '</div>'; }
+            }
           }
         } else if (tabName === 'hr') {
           if (JDIH.AdminHR) await JDIH.AdminHR.loadHrHub();
         } else if (tabName === 'vault') {
           if (JDIH.AdminVault) await JDIH.AdminVault.loadVaultHub();
-        } else if (tabName === 'users') {
-          if (JDIH.AdminSuper) await JDIH.AdminSuper.loadUsers();
-        } else if (tabName === 'org') {
-          if (JDIH.AdminSuper) await JDIH.AdminSuper.loadOrgTab();
-        } else if (tabName === 'ref') {
-          if (JDIH.AdminSuper) await JDIH.AdminSuper.loadReferensi();
-        } else if (tabName === 'audit') {
-          if (JDIH.AdminSuper) await JDIH.AdminSuper.loadAudit();
-        } else if (tabName === 'settings') {
-          if (JDIH.AdminSuper) await JDIH.AdminSuper.loadSettings();
+        } else if (tabName === 'datadasar') {
+          if (JDIH.DataDasar) {
+            await JDIH.DataDasar.render(document.getElementById('adminDataDasarContainer'), {
+              publicOnly: false, allowEdit: true, forceFresh: false
+            });
+          }
+        } else if (tabName === 'users' && JDIH.AdminSuper) {
+          await JDIH.AdminSuper.loadUsers();
+        } else if (tabName === 'org' && JDIH.AdminSuper) {
+          await JDIH.AdminSuper.loadOrgTab();
+        } else if (tabName === 'ref' && JDIH.AdminSuper) {
+          await JDIH.AdminSuper.loadReferensi();
+        } else if (tabName === 'audit' && JDIH.AdminSuper) {
+          await JDIH.AdminSuper.loadAudit();
+        } else if (tabName === 'settings' && JDIH.AdminSuper) {
+          await JDIH.AdminSuper.loadSettings();
         }
       }
 
       document.querySelectorAll('#adminTabNav button[data-admin-tab]').forEach(function (btn) {
-        btn.addEventListener('click', function () {
-          switchAdminTab(btn.dataset.adminTab);
-        });
+        btn.addEventListener('click', function () { switchAdminTab(btn.dataset.adminTab); });
+      });
+
+      // Sambungkan tombol Tambah Dokumen, Ekspor DID & Cetak DID secara eksplisit
+      document.getElementById('btnNewDoc').addEventListener('click', function () {
+        if (JDIH.AdminDocs && typeof JDIH.AdminDocs.openDocumentModal === 'function') {
+          JDIH.AdminDocs.openDocumentModal('create', null);
+        } else {
+          U.showToast('Modul unggah dokumen belum siap. Muat ulang halaman.', 'warning');
+        }
+      });
+
+      document.getElementById('btnExportDidCsv').addEventListener('click', function () {
+        const docs = JDIH.State.documents || [];
+        if (JDIH.ExportDID && typeof JDIH.ExportDID.exportCsv === 'function') {
+          JDIH.ExportDID.exportCsv(docs, JDIH.State.activeYear);
+        }
+      });
+
+      document.getElementById('btnPrintDid').addEventListener('click', function () {
+        const docs = JDIH.State.documents || [];
+        if (JDIH.ExportDID && typeof JDIH.ExportDID.printDID === 'function') {
+          JDIH.ExportDID.printDID(docs, JDIH.State.activeYear);
+        }
+      });
+
+      document.getElementById('btnRefreshAdminDocs').addEventListener('click', function () {
+        JDIH.API.clearAllBrowserCaches();
+        reloadAdminWorkspace(JDIH.State.activeYear, true);
+      });
+
+      document.getElementById('adminFilterKlaster').addEventListener('change', function () {
+        populateAdminDocFilters();
+        if (JDIH.AdminDocs && typeof JDIH.AdminDocs.renderDocsTable === 'function') JDIH.AdminDocs.renderDocsTable();
       });
 
       JDIH.Ecosystem.mountAppSwitcher(document.getElementById('adminTopbarActions'));
       document.getElementById('btnChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
-      document.getElementById('btnLogout').addEventListener('click', function () {
-        JDIH.Auth.logout('./index.html');
-      });
-
-      const btnRefDocs = document.getElementById('btnRefreshAdminDocs');
-      if (btnRefDocs) {
-        btnRefDocs.addEventListener('click', function () {
-          JDIH.API.clearAllBrowserCaches();
-          reloadAdminWorkspace(JDIH.State.activeYear, true);
-        });
-      }
-
-      let adminDocsInitialized = false;
+      document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
 
       async function reloadAdminWorkspace(targetYear, forceFresh) {
         U.setLoading(true, 'Memuat Panel Pengelola Terpadu...');
@@ -399,10 +378,21 @@
           const res = await JDIH.API.initWorkspace({
             tahun: targetYear,
             mode: curPerms.jdih ? 'admin' : 'catalog',
-            requireRoles: ['KARYAWAN', 'ADMIN', 'SUPER_ADMIN'],
+            allow_admin_panel: true,
             wantStandard: activeTab === 'akred',
             forceFresh: Boolean(forceFresh)
           });
+
+          if (res && Array.isArray(res.documents)) {
+            JDIH.State.documents = res.documents;
+          }
+          // Safeguard: pastikan dokumen terisi bila cache sempat kosong
+          if ((!JDIH.State.documents || JDIH.State.documents.length === 0) && curPerms.jdih) {
+            const freshList = await JDIH.API.call('list_documents', { tahun: JDIH.State.activeYear, mode: 'admin' });
+            if (freshList && Array.isArray(freshList.documents)) {
+              JDIH.State.documents = freshList.documents;
+            }
+          }
 
           applyHeaderAndTabs(res.user);
 
@@ -412,23 +402,13 @@
               document.getElementById('archiveBanner'),
               function (yr) { return reloadAdminWorkspace(yr, false); }
             );
-            if (!adminDocsInitialized && JDIH.AdminDocs && typeof JDIH.AdminDocs.init === 'function') {
-              JDIH.AdminDocs.init();
-              adminDocsInitialized = true;
-            } else if (JDIH.AdminDocs && typeof JDIH.AdminDocs.renderAll === 'function') {
-              JDIH.AdminDocs.renderAll();
-            }
+            syncAdminDocsModule();
           }
 
-          if (!activeTab) {
-            activeTab = resolveInitialTab();
-          }
+          if (!activeTab) activeTab = resolveInitialTab();
           await switchAdminTab(activeTab);
         } catch (err) {
-          if (err.code === 401) {
-            window.location.href = './index.html?needLogin=1';
-            return;
-          }
+          if (err.code === 401) { window.location.href = './index.html?needLogin=1'; return; }
           U.showToast(err.message || 'Gagal memuat Panel Pengelola.', 'error');
         } finally {
           U.setLoading(false);
@@ -437,7 +417,7 @@
 
       applyHeaderAndTabs(JDIH.Auth.getUser());
       JDIH.AIAssistant.mount();
-      await reloadAdminWorkspace(null, false);
+      await reloadAdminWorkspace(null, true);
     });
   </script>
 </body>
