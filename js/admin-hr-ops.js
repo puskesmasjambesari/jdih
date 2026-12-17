@@ -346,6 +346,9 @@
       let usedProvider = '';
 
       for (let p = 1; p <= totalPages; p++) {
+        if (p > 1) {
+         await new Promise(function (resolve) { setTimeout(resolve, 700); });
+         }
         const progEl = wbMount.querySelector('#ocrProgBanner');
         if (progEl) {
           progEl.innerHTML = '🤖 <strong>Vision AI OCR sedang membaca halaman ' + p + ' dari ' + totalPages + '</strong> (' + U.escapeHtml(absFileRec.nama_file_pdf) + ') — mohon tunggu, jangan tutup halaman...';
