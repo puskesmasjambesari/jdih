@@ -125,34 +125,46 @@
         '</div>'
       ].join('');
 
-      bodyEl.querySelector('#btnAbsLoadPeriode').addEventListener('click', function () {
-        const val = bodyEl.querySelector('#absPeriodeInp').value;
-        if (val) { opsState.periodeBulan = val; renderAbsensiSubTab(bodyEl); }
+      bodyEl.querySelector('#btnAbsUploadPdf').addEventListener('click', function () {
+        const pVal = bodyEl.querySelector('#absPeriodeInp')?.value;
+        if (pVal) opsState.periodeBulan = pVal;
+        openUploadAbsensiModal(bodyEl);
       });
 
       bodyEl.querySelector('#btnAbsUploadPdf').addEventListener('click', function () {
         openUploadAbsensiModal(bodyEl);
       });
 
-      bodyEl.querySelector('#btnAbsManualDraft').addEventListener('click', function () {
-        const cutiMap = rekapRes.cuti_cross_check || {};
+      bodyEl.querySelector('#btnAbsManualDraft').addEventListener('click', async function () {
+        const cutiMap = (opsState.lastRekapData && opsState.lastRekapData.cuti_cross_check) || {};
+        const curProfiles = (profiles && profiles.length > 0) ? profiles : await ensureProfilesLoaded();
         if (items.length > 0) {
           opsState.draftRows = items.map(function (r) { return Object.assign({}, r, { needs_review: false }); });
-          opsState.draftMeta = { abs_file_id: '', hari_kerja: items[0].hari_kerja_efektif || 22, sumber_data: 'MANUAL_EDIT', cuti_map: cutiMap };
-        } else {
-          opsState.draftRows = profiles.map(function (p) {
+          opsState.draftMeta = { abs_file_id: '', hari_kerja: items[0].hari_kerja_efektif || 25, sumber_data: 'MANUAL_EDIT', cuti_map: cutiMap };
+        } else if (curProfiles.length > 0) {
+          opsState.draftRows = curProfiles.map(function (p) {
             const cLog = cutiMap[p.user_id] || 0;
             return {
               user_id: p.user_id, username_nip: p.username_nip, nama_lengkap: p.nama_lengkap,
               status_kepegawaian: p.status_kepegawaian || 'NON_ASN', klaster_unit: p.klaster_unit || '',
-              jml_masuk: Math.max(0, 22 - cLog), jml_ijin: 0, jml_sakit: 0, jml_cuti: cLog,
+              jml_masuk: Math.max(0, 25 - cLog), jml_ijin: 0, jml_sakit: 0, jml_cuti: cLog,
               jml_alpa: 0, jml_dinas_luar: 0, jml_lain: 0, keterangan_lain: '',
               confidence: 'HIGH', needs_review: false, notes: ''
             };
           });
-          opsState.draftMeta = { abs_file_id: '', hari_kerja: 22, sumber_data: 'MANUAL_INPUT', cuti_map: cutiMap };
+          opsState.draftMeta = { abs_file_id: '', hari_kerja: 25, sumber_data: 'MANUAL_INPUT', cuti_map: cutiMap };
+        } else {
+          opsState.draftRows = [{
+            user_id: '', username_nip: '', nama_lengkap: '', status_kepegawaian: 'NON_ASN',
+            klaster_unit: '', jml_masuk: 25, jml_ijin: 0, jml_sakit: 0, jml_cuti: 0,
+            jml_alpa: 0, jml_dinas_luar: 0, jml_lain: 0, keterangan_lain: '', needs_review: false, notes: ''
+          }];
+          opsState.draftMeta = { abs_file_id: '', hari_kerja: 25, sumber_data: 'MANUAL_INPUT', cuti_map: cutiMap };
         }
         renderVerificationWorkbench(bodyEl);
+        const wb = bodyEl.querySelector('#absWorkbenchMount');
+        if (wb) wb.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        U.showToast('Meja Verifikasi Tabel Rekap terbuka (' + opsState.draftRows.length + ' baris).', 'info');
       });
 
       bodyEl.querySelector('#btnAbsCsvImport').addEventListener('click', function () {
