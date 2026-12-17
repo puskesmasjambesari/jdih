@@ -618,7 +618,7 @@
       throw new Error('URL Cloudflare Worker belum diisi pada js/config.js.');
     }
     const controller = new AbortController();
-    const timer = setTimeout(function () { controller.abort(); }, 65000);
+    const timer = setTimeout(function () { controller.abort(); }, 85000);
     try {
       const resp = await fetch(base + '/ocr-absensi-vision', {
         method: 'POST',
