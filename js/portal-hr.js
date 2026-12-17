@@ -830,7 +830,7 @@
           try {
             const st = await JDIH.API.call('stream_cuti_file', { cuti_id: b.dataset.ownCutiPdf });
             U.setLoading(false);
-            await JDIH.Ecosystem.openPrivatePdfViewer(st, { judul_dokumen: 'Surat Cuti', label_kategori: 'SURAT CUTI', status_file: 'AKTIF' }, false);
+            await JDIH.Ecosystem.openPrivatePdfViewer(st, { doc_id: b.dataset.ownCutiPdf, nomor_dokumen: b.dataset.ownCutiPdf, judul_dokumen: 'Surat Cuti', label_kategori: 'SURAT CUTI', status_file: 'AKTIF' }, false);
           } catch (err) { U.setLoading(false); U.showToast(err.message, 'error'); }
         });
       });
@@ -841,7 +841,7 @@
           try {
             const st = await JDIH.API.call('stream_aset_file', { aset_id: b.dataset.ownAsetPdf });
             U.setLoading(false);
-            await JDIH.Ecosystem.openPrivatePdfViewer(st, { judul_dokumen: 'BAST / STNK Aset Dinas', label_kategori: 'ASET DINAS', status_file: 'AKTIF' }, false);
+            await JDIH.Ecosystem.openPrivatePdfViewer(st, { doc_id: b.dataset.ownAsetPdf, nomor_dokumen: b.dataset.ownAsetPdf, judul_dokumen: 'BAST / STNK Aset Dinas', label_kategori: 'ASET DINAS', status_file: 'AKTIF' }, false);
           } catch (err) { U.setLoading(false); U.showToast(err.message, 'error'); }
         });
       });
