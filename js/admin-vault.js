@@ -1,15 +1,10 @@
 /**
  * ============================================================================
- * FILE: js/admin-vault.js (Modul Baru v4.0 — Pilar 3: Brankas Dokumen Statis)
- * Akses Khusus: SUPER_ADMIN & Pemegang Flag flag_brankas_statis
- * 1. Kendali Dokumen Statis & Vital Non-SRIKANDI (Izin Operasional, Sertifikat
- *    Tanah/PBG/IMB, PKS/MoU, Sertifikat Akreditasi, Kalibrasi Alkes, IPAL/B3)
- *    + Wajib PDF + OCR Multi-Nomor Surat + Watermark/QR vs Unduh Utuh
- *    + BA Delete Guard (tidak bisa dihapus permanen jika sudah masuk BA)
- * 2. Antrean Penerbitan Batch Berita Acara Alih Media (ANRI) — Gabungan dari
- *    Brankas Statis & Berkas Kepegawaian yang ditandai Alih Media Hardcopy
- * 3. Arsip Berita Acara Alih Media Terbit (Cetak Draft BA, Unggah PDF BA Sah
- *    Bertanda Tangan Basah/TTE, dan Pratinjau PDF BA)
+ * FILE: js/admin-vault.js (Revisi Utuh v4.1 — Sinkron Penuh StaticVaultService.gs)
+ * 1. Brankas Dokumen Statis Non-SRIKANDI (kode_kategori, pihak_penerbit,
+ *    tanggal_dokumen, ringkasan, OCR multi-nomor, WM+QR vs Unduh Utuh)
+ * 2. Antrean & Penerbitan Batch Berita Acara Alih Media (source, item_id, ba_batch_id)
+ * 3. Arsip Berita Acara Alih Media Terbit + Unggah PDF Scan BA Bertanda Tangan
  * ============================================================================
  */
 
@@ -18,19 +13,9 @@
 
   const JDIH = global.JDIH;
 
-  const KATEGORI_STATIS = [
-    'Izin Operasional & Registrasi Fasyankes',
-    'Sertifikat Tanah, IMB / PBG & Aset Vital',
-    'Sertifikat Akreditasi & Mutu',
-    'PKS / MoU / Kontrak Kerja Sama',
-    'Kalibrasi Alat Kesehatan & Sarpras',
-    'Perizinan Lingkungan (SPPL / IPAL / TPS B3)',
-    'Dokumen BLUD & Legalitas Keuangan',
-    'Arsip Statis / Vital Lainnya'
-  ];
-
   const state = {
-    activeSubTab: 'docs', // 'docs' | 'queue' | 'batches'
+    activeSubTab: 'docs',
+    categories: [],
     docs: [],
     queueItems: [],
     batches: []
@@ -47,9 +32,6 @@
     return { valid: true };
   }
 
-  /**
-   * Ekstraksi cepat kandidat nomor surat di browser sebelum fallback ke OCR server
-   */
   async function extractClientPdfNumbers(file) {
     if (!global.pdfjsLib) return { isScan: true, candidates: [] };
     try {
@@ -57,8 +39,7 @@
       const buf = await file.arrayBuffer();
       const pdf = await global.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
       let text = '';
-      const maxPages = Math.min(pdf.numPages, 3);
-      for (let i = 1; i <= maxPages; i++) {
+      for (let i = 1; i <= Math.min(pdf.numPages, 3); i++) {
         const page = await pdf.getPage(i);
         const content = await page.getTextContent();
         text += content.items.map(function (it) { return it.str; }).join(' ') + '\n';
@@ -79,21 +60,14 @@
       const rx1 = /(?:Nomor|No\.?\s*(?:SK|Izin|PKS|MoU|Sertifikat|Surat|Reg)?)\s*[:=]\s*([A-Z0-9][A-Z0-9.\/\-_ ]{4,55})/gi;
       let m;
       while ((m = rx1.exec(text)) !== null) addHit(m[1], 'Berlabel');
-
       const rx2 = /\b\d{2,4}(?:\.\d{1,3}){0,4}\/[A-Z0-9.\-]{1,15}(?:\/[A-Z0-9.\-]{1,20}){1,4}\b/gi;
-      while ((m = rx2.exec(text)) !== null) addHit(m[0], 'Nomor Dinas / Legal');
-
+      while ((m = rx2.exec(text)) !== null) addHit(m[0], 'Nomor Legal/Dinas');
       return { isScan: false, candidates: out.slice(0, 12) };
     } catch (e) {
       return { isScan: true, candidates: [] };
     }
   }
 
-  /**
-   * ==========================================================================
-   * HUB UTAMA BRANKAS DOKUMEN STATIS & BERITA ACARA ALIH MEDIA
-   * ==========================================================================
-   */
   async function loadVaultHub(subTab) {
     if (subTab) state.activeSubTab = subTab;
     const box = document.getElementById('adminVaultContainer');
@@ -101,7 +75,7 @@
 
     box.innerHTML = [
       '<div class="detect-status detect-ok" style="margin-bottom:12px;">',
-      '  🔐 <strong>Brankas Dokumen Statis &amp; Vital (Pendamping Non-SRIKANDI):</strong> Khusus penyimpanan dokumen legalitas permanen/periodik di luar surat-menyurat harian SRIKANDI, dilengkapi Berita Acara Alih Media sesuai kaidah kearsipan ANRI.',
+      '  🔐 <strong>Brankas Dokumen Statis &amp; Vital (Pendamping Non-SRIKANDI):</strong> Penyimpanan dokumen vital/legalitas permanen Puskesmas beserta Berita Acara Alih Media (Hardcopy → Softcopy) per batch sesuai kaidah ANRI.',
       '</div>',
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px;">',
       '  <button type="button" class="btn btn-sm ' + (state.activeSubTab === 'docs' ? 'btn-primary' : 'btn-outline') + '" data-vlt-sub="docs">🔐 1. Brankas Dokumen Statis</button>',
@@ -121,23 +95,22 @@
     else await renderBatchesSubTab(subBody);
   }
 
-  /**
-   * ==========================================================================
-   * SUB-TAB 1: DAFTAR & PENGELOLAAN DOKUMEN STATIS / VITAL
-   * ==========================================================================
-   */
   async function renderDocsSubTab(bodyEl) {
     const U = JDIH.Utils;
-    bodyEl.innerHTML = '<div class="empty-state">⏳ Memuat Brankas Dokumen Statis &amp; Vital...</div>';
+    bodyEl.innerHTML = '<div class="empty-state">⏳ Memuat Brankas Dokumen Statis &amp; kategori...</div>';
 
     try {
-      const res = await JDIH.API.call('list_vault_documents', {});
-      state.docs = res.documents || [];
+      const [catRes, docsRes] = await Promise.all([
+        JDIH.API.call('list_vault_categories', { include_inactive: false }),
+        JDIH.API.call('list_vault_documents', {})
+      ]);
+      state.categories = catRes.items || [];
+      state.docs = docsRes.documents || [];
 
       let cntAktif = 0, cntExpSoon = 0, cntNeedBa = 0, cntSudahBa = 0;
       state.docs.forEach(function (d) {
         if (String(d.status_file || 'AKTIF').toUpperCase() === 'AKTIF') cntAktif++;
-        if (d.expiring_soon || d.is_expired) cntExpSoon++;
+        if (d.expiring_soon) cntExpSoon++;
         if (d.perlu_ba_alih_media === 'YA') {
           if (d.status_alih_media === 'SUDAH_BA') cntSudahBa++;
           else cntNeedBa++;
@@ -145,21 +118,20 @@
       });
 
       const katOpts = '<option value="ALL">Semua Kategori Statis</option>' +
-        KATEGORI_STATIS.map(function (k) {
-          return '<option value="' + U.escapeHtml(k) + '">' + U.escapeHtml(k) + '</option>';
+        state.categories.map(function (c) {
+          return '<option value="' + U.escapeHtml(c.kode_kategori) + '">' + U.escapeHtml(c.nama_kategori) + '</option>';
         }).join('');
 
       bodyEl.innerHTML = [
-        '<div class="stats-row" style="margin-bottom:12px;">',
+        '<div class="stats-row">',
         '  <div class="stat-card stat-blue"><div class="stat-num">' + state.docs.length + '</div><div class="stat-lbl">Total Dokumen Brankas</div></div>',
         '  <div class="stat-card stat-green"><div class="stat-num">' + cntAktif + '</div><div class="stat-lbl">Status AKTIF</div></div>',
-        '  <div class="stat-card stat-red"><div class="stat-num">' + cntExpSoon + '</div><div class="stat-lbl">Kadaluarsa / &le;60 Hari</div></div>',
+        '  <div class="stat-card stat-red"><div class="stat-num">' + cntExpSoon + '</div><div class="stat-lbl">Mendekati Habis (&le;90 hr)</div></div>',
         '  <div class="stat-card stat-amber"><div class="stat-num">' + cntNeedBa + ' / ' + cntSudahBa + '</div><div class="stat-lbl">Antrean BA / Sudah BA</div></div>',
         '</div>',
-
         '<div class="card">',
         '  <div class="card-header">',
-        '    <div><h4 class="card-title">🔐 Daftar Arsip Dokumen Statis &amp; Vital Puskesmas</h4><div class="form-hint">Berkas yang telah masuk Berita Acara Alih Media terlindungi dari penghapusan permanen (otomatis menjadi INAKTIF jika ditarik).</div></div>',
+        '    <div><h4 class="card-title">🔐 Daftar Arsip Dokumen Statis &amp; Vital Puskesmas</h4></div>',
         '    <div style="display:flex;gap:6px;flex-wrap:wrap;">',
         '      <button type="button" class="btn btn-accent btn-sm" id="btnVaultCsv">📊 Ekspor CSV</button>',
         '      <button type="button" class="btn btn-primary btn-sm" id="btnVaultAdd">➕ Unggah Dokumen Statis PDF</button>',
@@ -170,7 +142,7 @@
         '      <input type="text" id="vltSearch" class="input" placeholder="Cari nomor, judul, penerbit, lokasi fisik...">',
         '      <select id="vltKatFilter" class="select">' + katOpts + '</select>',
         '      <select id="vltStatusFilter" class="select"><option value="ALL">Semua Status</option><option value="AKTIF">AKTIF</option><option value="INAKTIF">INAKTIF</option></select>',
-        '      <select id="vltBaFilter" class="select"><option value="ALL">Semua Status Alih Media</option><option value="BELUM_BA">⏳ Antrean BA Alih Media</option><option value="SUDAH_BA">📜 Sudah Masuk BA</option></select>',
+        '      <select id="vltBaFilter" class="select"><option value="ALL">Semua Alih Media</option><option value="BELUM_BA">⏳ Antrean BA</option><option value="SUDAH_BA">📜 Sudah BA</option></select>',
         '    </div>',
         '    <div class="table-wrap"><table class="data-table">',
         '      <thead><tr><th>Kategori &amp; Nomor</th><th>Judul, Penerbit &amp; Lokasi Fisik</th><th>Masa Berlaku &amp; BA</th><th>Status</th><th>Aksi</th></tr></thead>',
@@ -187,12 +159,12 @@
         const ba = bodyEl.querySelector('#vltBaFilter')?.value || 'ALL';
 
         const list = state.docs.filter(function (d) {
-          if (kt !== 'ALL' && d.kategori_statis !== kt) return false;
+          if (kt !== 'ALL' && d.kode_kategori !== kt) return false;
           if (st !== 'ALL' && String(d.status_file || 'AKTIF').toUpperCase() !== st) return false;
-          if (ba === 'BELUM_BA' && !(d.perlu_ba_alih_media === 'YA' && d.status_alih_media !== 'SUDAH_BA')) return false;
+          if (ba === 'BELUM_BA' && d.status_alih_media !== 'BELUM_BA') return false;
           if (ba === 'SUDAH_BA' && d.status_alih_media !== 'SUDAH_BA') return false;
           if (q) {
-            const hay = [d.nomor_dokumen, d.judul_dokumen, d.kategori_statis, d.instansi_penerbit, d.lokasi_fisik_asli, d.keterangan].join(' ').toLowerCase();
+            const hay = [d.nomor_dokumen, d.judul_dokumen, d.nama_kategori, d.pihak_penerbit, d.lokasi_fisik_asli, d.ringkasan].join(' ').toLowerCase();
             if (hay.indexOf(q) === -1) return false;
           }
           return true;
@@ -206,28 +178,24 @@
 
         tbody.innerHTML = list.map(function (d) {
           const stF = String(d.status_file || 'AKTIF').toUpperCase();
-          const masaHtml = d.berlaku_seumur_hidup === 'YA'
-            ? '<span class="badge badge-aktif">Permanen / Seumur Hidup</span>'
-            : (d.tanggal_berlaku_sd
-              ? 's.d. <strong>' + U.formatDateID(d.tanggal_berlaku_sd) + '</strong>' +
-                (d.is_expired ? ' <span class="badge badge-kadaluarsa">Kadaluarsa</span>' : (d.expiring_soon ? ' <span class="badge badge-warning">Segera Habis</span>' : ''))
-              : '-');
-
+          const masaHtml = d.tanggal_berlaku_sd
+            ? 's.d. <strong>' + U.formatDateID(d.tanggal_berlaku_sd) + '</strong>' + (d.expiring_soon ? ' <span class="badge badge-warning">H-' + d.days_to_expiry + '</span>' : '')
+            : '<span class="badge badge-aktif">Permanen / Tanpa Batas</span>';
           const baHtml = d.perlu_ba_alih_media === 'YA'
             ? (d.status_alih_media === 'SUDAH_BA'
               ? '<div class="form-hint" style="color:var(--success);">📜 BA: <strong>' + U.escapeHtml(d.nomor_ba_alih_media) + '</strong></div>'
               : '<div class="form-hint" style="color:#b45309;">⏳ Antrean BA Alih Media</div>')
-            : '<div class="form-hint">Dokumen Lahir Digital</div>';
+            : '<div class="form-hint">Dokumen Digital</div>';
 
           return '<tr>' +
-            '<td><span class="badge badge-akred">' + U.escapeHtml(d.kategori_statis) + '</span>' +
+            '<td><span class="badge badge-akred">' + U.escapeHtml(d.nama_kategori || d.kode_kategori) + '</span>' +
             '<div class="doc-number" style="margin-top:4px;">' + U.escapeHtml(d.nomor_dokumen || '-') + '</div>' +
             '<div class="form-hint">' + U.escapeHtml(d.vault_doc_id) + ' • ' + U.formatSizeKB(d.ukuran_kb) + '</div></td>' +
             '<td><strong>' + U.escapeHtml(d.judul_dokumen) + '</strong>' +
-            '<div class="form-hint">Penerbit: ' + U.escapeHtml(d.instansi_penerbit || '-') + ' • Thn ' + U.escapeHtml(d.tahun_dokumen || '-') + '</div>' +
+            '<div class="form-hint">Penerbit: ' + U.escapeHtml(d.pihak_penerbit || '-') + ' • Thn ' + U.escapeHtml(d.tahun_dokumen || '-') + '</div>' +
             (d.lokasi_fisik_asli ? '<div class="form-hint">🗄️ Fisik: ' + U.escapeHtml(d.lokasi_fisik_asli) + '</div>' : '') + '</td>' +
             '<td>' + masaHtml + baHtml + '</td>' +
-            '<td><span class="badge ' + (stF === 'AKTIF' ? 'badge-aktif' : 'badge-inaktif') + '">' + stF + '</span><div class="form-hint">' + U.escapeHtml(d.tingkat_akses || 'INTERNAL_ADMIN') + '</div></td>' +
+            '<td><span class="badge ' + (stF === 'AKTIF' ? 'badge-aktif' : 'badge-inaktif') + '">' + stF + '</span>' + (d.kode_akreditasi ? '<div class="form-hint">EP: ' + U.escapeHtml(d.kode_akreditasi) + '</div>' : '') + '</td>' +
             '<td><div style="display:flex;gap:4px;flex-wrap:wrap;">' +
             '  <button type="button" class="btn btn-primary btn-xs" data-vact="view" data-id="' + U.escapeHtml(d.vault_doc_id) + '">🛡️ WM+QR</button>' +
             '  <button type="button" class="btn btn-accent btn-xs" data-vact="raw" data-id="' + U.escapeHtml(d.vault_doc_id) + '">⬇️ Utuh</button>' +
@@ -241,10 +209,9 @@
           btn.addEventListener('click', function () {
             const doc = state.docs.find(function (x) { return x.vault_doc_id === btn.dataset.id; });
             if (!doc) return;
-            const act = btn.dataset.vact;
-            if (act === 'view' || act === 'raw') openVaultPdf(doc, act);
-            else if (act === 'edit') openVaultDocModal(doc, function () { renderDocsSubTab(bodyEl); });
-            else if (act === 'del') handleDeleteVaultDoc(doc, bodyEl);
+            if (btn.dataset.vact === 'view' || btn.dataset.vact === 'raw') openVaultPdf(doc, btn.dataset.vact);
+            else if (btn.dataset.vact === 'edit') openVaultDocModal(doc, function () { renderDocsSubTab(bodyEl); });
+            else if (btn.dataset.vact === 'del') handleDeleteVaultDoc(doc, bodyEl);
           });
         });
       }
@@ -260,21 +227,7 @@
       });
 
       bodyEl.querySelector('#btnVaultCsv').addEventListener('click', function () {
-        if (JDIH.ExportV4 && JDIH.ExportV4.exportVaultCsv) {
-          JDIH.ExportV4.exportVaultCsv(state.docs);
-          return;
-        }
-        const cols = ['vault_doc_id', 'kategori_statis', 'nomor_dokumen', 'judul_dokumen', 'instansi_penerbit', 'tahun_dokumen', 'tanggal_terbit', 'tanggal_berlaku_sd', 'status_file', 'status_alih_media', 'nomor_ba_alih_media', 'lokasi_fisik_asli'];
-        const lines = [cols.join(';')].concat(state.docs.map(function (d) {
-          return cols.map(function (c) { return '"' + String(d[c] || '').replace(/"/g, '""') + '"'; }).join(';');
-        }));
-        const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = 'Brankas_Dokumen_Statis_' + new Date().toISOString().slice(0, 10) + '.csv';
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
+        if (JDIH.ExportV4 && JDIH.ExportV4.exportVaultCsv) JDIH.ExportV4.exportVaultCsv(state.docs);
       });
     } catch (err) {
       bodyEl.innerHTML = '<div class="detect-status detect-dup">⛔ ' + U.escapeHtml(err.message) + '</div>';
@@ -290,15 +243,14 @@
         intent: mode === 'raw' ? 'download' : 'view'
       });
       U.setLoading(false);
-      if (mode === 'raw') {
-        JDIH.Ecosystem.downloadOriginalPdf(st);
-      } else {
+      if (mode === 'raw') JDIH.Ecosystem.downloadOriginalPdf(st);
+      else {
         await JDIH.Ecosystem.openPrivatePdfViewer(st, {
           doc_id: doc.vault_doc_id,
           nomor_dokumen: doc.nomor_dokumen || doc.vault_doc_id,
           judul_dokumen: doc.judul_dokumen,
           status_file: doc.status_file || 'AKTIF',
-          label_kategori: 'BRANKAS STATIS • ' + doc.kategori_statis,
+          label_kategori: 'BRANKAS STATIS • ' + (doc.nama_kategori || doc.kode_kategori),
           allow_original_download: true
         }, false);
       }
@@ -310,26 +262,14 @@
 
   async function handleDeleteVaultDoc(doc, bodyEl) {
     const U = JDIH.Utils;
-    const isBaLocked = doc.status_alih_media === 'SUDAH_BA';
-    const msg = isBaLocked
-      ? 'Dokumen "' + doc.judul_dokumen + '" sudah tercatat dalam BA Alih Media (' + doc.nomor_ba_alih_media + ').\nSistem akan melindungi arsip dengan mengubah statusnya menjadi INAKTIF (bukan hapus permanen). Lanjutkan?'
-      : 'Hapus dokumen statis "' + doc.judul_dokumen + '" dari Brankas?';
-    if (!confirm(msg)) return;
-
-    U.setLoading(true, 'Memproses penghapusan / penonaktifan berkas...');
+    const isBa = doc.status_alih_media === 'SUDAH_BA';
+    if (!confirm(isBa ? 'Dokumen sudah masuk BA Alih Media (' + doc.nomor_ba_alih_media + ') sehingga akan diubah menjadi INAKTIF. Lanjutkan?' : 'Hapus dokumen statis "' + doc.judul_dokumen + '"?')) return;
+    U.setLoading(true, 'Memproses penghapusan...');
     try {
-      const res = await JDIH.API.call('delete_vault_document', { vault_doc_id: doc.vault_doc_id });
-      if (res.action_taken === 'INACTIVATED_BA_GUARD') {
-        U.showToast('BA Guard aktif: berkas diubah menjadi INAKTIF agar jejak Berita Acara Alih Media tetap utuh.', 'info');
-      } else {
-        U.showToast('Dokumen statis berhasil dihapus.', 'success');
-      }
+      const r = await JDIH.API.call('delete_vault_document', { vault_doc_id: doc.vault_doc_id });
+      U.showToast(r.action_taken === 'INACTIVATED_BA_GUARD' ? 'BA Guard aktif: status diubah menjadi INAKTIF.' : 'Dokumen statis dihapus.', 'success');
       await renderDocsSubTab(bodyEl);
-    } catch (err) {
-      U.showToast(err.message, 'error');
-    } finally {
-      U.setLoading(false);
-    }
+    } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
   }
 
   function openVaultDocModal(existing, onSaved) {
@@ -345,9 +285,18 @@
       document.body.appendChild(modal);
     }
 
-    const katOpts = KATEGORI_STATIS.map(function (k) {
-      const sel = existing && existing.kategori_statis === k ? ' selected' : '';
-      return '<option value="' + U.escapeHtml(k) + '"' + sel + '>' + U.escapeHtml(k) + '</option>';
+    const cats = state.categories.length > 0 ? state.categories : [
+      { kode_kategori: 'STAT_LEGALITAS', nama_kategori: 'Legalitas & Perizinan Fasilitas (Vital)' },
+      { kode_kategori: 'STAT_SARPRAS_MFK', nama_kategori: 'Sarana, Prasarana, MFK & Kalibrasi Alkes' },
+      { kode_kategori: 'STAT_PKS_MOU', nama_kategori: 'Perjanjian Kerja Sama (MoU / PKS)' },
+      { kode_kategori: 'STAT_AKRED_AUDIT', nama_kategori: 'Sertifikasi Akreditasi & Pengawasan Eksternal' },
+      { kode_kategori: 'STAT_PROFIL_BLUD', nama_kategori: 'Profil, Renstra & Dokumen Statis BLUD' },
+      { kode_kategori: 'STAT_ARSIP_HISTORIS', nama_kategori: 'Arsip Statis Historis & Hasil Alih Media Lama' }
+    ];
+
+    const katOpts = cats.map(function (c) {
+      const sel = existing && existing.kode_kategori === c.kode_kategori ? ' selected' : '';
+      return '<option value="' + U.escapeHtml(c.kode_kategori) + '"' + sel + '>' + U.escapeHtml(c.nama_kategori) + '</option>';
     }).join('');
 
     const curBa = existing ? existing.perlu_ba_alih_media === 'YA' : true;
@@ -357,43 +306,34 @@
       '<div class="modal-box modal-lg">',
       '  <div class="modal-header"><h3>' + (isEdit ? '✏️ Edit / Replace Dokumen Statis' : '➕ Unggah Dokumen Statis / Vital Baru (Wajib PDF)') + '</h3><button type="button" class="modal-close" id="closeVltM">&times;</button></div>',
       '  <form id="adminVaultDocForm"><div class="modal-body" style="max-height:74vh;overflow-y:auto;">',
-      '    <div class="form-group">',
-      '      <label class="form-label">Berkas PDF ' + (isEdit ? '(Kosongkan jika tidak mengganti file)' : '* (Wajib .pdf, Maks. 5 MB)') + '</label>',
-      '      <input type="file" id="vmPdf" class="input" accept=".pdf,application/pdf"' + (isEdit ? '' : ' required') + '>',
-      '      <div id="vmOcrBox" class="hidden" style="margin-top:8px;"></div>',
+      '    <div class="form-group"><label class="form-label">Berkas PDF ' + (isEdit ? '(Kosongkan jika tidak ganti file)' : '* (Wajib .pdf, Maks. 5 MB)') + '</label><input type="file" id="vmPdf" class="input" accept=".pdf,application/pdf"' + (isEdit ? '' : ' required') + '><div id="vmOcrBox" class="hidden" style="margin-top:8px;"></div></div>',
+      '    <div class="form-grid-2">',
+      '      <div class="form-group"><label class="form-label">Kategori Brankas Statis *</label><select id="vmKat" class="select" required>' + katOpts + '</select></div>',
+      '      <div class="form-group"><label class="form-label">Nomor Surat / Sertifikat / Izin / PKS</label><input type="text" id="vmNomor" class="input" value="' + U.escapeHtml(existing ? existing.nomor_dokumen : '') + '"></div>',
       '    </div>',
       '    <div class="form-grid-2">',
-      '      <div class="form-group"><label class="form-label">Kategori Dokumen Statis *</label><select id="vmKat" class="select" required>' + katOpts + '</select></div>',
-      '      <div class="form-group"><label class="form-label">Nomor Surat / Sertifikat / Izin / PKS</label><input type="text" id="vmNomor" class="input" placeholder="Ketik atau klik kandidat OCR..." value="' + U.escapeHtml(existing ? existing.nomor_dokumen : '') + '"></div>',
-      '    </div>',
-      '    <div class="form-grid-2">',
-      '      <div class="form-group"><label class="form-label">Judul Dokumen Vital / Statis *</label><input type="text" id="vmJudul" class="input" required placeholder="Misal: Sertifikat Akreditasi Paripurna 2024-2029" value="' + U.escapeHtml(existing ? existing.judul_dokumen : '') + '"></div>',
-      '      <div class="form-group"><label class="form-label">Instansi Penerbit / Pihak Rekanan</label><input type="text" id="vmPenerbit" class="input" placeholder="Kemenkes / DPMPTSP / BPN / Dinkes" value="' + U.escapeHtml(existing ? existing.instansi_penerbit : '') + '"></div>',
+      '      <div class="form-group"><label class="form-label">Judul Dokumen Vital / Statis *</label><input type="text" id="vmJudul" class="input" required value="' + U.escapeHtml(existing ? existing.judul_dokumen : '') + '"></div>',
+      '      <div class="form-group"><label class="form-label">Pihak Penerbit / Rekanan</label><input type="text" id="vmPenerbit" class="input" value="' + U.escapeHtml(existing ? existing.pihak_penerbit : '') + '" placeholder="Kemenkes / DPMPTSP / BPN / Dinkes"></div>',
       '    </div>',
       '    <div class="form-grid-3">',
       '      <div class="form-group"><label class="form-label">Tahun Dokumen</label><input type="number" id="vmTahun" class="input" value="' + U.escapeHtml(existing ? existing.tahun_dokumen : new Date().getFullYear()) + '"></div>',
-      '      <div class="form-group"><label class="form-label">Tanggal Terbit</label><input type="date" id="vmTglTerbit" class="input" value="' + U.escapeHtml(existing ? existing.tanggal_terbit : '') + '"></div>',
-      '      <div class="form-group"><label class="form-label">Berlaku Sampai</label><input type="date" id="vmExp" class="input" value="' + U.escapeHtml(existing ? existing.tanggal_berlaku_sd : '') + '"><label style="font-size:12px;margin-top:4px;display:inline-flex;align-items:center;gap:5px;cursor:pointer;"><input type="checkbox" id="vmLife"' + (existing && existing.berlaku_seumur_hidup === 'YA' ? ' checked' : '') + '> Berlaku Permanen / Seumur Hidup</label></div>',
+      '      <div class="form-group"><label class="form-label">Tanggal Ditetapkan</label><input type="date" id="vmTglDok" class="input" value="' + U.escapeHtml(existing ? existing.tanggal_dokumen : '') + '"></div>',
+      '      <div class="form-group"><label class="form-label">Berlaku Sampai (Kosongkan jika permanen)</label><input type="date" id="vmExp" class="input" value="' + U.escapeHtml(existing ? existing.tanggal_berlaku_sd : '') + '"></div>',
       '    </div>',
       '    <div class="form-grid-2">',
-      '      <div class="form-group"><label class="form-label">Status File</label><select id="vmStatus" class="select"><option value="AKTIF"' + (!existing || existing.status_file === 'AKTIF' ? ' selected' : '') + '>AKTIF (Berlaku)</option><option value="INAKTIF"' + (existing && existing.status_file === 'INAKTIF' ? ' selected' : '') + '>INAKTIF (Arsip Historis)</option></select></div>',
-      '      <div class="form-group"><label class="form-label">Tingkat Akses</label><select id="vmAkses" class="select"><option value="INTERNAL_ADMIN"' + (!existing || existing.tingkat_akses === 'INTERNAL_ADMIN' ? ' selected' : '') + '>Pengelola Brankas &amp; Super Admin</option><option value="RAHASIA_PIMPINAN"' + (existing && existing.tingkat_akses === 'RAHASIA_PIMPINAN' ? ' selected' : '') + '>Rahasia Pimpinan / Super Admin</option><option value="SELURUH_KARYAWAN"' + (existing && existing.tingkat_akses === 'SELURUH_KARYAWAN' ? ' selected' : '') + '>Dapat Dibaca Internal Karyawan</option></select></div>',
+      '      <div class="form-group"><label class="form-label">Status File</label><select id="vmStatus" class="select"><option value="AKTIF"' + (!existing || existing.status_file === 'AKTIF' ? ' selected' : '') + '>AKTIF</option><option value="INAKTIF"' + (existing && existing.status_file === 'INAKTIF' ? ' selected' : '') + '>INAKTIF</option></select></div>',
+      '      <div class="form-group"><label class="form-label">Kode EP Akreditasi Terkait (Opsional)</label><input type="text" id="vmEp" class="input" placeholder="Misal: 1.4.1, 1.4.2" value="' + U.escapeHtml(existing ? existing.kode_akreditasi : '') + '"></div>',
       '    </div>',
       '    <div style="padding:10px 12px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);margin-bottom:10px;">',
-      '      <label style="font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;">',
-      '        <input type="checkbox" id="vmPerluBa"' + (curBa ? ' checked' : '') + (baLocked ? ' disabled' : '') + '> 📜 Hasil scan alih media dari Hardcopy asli (masukkan ke antrean Berita Acara Alih Media ANRI)',
-      '      </label>',
-      (baLocked ? '<div class="form-hint" style="color:var(--success);">Terkunci dalam Berita Acara Alih Media: <strong>' + U.escapeHtml(existing.nomor_ba_alih_media) + '</strong></div>' : ''),
-      '      <div id="vmBaDetail" class="' + (curBa ? '' : 'hidden') + '" style="margin-top:8px;">',
-      '        <div class="form-grid-3">',
-      '          <div class="form-group"><label class="form-label">Kondisi Fisik Asli</label><select id="vmKondisi" class="select"><option value="Baik"' + (!existing || existing.kondisi_fisik_asli === 'Baik' ? ' selected' : '') + '>Baik</option><option value="Cukup"' + (existing && existing.kondisi_fisik_asli === 'Cukup' ? ' selected' : '') + '>Cukup</option><option value="Rusak Ringan"' + (existing && existing.kondisi_fisik_asli === 'Rusak Ringan' ? ' selected' : '') + '>Rusak Ringan</option></select></div>',
-      '          <div class="form-group"><label class="form-label">Lokasi Simpan Fisik Asli</label><input type="text" id="vmLokasi" class="input" placeholder="Brankas Besi TU / Map Vital" value="' + U.escapeHtml(existing ? existing.lokasi_fisik_asli : '') + '"></div>',
-      '          <div class="form-group"><label class="form-label">Media Asli</label><input type="text" id="vmMedia" class="input" value="' + U.escapeHtml(existing && existing.media_asli ? existing.media_asli : 'Kertas Asli Berstempel Basah') + '"></div>',
-      '        </div>',
-      '      </div>',
+      '      <label style="font-weight:700;font-size:13px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;"><input type="checkbox" id="vmPerluBa"' + (curBa ? ' checked' : '') + (baLocked ? ' disabled' : '') + '> 📜 Hasil scan Hardcopy (masukkan ke antrean Berita Acara Alih Media ANRI)</label>',
+      '      <div id="vmBaDetail" class="' + (curBa ? '' : 'hidden') + '" style="margin-top:8px;"><div class="form-grid-3">',
+      '        <div class="form-group"><label class="form-label">Kondisi Fisik Asli</label><select id="vmKondisi" class="select"><option value="Baik"' + (!existing || existing.kondisi_fisik_asli === 'Baik' ? ' selected' : '') + '>Baik</option><option value="Cukup"' + (existing && existing.kondisi_fisik_asli === 'Cukup' ? ' selected' : '') + '>Cukup</option><option value="Rusak Ringan"' + (existing && existing.kondisi_fisik_asli === 'Rusak Ringan' ? ' selected' : '') + '>Rusak Ringan</option></select></div>',
+      '        <div class="form-group"><label class="form-label">Lokasi Simpan Fisik Asli</label><input type="text" id="vmLokasi" class="input" placeholder="Brankas Besi TU" value="' + U.escapeHtml(existing ? existing.lokasi_fisik_asli : '') + '"></div>',
+      '        <div class="form-group"><label class="form-label">Media Asli</label><input type="text" id="vmMedia" class="input" value="' + U.escapeHtml(existing && existing.media_asli ? existing.media_asli : 'Kertas Asli / Sertifikat') + '"></div>',
+      '      </div></div>',
       '    </div>',
-      '    <div class="form-group"><label class="form-label">Keterangan / Ringkasan</label><textarea id="vmKet" class="textarea" rows="2">' + U.escapeHtml(existing ? existing.keterangan : '') + '</textarea></div>',
-      '  </div><div class="modal-footer"><button type="button" class="btn btn-outline" id="cancelVltM">Batal</button><button type="submit" class="btn btn-primary" id="saveVltBtn">💾 ' + (isEdit ? 'Simpan Perubahan' : 'Unggah ke Brankas') + '</button></div></form>',
+      '    <div class="form-group"><label class="form-label">Ringkasan / Catatan</label><textarea id="vmRingkas" class="textarea" rows="2">' + U.escapeHtml(existing ? existing.ringkasan : '') + '</textarea></div>',
+      '  </div><div class="modal-footer"><button type="button" class="btn btn-outline" id="cancelVltM">Batal</button><button type="submit" class="btn btn-primary">💾 ' + (isEdit ? 'Simpan Perubahan' : 'Unggah ke Brankas') + '</button></div></form>',
       '</div>'
     ].join('');
 
@@ -403,57 +343,37 @@
     modal.querySelector('#cancelVltM').addEventListener('click', closeFn);
 
     const baChk = modal.querySelector('#vmPerluBa');
-    baChk.addEventListener('change', function () {
-      modal.querySelector('#vmBaDetail').classList.toggle('hidden', !baChk.checked);
-    });
+    baChk.addEventListener('change', function () { modal.querySelector('#vmBaDetail').classList.toggle('hidden', !baChk.checked); });
 
     const pdfInp = modal.querySelector('#vmPdf');
     const ocrBox = modal.querySelector('#vmOcrBox');
     const nomorInp = modal.querySelector('#vmNomor');
 
-    function renderOcrCandidates(candidates, allowServerBtn, fileRef) {
+    function renderOcr(candidates, allowSrv, fileRef) {
       let html = '';
       if (candidates && candidates.length > 0) {
-        html = '<div class="detect-status detect-ok" style="flex-direction:column;align-items:flex-start;gap:6px;">' +
-          '<div>🔎 <strong>Kandidat Nomor Surat Terdeteksi</strong> (klik untuk mengisi):</div>' +
-          '<div style="display:flex;gap:5px;flex-wrap:wrap;">' +
-          candidates.map(function (c) {
-            return '<button type="button" class="btn btn-outline btn-xs vlt-ocr-pick" data-num="' + U.escapeHtml(c.nomor) + '" style="background:#fff;"><code>' + U.escapeHtml(c.nomor) + '</code></button>';
-          }).join('') + '</div></div>';
-      } else if (allowServerBtn && fileRef) {
-        html = '<div class="detect-status detect-warn"><span>📷 PDF berupa hasil scan gambar. Klik OCR Server untuk mendeteksi nomor dokumen:</span>' +
-          '<button type="button" class="btn btn-primary btn-xs" id="btnVltServerOcr">🔍 Pindai Nomor (OCR)</button></div>';
+        html = '<div class="detect-status detect-ok" style="flex-direction:column;align-items:flex-start;gap:6px;"><div>🔎 <strong>Nomor terdeteksi</strong> (klik untuk mengisi):</div><div style="display:flex;gap:5px;flex-wrap:wrap;">' +
+          candidates.map(function (c) { return '<button type="button" class="btn btn-outline btn-xs vlt-pick" data-num="' + U.escapeHtml(c.nomor) + '"><code>' + U.escapeHtml(c.nomor) + '</code></button>'; }).join('') + '</div></div>';
+      } else if (allowSrv && fileRef) {
+        html = '<div class="detect-status detect-warn"><span>📷 PDF scan gambar. Klik OCR Server untuk mendeteksi nomor:</span><button type="button" class="btn btn-primary btn-xs" id="btnVltSrvOcr">🔍 Pindai Nomor (OCR)</button></div>';
       }
       if (!html) { ocrBox.classList.add('hidden'); return; }
       ocrBox.innerHTML = html;
       ocrBox.classList.remove('hidden');
-
-      ocrBox.querySelectorAll('.vlt-ocr-pick').forEach(function (b) {
-        b.addEventListener('click', function () {
-          nomorInp.value = b.dataset.num;
-          U.showToast('Nomor diterapkan: ' + b.dataset.num, 'success');
-        });
+      ocrBox.querySelectorAll('.vlt-pick').forEach(function (b) {
+        b.addEventListener('click', function () { nomorInp.value = b.dataset.num; });
       });
-
-      const srvBtn = ocrBox.querySelector('#btnVltServerOcr');
-      if (srvBtn && fileRef) {
-        srvBtn.addEventListener('click', async function () {
-          srvBtn.disabled = true;
-          srvBtn.textContent = '⏳ Memindai OCR...';
+      const srv = ocrBox.querySelector('#btnVltSrvOcr');
+      if (srv && fileRef) {
+        srv.addEventListener('click', async function () {
+          srv.disabled = true; srv.textContent = '⏳ Memindai...';
           try {
-            const b64 = await U.readFileAsBase64(fileRef);
-            const r = await JDIH.API.call('ocr_extract_all_numbers', { base64: b64, file_name: fileRef.name }, { timeoutMs: 60000 });
-            if (r.candidates && r.candidates.length > 0) {
+            const r = await JDIH.API.call('ocr_extract_all_numbers', { base64: await U.readFileAsBase64(fileRef), file_name: fileRef.name }, { timeoutMs: 60000 });
+            if (r.candidates && r.candidates.length) {
               if (!nomorInp.value.trim()) nomorInp.value = r.candidates[0].nomor;
-              renderOcrCandidates(r.candidates, false, null);
-            } else {
-              ocrBox.innerHTML = '<div class="detect-status detect-warn">ℹ️ Tidak ditemukan pola nomor otomatis. Silakan ketik manual.</div>';
-            }
-          } catch (err) {
-            U.showToast(err.message, 'error');
-            srvBtn.disabled = false;
-            srvBtn.textContent = '🔍 Coba OCR Lagi';
-          }
+              renderOcr(r.candidates, false, null);
+            } else ocrBox.innerHTML = '<span class="form-hint">Tidak ditemukan pola nomor otomatis.</span>';
+          } catch (err) { U.showToast(err.message, 'error'); srv.disabled = false; srv.textContent = '🔍 Coba Lagi'; }
         });
       }
     }
@@ -464,237 +384,205 @@
       const chk = isValidPdfFile(f);
       if (!chk.valid) { U.showToast(chk.msg, 'error'); pdfInp.value = ''; selectedFile = null; return; }
       selectedFile = f;
-      const scan = await extractClientPdfNumbers(f);
-      if (scan.candidates.length > 0 && !nomorInp.value.trim()) nomorInp.value = scan.candidates[0].nomor;
-      renderOcrCandidates(scan.candidates, scan.isScan || scan.candidates.length === 0, f);
+      const sc = await extractClientPdfNumbers(f);
+      if (sc.candidates.length && !nomorInp.value.trim()) nomorInp.value = sc.candidates[0].nomor;
+      renderOcr(sc.candidates, sc.isScan || sc.candidates.length === 0, f);
     });
 
     modal.querySelector('#adminVaultDocForm').addEventListener('submit', async function (e) {
       e.preventDefault();
-      if (!isEdit && !selectedFile) {
-        U.showToast('Pilih berkas PDF terlebih dahulu.', 'warning');
-        return;
-      }
-      U.setLoading(true, isEdit ? 'Menyimpan pembaruan dokumen statis...' : 'Mengunggah dokumen PDF ke Brankas Statis...');
+      if (!isEdit && !selectedFile) { U.showToast('Pilih berkas PDF terlebih dahulu.', 'warning'); return; }
+      U.setLoading(true, isEdit ? 'Menyimpan pembaruan...' : 'Mengunggah PDF ke Brankas Statis...');
       try {
         const payload = {
-          kategori_statis: modal.querySelector('#vmKat').value,
+          kode_kategori: modal.querySelector('#vmKat').value,
           nomor_dokumen: nomorInp.value.trim(),
           judul_dokumen: modal.querySelector('#vmJudul').value.trim(),
-          instansi_penerbit: modal.querySelector('#vmPenerbit').value.trim(),
+          pihak_penerbit: modal.querySelector('#vmPenerbit').value.trim(),
           tahun_dokumen: modal.querySelector('#vmTahun').value.trim(),
-          tanggal_terbit: modal.querySelector('#vmTglTerbit').value,
+          tanggal_dokumen: modal.querySelector('#vmTglDok').value,
           tanggal_berlaku_sd: modal.querySelector('#vmExp').value,
-          berlaku_seumur_hidup: modal.querySelector('#vmLife').checked ? 'YA' : 'TIDAK',
           status_file: modal.querySelector('#vmStatus').value,
-          tingkat_akses: modal.querySelector('#vmAkses').value,
+          kode_akreditasi: modal.querySelector('#vmEp').value.trim(),
           perlu_ba_alih_media: baChk.checked ? 'YA' : 'TIDAK',
           kondisi_fisik_asli: modal.querySelector('#vmKondisi').value,
           lokasi_fisik_asli: modal.querySelector('#vmLokasi').value.trim(),
           media_asli: modal.querySelector('#vmMedia').value.trim(),
-          keterangan: modal.querySelector('#vmKet').value.trim()
+          ringkasan: modal.querySelector('#vmRingkas').value.trim()
         };
-
         if (selectedFile) {
-          payload.file_pdf = {
-            name: selectedFile.name,
-            mimeType: 'application/pdf',
-            base64: await U.readFileAsBase64(selectedFile)
-          };
+          payload.file_pdf = { name: selectedFile.name, mimeType: 'application/pdf', base64: await U.readFileAsBase64(selectedFile) };
         }
-
         if (isEdit) {
           payload.vault_doc_id = existing.vault_doc_id;
           await JDIH.API.call('update_vault_document', payload, { timeoutMs: 90000 });
-          U.showToast('Dokumen statis berhasil diperbarui!', 'success');
+          U.showToast('Dokumen statis diperbarui!', 'success');
         } else {
           await JDIH.API.call('create_vault_document', payload, { timeoutMs: 90000 });
-          U.showToast('Dokumen statis berhasil disimpan ke Brankas!', 'success');
+          U.showToast('Dokumen statis berhasil diunggah ke Brankas!', 'success');
         }
         closeFn();
         if (typeof onSaved === 'function') await onSaved();
-      } catch (err) {
-        U.showToast(err.message, 'error');
-      } finally {
-        U.setLoading(false);
-      }
+      } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
     });
   }
 
-  /**
-   * ==========================================================================
-   * SUB-TAB 2: ANTREAN & PENERBITAN BATCH BERITA ACARA ALIH MEDIA (ANRI)
-   * ==========================================================================
-   */
   async function renderQueueSubTab(bodyEl) {
     const U = JDIH.Utils;
-    bodyEl.innerHTML = '<div class="empty-state">⏳ Memuat antrean berkas hasil scan Hardcopy→Softcopy...</div>';
-
+    bodyEl.innerHTML = '<div class="empty-state">⏳ Memuat antrean berkas alih media...</div>';
     try {
-      const res = await JDIH.API.call('list_alih_media_queue', {});
+      const res = await JDIH.API.call('list_alih_media_queue', { source_filter: 'ALL' });
       state.queueItems = res.items || [];
       const me = JDIH.Auth.getUser();
       const today = new Date().toISOString().slice(0, 10);
 
       const rowsHtml = state.queueItems.length > 0 ? state.queueItems.map(function (it, idx) {
-        const srcBadge = it.sumber_pilar === 'KEPEGAWAIAN'
-          ? '<span class="badge badge-draf">👤 Kepegawaian</span>'
-          : '<span class="badge badge-akred">🔐 Brankas Statis</span>';
-        return '<tr>' +
-          '<td style="text-align:center;"><input type="checkbox" class="ba-q-chk" data-idx="' + idx + '" checked></td>' +
-          '<td>' + srcBadge + '<div class="form-hint"><code>' + U.escapeHtml(it.source_doc_id) + '</code></div></td>' +
-          '<td><strong>' + U.escapeHtml(it.judul_berkas) + '</strong><div class="form-hint">No: ' + U.escapeHtml(it.nomor_dokumen || '-') + ' • ' + U.escapeHtml(it.kategori || '-') + '</div></td>' +
-          '<td>' + U.escapeHtml(it.pemilik_atau_unit || '-') + '</td>' +
-          '<td>' + U.escapeHtml(it.media_asli || 'Kertas Asli') + '<div class="form-hint">Kondisi: ' + U.escapeHtml(it.kondisi_fisik_asli || 'Baik') + ' • Lokasi: ' + U.escapeHtml(it.lokasi_fisik_asli || '-') + '</div></td>' +
-          '</tr>';
+        const badge = it.source === 'KEPEGAWAIAN' ? '<span class="badge badge-draf">👤 Kepegawaian</span>' : '<span class="badge badge-akred">🔐 Brankas Statis</span>';
+        return '<tr><td style="text-align:center;"><input type="checkbox" class="ba-q-chk" data-idx="' + idx + '" checked></td>' +
+          '<td>' + badge + '<div class="form-hint"><code>' + U.escapeHtml(it.item_id) + '</code></div></td>' +
+          '<td><strong>' + U.escapeHtml(it.uraian_berkas) + '</strong><div class="form-hint">No: ' + U.escapeHtml(it.nomor_dokumen || '-') + ' • ' + U.escapeHtml(it.nama_kategori || '-') + '</div></td>' +
+          '<td>' + U.escapeHtml(it.pemilik_unit || '-') + '</td>' +
+          '<td>' + U.escapeHtml(it.media_asli || 'Kertas Asli') + '<div class="form-hint">Kondisi: ' + U.escapeHtml(it.kondisi_fisik_asli || 'Baik') + ' • Lokasi: ' + U.escapeHtml(it.lokasi_fisik_asli || '-') + '</div></td></tr>';
       }).join('') : '<tr><td colspan="5" style="text-align:center;padding:22px;color:var(--text-muted);">✅ Tidak ada antrean berkas alih media yang belum masuk Berita Acara.</td></tr>';
 
       bodyEl.innerHTML = [
-        '<div class="card" style="margin-bottom:14px;">',
-        '  <div class="card-header"><div><h4 class="card-title">📋 Penerbitan Batch Berita Acara Alih Media Arsip (' + state.queueItems.length + ' Berkas dalam Antrean)</h4><div class="form-hint">Centang berkas yang telah selesai dipindai (Hardcopy→PDF) lalu terbitkan Berita Acara Alih Media. Setelah terbit, seluruh berkas terpilih otomatis terkunci (<code>SUDAH_BA</code>).</div></div></div>',
-        '  <div class="card-body">',
-        '    <form id="formCreateBaBatch">',
-        '      <div class="form-grid-2">',
-        '        <div class="form-group"><label class="form-label">Nomor Berita Acara Alih Media *</label><input type="text" id="baNomor" class="input" required placeholder="Misal: 000.5.6/01/BA-AM/430.10.2.15/2026"></div>',
-        '        <div class="form-group"><label class="form-label">Tanggal Pelaksanaan Alih Media *</label><input type="date" id="baTgl" class="input" required value="' + today + '"></div>',
-        '      </div>',
-        '      <div class="form-grid-3">',
-        '        <div class="form-group"><label class="form-label">Pelaksana Alih Media *</label><input type="text" id="baPelaksana" class="input" required value="' + U.escapeHtml(me ? me.nama_lengkap : '') + '"></div>',
-        '        <div class="form-group"><label class="form-label">Pejabat Mengetahui (Kepala Puskesmas / KTU) *</label><input type="text" id="baPejabat" class="input" required placeholder="Kepala UPTD Puskesmas"></div>',
-        '        <div class="form-group"><label class="form-label">Perangkat / Metode Scan</label><input type="text" id="baAlat" class="input" value="Scanner PDF 300 DPI (Format PDF/A)"></div>',
-        '      </div>',
-        '      <div class="form-group"><label class="form-label">Keterangan / Dasar Pelaksanaan</label><input type="text" id="baKet" class="input" value="Alih media arsip aktif/vital dari media kertas ke dokumen elektronik sesuai kaidah ANRI dan tata kelola akreditasi Puskesmas."></div>',
-        '      <div class="table-wrap" style="margin-bottom:12px;"><table class="data-table">',
-        '        <thead><tr><th style="width:40px;text-align:center;"><input type="checkbox" id="baChkAll" checked></th><th>Sumber Pilar</th><th>Judul &amp; Nomor Berkas</th><th>Pemilik / Unit</th><th>Fisik Asli &amp; Lokasi</th></tr></thead>',
-        '        <tbody>' + rowsHtml + '</tbody>',
-        '      </table></div>',
-        '      <button type="submit" class="btn btn-primary" id="btnSubmitBaBatch"' + (state.queueItems.length === 0 ? ' disabled' : '') + '>📜 Terbitkan &amp; Kunci Batch Berita Acara Alih Media</button>',
-        '    </form>',
+        '<div class="card"><div class="card-header"><h4 class="card-title">📋 Penerbitan Batch Berita Acara Alih Media (' + state.queueItems.length + ' Berkas)</h4></div>',
+        '<div class="card-body"><form id="formCreateBaBatch">',
+        '  <div class="form-grid-3">',
+        '    <div class="form-group"><label class="form-label">Nomor Berita Acara *</label><input type="text" id="baNomor" class="input" required placeholder="000.5.3/01/430.9.3.15/2026"></div>',
+        '    <div class="form-group"><label class="form-label">Tanggal Pelaksanaan *</label><input type="date" id="baTgl" class="input" required value="' + today + '"></div>',
+        '    <div class="form-group"><label class="form-label">Tempat Pelaksanaan</label><input type="text" id="baTempat" class="input" value="' + U.escapeHtml(JDIH.CONFIG.INSTANSI_NAMA || 'UPTD Puskesmas Jambesari') + '"></div>',
         '  </div>',
-        '</div>'
+        '  <div class="form-grid-3">',
+        '    <div class="form-group"><label class="form-label">Pelaksana Alih Media *</label><input type="text" id="baPelaksana" class="input" required value="' + U.escapeHtml(me ? me.nama_lengkap : '') + '"></div>',
+        '    <div class="form-group"><label class="form-label">Saksi Alih Media</label><input type="text" id="baSaksi" class="input" placeholder="Nama Kasubag TU / Saksi"></div>',
+        '    <div class="form-group"><label class="form-label">Kepala Puskesmas (Penandatangan)</label><input type="text" id="baKepala" class="input" placeholder="Nama Kepala Puskesmas"></div>',
+        '  </div>',
+        '  <div class="form-grid-2">',
+        '    <div class="form-group"><label class="form-label">Alat Pemindai</label><input type="text" id="baAlat" class="input" value="Scanner Kantor"></div>',
+        '    <div class="form-group"><label class="form-label">Spesifikasi Digital</label><input type="text" id="baSpek" class="input" value="Format PDF, 150-300 DPI, Warna/Abu-abu"></div>',
+        '  </div>',
+        '  <div class="table-wrap" style="margin-bottom:12px;"><table class="data-table"><thead><tr><th style="width:40px;text-align:center;"><input type="checkbox" id="baChkAll" checked></th><th>Sumber</th><th>Uraian &amp; Nomor</th><th>Pemilik/Unit</th><th>Fisik Asli</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>',
+        '  <button type="submit" class="btn btn-primary"' + (state.queueItems.length === 0 ? ' disabled' : '') + '>📜 Kunci &amp; Terbitkan Batch BA Alih Media</button>',
+        '</form></div></div>'
       ].join('');
 
       const chkAll = bodyEl.querySelector('#baChkAll');
-      if (chkAll) {
-        chkAll.addEventListener('change', function () {
-          bodyEl.querySelectorAll('.ba-q-chk').forEach(function (c) { c.checked = chkAll.checked; });
-        });
-      }
+      if (chkAll) chkAll.addEventListener('change', function () {
+        bodyEl.querySelectorAll('.ba-q-chk').forEach(function (c) { c.checked = chkAll.checked; });
+      });
 
       bodyEl.querySelector('#formCreateBaBatch').addEventListener('submit', async function (e) {
         e.preventDefault();
         const picked = [];
         bodyEl.querySelectorAll('.ba-q-chk:checked').forEach(function (c) {
-          const item = state.queueItems[Number(c.dataset.idx)];
-          if (item) picked.push({ sumber_pilar: item.sumber_pilar, source_doc_id: item.source_doc_id });
+          const it = state.queueItems[Number(c.dataset.idx)];
+          if (it) picked.push({ source: it.source, item_id: it.item_id });
         });
-        if (picked.length === 0) {
-          U.showToast('Pilih minimal 1 berkas pada antrean untuk dimasukkan ke Berita Acara.', 'warning');
-          return;
-        }
-        if (!confirm('Terbitkan Berita Acara Alih Media untuk ' + picked.length + ' berkas terpilih?\nBerkas akan terkunci permanen dari penghapusan.')) return;
+        if (picked.length === 0) { U.showToast('Pilih minimal 1 berkas.', 'warning'); return; }
+        if (!confirm('Kunci dan terbitkan BA Alih Media untuk ' + picked.length + ' berkas terpilih?')) return;
 
-        U.setLoading(true, 'Menerbitkan & mengunci Batch Berita Acara Alih Media...');
+        U.setLoading(true, 'Mengunci Batch BA Alih Media...');
         try {
           await JDIH.API.call('create_alih_media_batch', {
             nomor_ba: bodyEl.querySelector('#baNomor').value.trim(),
             tanggal_ba: bodyEl.querySelector('#baTgl').value,
-            pelaksana: bodyEl.querySelector('#baPelaksana').value.trim(),
-            pejabat_mengetahui: bodyEl.querySelector('#baPejabat').value.trim(),
-            perangkat_scan: bodyEl.querySelector('#baAlat').value.trim(),
-            keterangan: bodyEl.querySelector('#baKet').value.trim(),
+            tempat_pelaksanaan: bodyEl.querySelector('#baTempat').value.trim(),
+            pelaksana_nama: bodyEl.querySelector('#baPelaksana').value.trim(),
+            saksi_nama: bodyEl.querySelector('#baSaksi').value.trim(),
+            kepala_nama: bodyEl.querySelector('#baKepala').value.trim(),
+            alat_pemindai: bodyEl.querySelector('#baAlat').value.trim(),
+            spesifikasi_digital: bodyEl.querySelector('#baSpek').value.trim(),
             items: picked
           });
-          U.showToast('Batch Berita Acara Alih Media berhasil diterbitkan (' + picked.length + ' berkas terkunci)!', 'success');
+          U.showToast('Batch BA Alih Media berhasil diterbitkan!', 'success');
           await loadVaultHub('batches');
-        } catch (err) {
-          U.showToast(err.message, 'error');
-        } finally {
-          U.setLoading(false);
-        }
+        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
     } catch (err) {
       bodyEl.innerHTML = '<div class="detect-status detect-dup">⛔ ' + U.escapeHtml(err.message) + '</div>';
     }
   }
 
-  /**
-   * ==========================================================================
-   * SUB-TAB 3: ARSIP BERITA ACARA ALIH MEDIA TERBIT + UPLOAD PDF TTD SAH
-   * ==========================================================================
-   */
   async function renderBatchesSubTab(bodyEl) {
     const U = JDIH.Utils;
-    bodyEl.innerHTML = '<div class="empty-state">⏳ Memuat arsip Berita Acara Alih Media terbit...</div>';
-
+    bodyEl.innerHTML = '<div class="empty-state">⏳ Memuat arsip BA Alih Media...</div>';
     try {
       const res = await JDIH.API.call('list_alih_media_batches', {});
       state.batches = res.batches || [];
 
       const rowsHtml = state.batches.length > 0 ? state.batches.map(function (b) {
-        const hasSigned = Boolean(b.id_file_ba_signed);
+        const hasSigned = Boolean(b.id_file_scan_ba);
         return '<tr>' +
-          '<td><div class="doc-number">' + U.escapeHtml(b.nomor_ba) + '</div><div class="form-hint">' + U.escapeHtml(b.ba_id) + ' • ' + U.formatDateID(b.tanggal_ba) + '</div></td>' +
-          '<td><strong>' + (b.jumlah_berkas || (b.items ? b.items.length : 0)) + ' berkas</strong><div class="form-hint">Pelaksana: ' + U.escapeHtml(b.pelaksana || '-') + ' • Mengetahui: ' + U.escapeHtml(b.pejabat_mengetahui || '-') + '</div></td>' +
+          '<td><div class="doc-number">' + U.escapeHtml(b.nomor_ba) + '</div><div class="form-hint">' + U.escapeHtml(b.ba_batch_id) + ' • ' + U.formatDateID(b.tanggal_ba) + '</div></td>' +
+          '<td><strong>' + (b.jumlah_berkas || 0) + ' berkas (' + U.escapeHtml(b.sumber_batch || '-') + ')</strong><div class="form-hint">Pelaksana: ' + U.escapeHtml(b.pelaksana_nama || '-') + ' • Kepala: ' + U.escapeHtml(b.kepala_nama || '-') + '</div></td>' +
           '<td>' + (hasSigned ? '<span class="badge badge-aktif">✅ PDF BA SAH TERUNGGAH</span>' : '<span class="badge badge-warning">⏳ MENUNGGU UPLOAD TTD</span>') + '</td>' +
           '<td><div style="display:flex;gap:4px;flex-wrap:wrap;">' +
-          '  <button type="button" class="btn btn-primary btn-xs" data-ba-print="' + U.escapeHtml(b.ba_id) + '">🖨️ Cetak Draft BA</button>' +
-          '  <button type="button" class="btn btn-accent btn-xs" data-ba-upload="' + U.escapeHtml(b.ba_id) + '">📤 ' + (hasSigned ? 'Ganti PDF Sah' : 'Unggah PDF BA Sah') + '</button>' +
-          (hasSigned ? '<button type="button" class="btn btn-outline btn-xs" data-ba-view="' + U.escapeHtml(b.ba_id) + '">👁️ Lihat BA Sah</button>' : '') +
-          '</div></td>' +
-          '</tr>';
-      }).join('') : '<tr><td colspan="4" style="text-align:center;padding:22px;color:var(--text-muted);">Belum ada Berita Acara Alih Media yang diterbitkan.</td></tr>';
+          '  <button type="button" class="btn btn-primary btn-xs" data-ba-print="' + U.escapeHtml(b.ba_batch_id) + '">🖨️ Cetak Draft BA</button>' +
+          '  <button type="button" class="btn btn-accent btn-xs" data-ba-upload="' + U.escapeHtml(b.ba_batch_id) + '">📤 ' + (hasSigned ? 'Ganti PDF Sah' : 'Unggah PDF BA Sah') + '</button>' +
+          (hasSigned ? '<button type="button" class="btn btn-outline btn-xs" data-ba-view="' + U.escapeHtml(b.ba_batch_id) + '">👁️ Lihat BA Sah</button>' : '') +
+          '</div></td></tr>';
+      }).join('') : '<tr><td colspan="4" style="text-align:center;padding:22px;color:var(--text-muted);">Belum ada Berita Acara Alih Media terbit.</td></tr>';
 
-      bodyEl.innerHTML = [
-        '<div class="card">',
-        '  <div class="card-header"><div><h4 class="card-title">📜 Daftar Berita Acara Alih Media Arsip Terbit (' + state.batches.length + ' Batch)</h4><div class="form-hint">Cetak draf resmi beserta daftar lampiran berkas, bubuhkan tanda tangan basah/TTE, lalu unggah kembali PDF sahnya di sini.</div></div></div>',
-        '  <div class="card-body"><div class="table-wrap"><table class="data-table">',
-        '    <thead><tr><th>Nomor &amp; Tanggal BA</th><th>Jumlah Berkas &amp; Pejabat</th><th>Status Pengesahan</th><th>Aksi</th></tr></thead>',
-        '    <tbody>' + rowsHtml + '</tbody>',
-        '  </table></div></div>',
-        '</div>'
-      ].join('');
+      bodyEl.innerHTML = '<div class="card"><div class="card-header"><h4 class="card-title">📜 Daftar Berita Acara Alih Media Terbit (' + state.batches.length + ' Batch)</h4></div>' +
+        '<div class="card-body"><div class="table-wrap"><table class="data-table"><thead><tr><th>Nomor &amp; Tanggal BA</th><th>Jumlah &amp; Pejabat</th><th>Status</th><th>Aksi</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div></div></div>';
 
       bodyEl.querySelectorAll('button[data-ba-print]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          const batch = state.batches.find(function (x) { return x.ba_id === btn.dataset.baPrint; });
-          if (!batch) return;
-          if (JDIH.ExportV4 && JDIH.ExportV4.printBeritaAcaraAlihMedia) {
-            JDIH.ExportV4.printBeritaAcaraAlihMedia(batch);
-          } else {
-            U.showToast('Modul cetak Berita Acara lengkap (kop & lampiran) akan aktif setelah Tahap 7 selesai dipasang.', 'info');
-          }
+          const b = state.batches.find(function (x) { return x.ba_batch_id === btn.dataset.baPrint; });
+          if (!b || !JDIH.ExportV4) return;
+          // Normalisasi nama properti untuk cetak resmi
+          JDIH.ExportV4.printBeritaAcaraAlihMedia(Object.assign({}, b, {
+            ba_id: b.ba_batch_id,
+            pelaksana: b.pelaksana_nama,
+            pejabat_mengetahui: b.kepala_nama,
+            perangkat_scan: [b.alat_pemindai, b.spesifikasi_digital].filter(Boolean).join(' — '),
+            items: (b.items || []).map(function (it) {
+              return Object.assign({}, it, { sumber_pilar: it.source, source_doc_id: it.item_id, pemilik_atau_unit: it.pemilik_unit });
+            })
+          }));
         });
       });
 
       bodyEl.querySelectorAll('button[data-ba-upload]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          const batch = state.batches.find(function (x) { return x.ba_id === btn.dataset.baUpload; });
-          if (!batch) return;
-          triggerUploadSignedBa(batch, bodyEl);
+          const inp = document.createElement('input');
+          inp.type = 'file';
+          inp.accept = '.pdf,application/pdf';
+          inp.addEventListener('change', async function () {
+            const f = inp.files && inp.files[0];
+            if (!f) return;
+            const chk = isValidPdfFile(f);
+            if (!chk.valid) { U.showToast(chk.msg, 'error'); return; }
+            U.setLoading(true, 'Mengunggah PDF BA bertanda tangan...');
+            try {
+              await JDIH.API.call('upload_signed_ba_alih_media', {
+                ba_batch_id: btn.dataset.baUpload,
+                file_pdf: { name: f.name, mimeType: 'application/pdf', base64: await U.readFileAsBase64(f) }
+              }, { timeoutMs: 90000 });
+              U.showToast('Scan PDF BA sah berhasil diunggah!', 'success');
+              await renderBatchesSubTab(bodyEl);
+            } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+          });
+          inp.click();
         });
       });
 
       bodyEl.querySelectorAll('button[data-ba-view]').forEach(function (btn) {
         btn.addEventListener('click', async function () {
-          const batch = state.batches.find(function (x) { return x.ba_id === btn.dataset.baView; });
-          if (!batch) return;
-          U.setLoading(true, 'Membuka PDF Berita Acara Alih Media sah...');
+          U.setLoading(true, 'Membuka PDF Berita Acara sah...');
           try {
-            const st = await JDIH.API.call('stream_signed_ba_alih_media', { ba_id: batch.ba_id });
+            const st = await JDIH.API.call('stream_signed_ba_alih_media', { ba_batch_id: btn.dataset.baView });
             U.setLoading(false);
             await JDIH.Ecosystem.openPrivatePdfViewer(st, {
-              doc_id: batch.ba_id,
-              nomor_dokumen: batch.nomor_ba,
-              judul_dokumen: 'Berita Acara Alih Media — ' + batch.nomor_ba,
+              doc_id: st.ba_batch_id,
+              nomor_dokumen: st.nomor_ba,
+              judul_dokumen: 'Berita Acara Alih Media — ' + st.nomor_ba,
               status_file: 'AKTIF',
               label_kategori: 'BERITA ACARA ALIH MEDIA SAH',
               allow_original_download: true
             }, false);
-          } catch (err) {
-            U.setLoading(false);
-            U.showToast(err.message, 'error');
-          }
+          } catch (err) { U.setLoading(false); U.showToast(err.message, 'error'); }
         });
       });
     } catch (err) {
@@ -702,34 +590,5 @@
     }
   }
 
-  function triggerUploadSignedBa(batch, bodyEl) {
-    const U = JDIH.Utils;
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = '.pdf,application/pdf';
-    inp.addEventListener('change', async function () {
-      const f = inp.files && inp.files[0];
-      if (!f) return;
-      const chk = isValidPdfFile(f);
-      if (!chk.valid) { U.showToast(chk.msg, 'error'); return; }
-      U.setLoading(true, 'Mengunggah PDF Berita Acara bertanda tangan sah...');
-      try {
-        await JDIH.API.call('upload_signed_ba_alih_media', {
-          ba_id: batch.ba_id,
-          file_pdf: { name: f.name, mimeType: 'application/pdf', base64: await U.readFileAsBase64(f) }
-        }, { timeoutMs: 90000 });
-        U.showToast('PDF Berita Acara Alih Media sah berhasil diunggah!', 'success');
-        await renderBatchesSubTab(bodyEl);
-      } catch (err) {
-        U.showToast(err.message, 'error');
-      } finally {
-        U.setLoading(false);
-      }
-    });
-    inp.click();
-  }
-
-  JDIH.AdminVault = {
-    loadVaultHub: loadVaultHub
-  };
+  JDIH.AdminVault = { loadVaultHub: loadVaultHub };
 })(window);
