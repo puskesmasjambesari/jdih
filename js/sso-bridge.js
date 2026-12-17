@@ -1,10 +1,13 @@
 /**
  * ============================================================================
- * FILE: js/sso-bridge.js (Revisi Utuh v4.1 — Fix Layout Stats & Menu Ekosistem)
- * 1. Global Style Injection untuk .stats-row horizontal, .stat-card, form-grid
- * 2. SSO Same-Origin (PKM_ECOSYSTEM_SESSION) & 3 Flag Granular
- * 3. Laci Navigasi "⊞ Ekosistem" dengan clamping koordinat viewport (anti terpotong)
- * 4. Viewer PDF Privat Ber-Watermark + QR Code Pojok Kanan Bawah & Unduh Utuh
+ * FILE: js/sso-bridge.js (Versi Utuh v4.2)
+ * 1. Global Style Injection: Kartu Statistik Horizontal, Form Grid,
+ *    Redesign Slot Unggah Modal 3 Kartu Modern & Gaya Field Terkunci
+ * 2. SSO Same-Origin (PKM_ECOSYSTEM_SESSION) & 3 Flag Granular Independen
+ * 3. Auto-Retry Cerdas 1x untuk Gangguan Cold-Start GAS (Failed to fetch)
+ * 4. Laci Navigasi "⊞ Ekosistem" dengan Viewport Clamping (Anti Terpotong)
+ * 5. Viewer PDF Privat Ber-Watermark + QR Code Pojok Kanan Bawah & Unduh Utuh
+ * 6. Helper Endpoint Vision OCR Cloudflare Worker (Timeout 85 detik)
  * ============================================================================
  */
 
@@ -18,7 +21,7 @@
   const DEFAULT_TTL_SEC = 21600;
 
   /* ==========================================================================
-   * 0. INJEKSI CSS GLOBAL v4.1 (KARTU STATISTIK HORIZONTAL & FORM GRID RAPI)
+   * 0. INJEKSI CSS GLOBAL v4.2 (STATS HORIZONTAL + REDESIGN MODAL UPLOAD)
    * ========================================================================== */
   (function injectV4GlobalStyles() {
     if (document.getElementById('jdihV4GlobalStyles')) return;
@@ -55,11 +58,6 @@
       '.stat-lbl { font-size: 12px; font-weight: 600; color: #64748b; margin-top: 3px; line-height: 1.3; }',
       '.form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }',
       '.form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }',
-      '@media (max-width: 720px) {',
-      '  .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
-      '  .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }',
-      '}'
-      /* === REDESIGN SLOT UNGGAH MODAL DOKUMEN (3 KARTU HORIZONTAL MODERN) === */
       '.upload-grid {',
       '  display: grid;',
       '  grid-template-columns: repeat(3, minmax(0, 1fr));',
@@ -147,6 +145,10 @@
       '}',
       '@media (max-width: 820px) {',
       '  .upload-grid { grid-template-columns: 1fr; }',
+      '}',
+      '@media (max-width: 720px) {',
+      '  .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
+      '  .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }',
       '}'
     ].join('\n');
     document.head.appendChild(style);
@@ -193,7 +195,7 @@
   }
 
   /* ==========================================================================
-   * 2. PATCH NON-DESTRUKTIF PADA JDIH.Auth & JDIH.API
+   * 2. PATCH NON-DESTRUKTIF PADA JDIH.Auth & JDIH.API (ANTI COLD-START)
    * ========================================================================== */
 
   if (JDIH.Auth && !JDIH.Auth._v4SsoPatched) {
@@ -721,7 +723,7 @@
       }
       return json;
     } catch (err) {
-      if (err.name === 'AbortError') throw new Error('Waktu tunggu Vision OCR habis (>65 detik).');
+      if (err.name === 'AbortError') throw new Error('Waktu tunggu Vision OCR habis (>85 detik).');
       throw err;
     } finally {
       clearTimeout(timer);
