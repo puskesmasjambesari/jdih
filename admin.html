@@ -383,6 +383,7 @@
       document.getElementById('btnLogout').addEventListener('click', function () { JDIH.Auth.logout('./index.html'); });
 
       async function reloadAdminWorkspace(targetYear, forceFresh) {
+        let renderedFromCache = false;
         U.setLoading(true, 'Memuat Panel Pengelola Terpadu...');
         try {
           const curPerms = getPermissions(JDIH.Auth.getUser());
@@ -391,13 +392,30 @@
             mode: curPerms.jdih ? 'admin' : 'catalog',
             allow_admin_panel: true,
             wantStandard: activeTab === 'akred',
-            forceFresh: Boolean(forceFresh)
+            forceFresh: Boolean(forceFresh),
+            onCachedData: function (cachedRes) {
+              renderedFromCache = true;
+              U.setLoading(false);
+              if (cachedRes && Array.isArray(cachedRes.documents)) {
+                JDIH.State.documents = cachedRes.documents;
+              }
+              if (cachedRes && cachedRes.user) applyHeaderAndTabs(cachedRes.user);
+              if (perms.jdih) {
+                JDIH.API.renderYearSwitcher(
+                  document.getElementById('yearSwitcher'),
+                  document.getElementById('archiveBanner'),
+                  function (yr) { return reloadAdminWorkspace(yr, false); }
+                );
+                syncAdminDocsModule();
+              }
+              if (!activeTab) activeTab = resolveInitialTab();
+              switchAdminTab(activeTab);
+            }
           });
 
           if (res && Array.isArray(res.documents)) {
             JDIH.State.documents = res.documents;
           }
-          // Safeguard: pastikan dokumen terisi bila cache sempat kosong
           if ((!JDIH.State.documents || JDIH.State.documents.length === 0) && curPerms.jdih) {
             const freshList = await JDIH.API.call('list_documents', { tahun: JDIH.State.activeYear, mode: 'admin' });
             if (freshList && Array.isArray(freshList.documents)) {
@@ -417,7 +435,10 @@
           }
 
           if (!activeTab) activeTab = resolveInitialTab();
-          await switchAdminTab(activeTab);
+          // Hindari re-render ganda pada tab HR/Vault/Users bila sudah tampil dari cache
+          if (!renderedFromCache || activeTab === 'docs' || activeTab === 'akred') {
+            await switchAdminTab(activeTab);
+          }
         } catch (err) {
           if (err.code === 401) { window.location.href = './index.html?needLogin=1'; return; }
           U.showToast(err.message || 'Gagal memuat Panel Pengelola.', 'error');
@@ -428,7 +449,7 @@
 
       applyHeaderAndTabs(JDIH.Auth.getUser());
       JDIH.AIAssistant.mount();
-      await reloadAdminWorkspace(null, true);
+      await reloadAdminWorkspace(null, false);
     });
   </script>
 </body>
