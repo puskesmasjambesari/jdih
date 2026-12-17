@@ -543,44 +543,51 @@
       document.body.appendChild(modal);
     }
 
+    const pendOpts = ['', 'SMA', 'SMK', 'D1', 'D2', 'D3', 'D4', 'S1', 'PROFESI', 'S2', 'S3'].map(function (ed) {
+      const sel = String(pr.pendidikan_terakhir || '').toUpperCase() === ed ? ' selected' : '';
+      return '<option value="' + ed + '"' + sel + '>' + (ed || '- Pilih -') + '</option>';
+    }).join('');
+
     modal.innerHTML = [
       '<div class="modal-box modal-lg">',
       '  <div class="modal-header"><h3>✏️ Edit Profil &amp; Override Estimasi Karier — ' + U.escapeHtml(pr.nama_lengkap) + '</h3><button type="button" class="modal-close" id="closePoM">&times;</button></div>',
       '  <form id="adminProfOverrideForm"><div class="modal-body" style="max-height:74vh;overflow-y:auto;">',
+      '    <div id="poSmartRuleBanner" class="detect-status detect-ok" style="margin-bottom:12px;font-size:12.5px;"></div>',
       '    <div class="form-grid-3">',
-      '      <div class="form-group"><label class="form-label">Status Kepegawaian</label><select id="poStat" class="select"><option value="PNS"' + (pr.status_kepegawaian === 'PNS' ? ' selected' : '') + '>PNS</option><option value="PPPK"' + (pr.status_kepegawaian === 'PPPK' ? ' selected' : '') + '>PPPK</option><option value="NON_ASN"' + (pr.status_kepegawaian === 'NON_ASN' ? ' selected' : '') + '>Non-ASN / BLUD</option></select></div>',
-      '      <div class="form-group"><label class="form-label">Jenis Tenaga</label><select id="poTenaga" class="select"><option value="NAKES"' + (pr.jenis_tenaga !== 'NON_NAKES' ? ' selected' : '') + '>Nakes</option><option value="NON_NAKES"' + (pr.jenis_tenaga === 'NON_NAKES' ? ' selected' : '') + '>Non-Nakes</option></select></div>',
+      '      <div class="form-group"><label class="form-label">Status Kepegawaian *</label><select id="poStat" class="select"><option value="PNS"' + (pr.status_kepegawaian === 'PNS' ? ' selected' : '') + '>PNS</option><option value="PPPK"' + (pr.status_kepegawaian === 'PPPK' ? ' selected' : '') + '>PPPK</option><option value="NON_ASN"' + (pr.status_kepegawaian === 'NON_ASN' ? ' selected' : '') + '>Non-ASN / BLUD / Sukwan</option></select></div>',
+      '      <div class="form-group"><label class="form-label">Jenis Tenaga *</label><select id="poTenaga" class="select"><option value="NAKES"' + (pr.jenis_tenaga !== 'NON_NAKES' ? ' selected' : '') + '>Tenaga Kesehatan (Nakes)</option><option value="NON_NAKES"' + (pr.jenis_tenaga === 'NON_NAKES' ? ' selected' : '') + '>Tenaga Non-Kesehatan</option></select></div>',
       '      <div class="form-group"><label class="form-label">Profesi / Jabatan</label><input type="text" id="poProfesi" class="input" value="' + U.escapeHtml(pr.profesi || pr.jabatan || '') + '"></div>',
       '    </div>',
       '    <div class="form-grid-3">',
-      '      <div class="form-group"><label class="form-label">Golongan (III/b atau IX)</label><input type="text" id="poGol" class="input" value="' + U.escapeHtml(pr.pangkat_golongan || '') + '"></div>',
-      '      <div class="form-group"><label class="form-label">TMT Pangkat Terakhir</label><input type="date" id="poTmtP" class="input" value="' + U.escapeHtml(pr.tmt_pangkat || '') + '"></div>',
-      '      <div class="form-group"><label class="form-label">Kategori JF</label><select id="poJf" class="select"><option value="NON_JF"' + (pr.kategori_jf === 'NON_JF' ? ' selected' : '') + '>Non-JF</option><option value="KETERAMPILAN"' + (pr.kategori_jf === 'KETERAMPILAN' ? ' selected' : '') + '>JF Keterampilan</option><option value="KEAHLIAN"' + (pr.kategori_jf === 'KEAHLIAN' ? ' selected' : '') + '>JF Keahlian</option></select></div>',
+      '      <div class="form-group"><label class="form-label" id="poGolLbl">Pangkat / Golongan</label><input type="text" id="poGol" class="input" list="poGolDatalist" value="' + U.escapeHtml(pr.pangkat_golongan || '') + '"><datalist id="poGolDatalist"></datalist></div>',
+      '      <div class="form-group"><label class="form-label" id="poTmtPLbl">TMT Pangkat Terakhir</label><input type="date" id="poTmtP" class="input" value="' + U.escapeHtml(pr.tmt_pangkat || '') + '"></div>',
+      '      <div class="form-group"><label class="form-label">Kategori Jabatan Fungsional</label><select id="poJf" class="select"><option value="NON_JF"' + (pr.kategori_jf === 'NON_JF' ? ' selected' : '') + '>Pelaksana / Struktural / Non-JF</option><option value="KETERAMPILAN"' + (pr.kategori_jf === 'KETERAMPILAN' ? ' selected' : '') + '>JF Keterampilan (Terampil/Mahir/Penyelia)</option><option value="KEAHLIAN"' + (pr.kategori_jf === 'KEAHLIAN' ? ' selected' : '') + '>JF Keahlian (Ahli Pertama/Muda/Madya)</option></select></div>',
       '    </div>',
       '    <div class="form-grid-3">',
       '      <div class="form-group"><label class="form-label">TMT Jabatan</label><input type="date" id="poTmtJ" class="input" value="' + U.escapeHtml(pr.tmt_jabatan || '') + '"></div>',
-      '      <div class="form-group"><label class="form-label">MKG (Tahun / Bulan)</label><div style="display:flex;gap:6px;"><input type="number" id="poMkgT" class="input" value="' + Number(pr.mkg_tahun || 0) + '" placeholder="Thn"><input type="number" id="poMkgB" class="input" value="' + Number(pr.mkg_bulan || 0) + '" placeholder="Bln"></div></div>',
+      '      <div class="form-group"><label class="form-label">MKG (Tahun / Bulan)</label><div style="display:flex;gap:6px;"><input type="number" id="poMkgT" min="0" class="input" value="' + Number(pr.mkg_tahun || 0) + '" placeholder="Thn"><input type="number" id="poMkgB" min="0" max="11" class="input" value="' + Number(pr.mkg_bulan || 0) + '" placeholder="Bln"></div></div>',
       '      <div class="form-group"><label class="form-label">TMT KGB Terakhir</label><input type="date" id="poTmtKgb" class="input" value="' + U.escapeHtml(pr.tmt_kgb_terakhir || '') + '"></div>',
       '    </div>',
       '    <div class="form-grid-3">',
-      '      <div class="form-group"><label class="form-label">Pendidikan &amp; Jurusan</label><div style="display:flex;gap:5px;"><input type="text" id="poPend" class="input" style="width:82px;" value="' + U.escapeHtml(pr.pendidikan_terakhir || '') + '" placeholder="D3/S1"><input type="text" id="poJur" class="input" value="' + U.escapeHtml(pr.jurusan_pendidikan || '') + '" placeholder="Jurusan"></div></div>',
+      '      <div class="form-group"><label class="form-label">Pendidikan &amp; Jurusan</label><div style="display:flex;gap:5px;"><select id="poPend" class="select" style="width:98px;">' + pendOpts + '</select><input type="text" id="poJur" class="input" value="' + U.escapeHtml(pr.jurusan_pendidikan || '') + '" placeholder="Jurusan"></div></div>',
       '      <div class="form-group"><label class="form-label">SK Izin / Tugas Belajar</label><select id="poIbel" class="select"><option value="TIDAK"' + (pr.ada_sk_izin_tugas_belajar !== 'YA' ? ' selected' : '') + '>Tidak Ada</option><option value="YA"' + (pr.ada_sk_izin_tugas_belajar === 'YA' ? ' selected' : '') + '>Ada SK Ibel/Tubel</option></select></div>',
-      '      <div class="form-group"><label class="form-label">Tanggal Lahir &amp; TMT Masuk</label><div style="display:flex;gap:5px;"><input type="date" id="poTglLahir" class="input" value="' + U.escapeHtml(pr.tanggal_lahir || '') + '" title="Tanggal Lahir"><input type="date" id="poTmtMasuk" class="input" value="' + U.escapeHtml(pr.tmt_masuk_kerja || '') + '" title="TMT Masuk"></div></div>',
+      '      <div class="form-group"><label class="form-label">Tanggal Lahir &amp; TMT Masuk</label><div style="display:flex;gap:5px;"><input type="date" id="poTglLahir" class="input" value="' + U.escapeHtml(pr.tanggal_lahir || '') + '" title="Tanggal Lahir"><input type="date" id="poTmtMasuk" class="input" value="' + U.escapeHtml(pr.tmt_masuk_kerja || '') + '" title="TMT Masuk Kerja"></div></div>',
       '    </div>',
       '    <div class="form-grid-3">',
-      '      <div class="form-group"><label class="form-label">STR Seumur Hidup?</label><select id="poStrLife" class="select"><option value="YA"' + (pr.str_seumur_hidup === 'YA' ? ' selected' : '') + '>YA (e-STR Seumur Hidup)</option><option value="TIDAK"' + (pr.str_seumur_hidup !== 'YA' ? ' selected' : '') + '>TIDAK (Berbatas Tanggal)</option></select></div>',
+      '      <div class="form-group"><label class="form-label">Mode Masa Berlaku STR</label><select id="poStrLife" class="select"><option value="YA"' + (pr.str_seumur_hidup === 'YA' ? ' selected' : '') + '>YA (e-STR Seumur Hidup)</option><option value="TIDAK"' + (pr.str_seumur_hidup !== 'YA' ? ' selected' : '') + '>TIDAK (Berbatas Tanggal)</option></select></div>',
       '      <div class="form-group"><label class="form-label">STR Berlaku s.d.</label><input type="date" id="poStrExp" class="input" value="' + U.escapeHtml(pr.str_berlaku_sd || '') + '"></div>',
       '      <div class="form-group"><label class="form-label">SIP Berlaku s.d.</label><input type="date" id="poSipExp" class="input" value="' + U.escapeHtml(pr.sip_berlaku_sd || '') + '"></div>',
       '    </div>',
-      '    <div style="padding:12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;margin-top:8px;">',
-      '      <strong style="color:var(--primary);">🔧 Koreksi Manual / Override Estimasi Karier oleh Admin SDM (Kosongkan untuk ikut hitungan otomatis sistem)</strong>',
+      '    <div id="poOverrideBox" style="padding:12px;border-radius:8px;background:#f0f9ff;border:1px solid #bae6fd;margin-top:8px;">',
+      '      <strong style="color:var(--primary);">🔧 Koreksi Manual / Override Estimasi Karier oleh Admin SDM</strong>',
+      '      <div class="form-hint" id="poOverrideHint" style="margin-top:2px;">Kosongkan tanggal untuk memakai hitungan otomatis sistem. Field yang tidak berlaku otomatis dikunci.</div>',
       '      <div class="form-grid-2" style="margin-top:8px;">',
       '        <div class="form-group"><label class="form-label">Override Kenaikan Pangkat (Sistem: ' + U.formatDateID(e.kp && e.kp.system_date) + ')</label><input type="date" id="poKpOvr" class="input" value="' + U.escapeHtml(pr.kp_override_tgl || '') + '"></div>',
       '        <div class="form-group"><label class="form-label">Override Kenaikan Jenjang/Ukom (Sistem: ' + U.formatDateID(e.jenjang && e.jenjang.system_date) + ')</label><input type="date" id="poJenOvr" class="input" value="' + U.escapeHtml(pr.jenjang_override_tgl || '') + '"></div>',
       '        <div class="form-group"><label class="form-label">Override KGB Berikutnya (Sistem: ' + U.formatDateID(e.kgb && e.kgb.system_date) + ')</label><input type="date" id="poKgbOvr" class="input" value="' + U.escapeHtml(pr.kgb_override_tgl || '') + '"></div>',
       '        <div class="form-group"><label class="form-label">Status &amp; Target Alih Kategori (Terampil → Ahli)</label><div style="display:flex;gap:5px;"><select id="poAlihSt" class="select">' +
         ['AUTO', 'MEMENUHI_SYARAT', 'PROSES_UKOM', 'SELESAI', 'TIDAK_BERLAKU'].map(function (st) {
-          return '<option value="' + st + '"' + (String(pr.alih_kategori_status || 'AUTO') === st ? ' selected' : '') + '>' + st + '</option>';
+          return '<option value="' + st + '"' + (String(pr.alih_kategori_status || 'AUTO') === st ? ' selected' : '') + '>' + st.replace(/_/g, ' ') + '</option>';
         }).join('') + '</select><input type="date" id="poAlihTgl" class="input" value="' + U.escapeHtml(pr.alih_kategori_override_tgl || '') + '"></div></div>',
       '      </div>',
       '      <div class="form-group" style="margin-bottom:0;"><label class="form-label">Catatan SDM</label><input type="text" id="poCatatan" class="input" value="' + U.escapeHtml(pr.catatan_sdm || '') + '"></div>',
@@ -594,36 +601,174 @@
     modal.querySelector('#closePoM').addEventListener('click', closeFn);
     modal.querySelector('#cancelPoM').addEventListener('click', closeFn);
 
+    const elStat = modal.querySelector('#poStat');
+    const elTenaga = modal.querySelector('#poTenaga');
+    const elGol = modal.querySelector('#poGol');
+    const elGolLbl = modal.querySelector('#poGolLbl');
+    const elGolList = modal.querySelector('#poGolDatalist');
+    const elTmtP = modal.querySelector('#poTmtP');
+    const elTmtPLbl = modal.querySelector('#poTmtPLbl');
+    const elJf = modal.querySelector('#poJf');
+    const elTmtJ = modal.querySelector('#poTmtJ');
+    const elMkgT = modal.querySelector('#poMkgT');
+    const elMkgB = modal.querySelector('#poMkgB');
+    const elTmtKgb = modal.querySelector('#poTmtKgb');
+    const elPend = modal.querySelector('#poPend');
+    const elIbel = modal.querySelector('#poIbel');
+    const elStrLife = modal.querySelector('#poStrLife');
+    const elStrExp = modal.querySelector('#poStrExp');
+    const elSipExp = modal.querySelector('#poSipExp');
+    const elKpOvr = modal.querySelector('#poKpOvr');
+    const elJenOvr = modal.querySelector('#poJenOvr');
+    const elKgbOvr = modal.querySelector('#poKgbOvr');
+    const elAlihSt = modal.querySelector('#poAlihSt');
+    const elAlihTgl = modal.querySelector('#poAlihTgl');
+    const banner = modal.querySelector('#poSmartRuleBanner');
+
+    const PNS_GRADES = ['I/a', 'I/b', 'I/c', 'I/d', 'II/a', 'II/b', 'II/c', 'II/d', 'III/a', 'III/b', 'III/c', 'III/d', 'IV/a', 'IV/b', 'IV/c', 'IV/d', 'IV/e'];
+    const PPPK_GRADES = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII'];
+
+    function setFieldLock(el, isLocked, resetVal) {
+      if (!el) return;
+      el.disabled = Boolean(isLocked);
+      if (isLocked && resetVal !== undefined) {
+        el.value = resetVal;
+      }
+    }
+
+    function applySmartAdminProfileRules() {
+      const st = elStat.value;
+      const isPns = st === 'PNS';
+      const isPppk = st === 'PPPK';
+      const isNonAsn = st === 'NON_ASN';
+      const isNakes = elTenaga.value !== 'NON_NAKES';
+
+      // 1. Aturan Status Kepegawaian (PNS / PPPK / Non-ASN)
+      if (isNonAsn) {
+        elGolLbl.textContent = 'Golongan (Tidak Berlaku — Non-ASN)';
+        elGol.placeholder = 'Tidak berlaku untuk Non-ASN';
+        elGolList.innerHTML = '';
+        elTmtPLbl.textContent = 'TMT Pangkat (Tidak Berlaku)';
+        setFieldLock(elGol, true, '');
+        setFieldLock(elTmtP, true, '');
+        setFieldLock(elJf, true, 'NON_JF');
+        setFieldLock(elTmtJ, true, '');
+        setFieldLock(elMkgT, true, 0);
+        setFieldLock(elMkgB, true, 0);
+        setFieldLock(elTmtKgb, true, '');
+        setFieldLock(elIbel, true, 'TIDAK');
+      } else if (isPppk) {
+        elGolLbl.textContent = 'Golongan PPPK (I s.d. XVII)';
+        elGol.placeholder = 'Contoh: V / VII / IX / X';
+        elGolList.innerHTML = PPPK_GRADES.map(function (g) { return '<option value="' + g + '">'; }).join('');
+        elTmtPLbl.textContent = 'TMT Kontrak / Golongan PPPK';
+        setFieldLock(elGol, false);
+        setFieldLock(elTmtP, false);
+        setFieldLock(elJf, false);
+        setFieldLock(elTmtJ, false);
+        setFieldLock(elMkgT, false);
+        setFieldLock(elMkgB, false);
+        setFieldLock(elTmtKgb, false);
+        setFieldLock(elIbel, true, 'TIDAK');
+      } else {
+        elGolLbl.textContent = 'Pangkat / Golongan PNS (I/a s.d. IV/e)';
+        elGol.placeholder = 'Contoh: II/d, III/a, III/b, IV/a';
+        elGolList.innerHTML = PNS_GRADES.map(function (g) { return '<option value="' + g + '">'; }).join('');
+        elTmtPLbl.textContent = 'TMT Pangkat Terakhir';
+        setFieldLock(elGol, false);
+        setFieldLock(elTmtP, false);
+        setFieldLock(elJf, false);
+        setFieldLock(elTmtJ, false);
+        setFieldLock(elMkgT, false);
+        setFieldLock(elMkgB, false);
+        setFieldLock(elTmtKgb, false);
+        setFieldLock(elIbel, false);
+      }
+
+      // 2. Aturan Jalur Karier & Override (KP, Jenjang, Alih Kategori, KGB)
+      const jf = elJf.value;
+      const canKp = isPns;
+      const canKgb = isPns || isPppk;
+      const canJenjang = isPns && (jf === 'KETERAMPILAN' || jf === 'KEAHLIAN');
+      const canAlih = isPns && jf === 'KETERAMPILAN';
+
+      setFieldLock(elKpOvr, !canKp, '');
+      setFieldLock(elKgbOvr, !canKgb, '');
+      setFieldLock(elJenOvr, !canJenjang, '');
+      setFieldLock(elAlihSt, !canAlih, canAlih ? undefined : 'TIDAK_BERLAKU');
+      setFieldLock(elAlihTgl, !canAlih, '');
+
+      // 3. Aturan Jenis Tenaga (Nakes vs Non-Nakes) & STR Seumur Hidup
+      if (!isNakes) {
+        setFieldLock(elStrLife, true, 'TIDAK');
+        setFieldLock(elStrExp, true, '');
+        setFieldLock(elSipExp, true, '');
+      } else {
+        setFieldLock(elStrLife, false);
+        setFieldLock(elSipExp, false);
+        const isStrLifetime = elStrLife.value === 'YA';
+        setFieldLock(elStrExp, isStrLifetime, '');
+      }
+
+      // 4. Banner Panduan Cerdas Real-Time
+      const notes = [];
+      if (isNonAsn) {
+        notes.push('Mode <strong>Non-ASN / BLUD</strong>: Golongan, JF, Kenaikan Pangkat, Jenjang, Alih Kategori &amp; KGB otomatis dikunci (Tidak Berlaku).');
+      } else if (isPppk) {
+        notes.push('Mode <strong>PPPK</strong>: KGB 2 tahunan aktif. Kenaikan Pangkat PNS, Kenaikan Jenjang PNS &amp; Alih Kategori otomatis dikunci (Tidak Berlaku).');
+      } else if (jf === 'NON_JF') {
+        notes.push('Mode <strong>PNS Non-JF (Pelaksana/Struktural)</strong>: Kenaikan Pangkat Reguler (4 th) &amp; KGB aktif. Kenaikan Jenjang &amp; Alih Kategori otomatis dikunci.');
+      } else if (jf === 'KEAHLIAN') {
+        notes.push('Mode <strong>PNS JF Keahlian</strong>: KP (min. 2 th), Kenaikan Jenjang/Ukom &amp; KGB aktif. Alih Kategori Terampil→Ahli dikunci karena sudah di kategori Keahlian.');
+      } else {
+        const highEdu = ['D4', 'S1', 'PROFESI', 'S2', 'S3'].indexOf(elPend.value) !== -1;
+        const ibelOk = elIbel.value === 'YA';
+        notes.push('Mode <strong>PNS JF Keterampilan</strong>: KP, Jenjang, KGB &amp; Alih Kategori aktif.' +
+          (highEdu && ibelOk ? ' <strong style="color:#15803d;">🎓 Memenuhi syarat Alih Kategori (Terampil → Ahli)!</strong>' : ' (Alih Kategori terdeteksi otomatis jika Pendidikan D4/S1/Profesi + SK Ibel/Tubel).'));
+      }
+      if (!isNakes) {
+        notes.push('<strong>Non-Nakes</strong>: Kolom STR &amp; SIP otomatis dikunci.');
+      } else if (elStrLife.value === 'YA') {
+        notes.push('<strong>e-STR Seumur Hidup</strong>: Tanggal berakhir STR dikunci (tidak memicu peringatan kadaluarsa).');
+      }
+      banner.innerHTML = '🧠 ' + notes.join(' • ');
+    }
+
+    [elStat, elTenaga, elJf, elStrLife, elPend, elIbel].forEach(function (el) {
+      el.addEventListener('change', applySmartAdminProfileRules);
+    });
+    applySmartAdminProfileRules();
+
     modal.querySelector('#adminProfOverrideForm').addEventListener('submit', async function (eEv) {
       eEv.preventDefault();
       U.setLoading(true, 'Menyimpan profil & override karier...');
       try {
         await JDIH.API.call('save_hr_profile', {
           user_id: pr.user_id,
-          status_kepegawaian: modal.querySelector('#poStat').value,
-          jenis_tenaga: modal.querySelector('#poTenaga').value,
+          status_kepegawaian: elStat.value,
+          jenis_tenaga: elTenaga.value,
           profesi: modal.querySelector('#poProfesi').value.trim(),
           jabatan: modal.querySelector('#poProfesi').value.trim(),
-          pangkat_golongan: modal.querySelector('#poGol').value.trim(),
-          tmt_pangkat: modal.querySelector('#poTmtP').value,
-          kategori_jf: modal.querySelector('#poJf').value,
-          tmt_jabatan: modal.querySelector('#poTmtJ').value,
-          mkg_tahun: Number(modal.querySelector('#poMkgT').value || 0),
-          mkg_bulan: Number(modal.querySelector('#poMkgB').value || 0),
-          tmt_kgb_terakhir: modal.querySelector('#poTmtKgb').value,
-          pendidikan_terakhir: modal.querySelector('#poPend').value.trim(),
+          pangkat_golongan: elGol.disabled ? '' : elGol.value.trim(),
+          tmt_pangkat: elTmtP.disabled ? '' : elTmtP.value,
+          kategori_jf: elJf.disabled ? 'NON_JF' : elJf.value,
+          tmt_jabatan: elTmtJ.disabled ? '' : elTmtJ.value,
+          mkg_tahun: elMkgT.disabled ? 0 : Number(elMkgT.value || 0),
+          mkg_bulan: elMkgB.disabled ? 0 : Number(elMkgB.value || 0),
+          tmt_kgb_terakhir: elTmtKgb.disabled ? '' : elTmtKgb.value,
+          pendidikan_terakhir: elPend.value,
           jurusan_pendidikan: modal.querySelector('#poJur').value.trim(),
-          ada_sk_izin_tugas_belajar: modal.querySelector('#poIbel').value,
+          ada_sk_izin_tugas_belajar: elIbel.disabled ? 'TIDAK' : elIbel.value,
           tanggal_lahir: modal.querySelector('#poTglLahir').value,
           tmt_masuk_kerja: modal.querySelector('#poTmtMasuk').value,
-          str_seumur_hidup: modal.querySelector('#poStrLife').value,
-          str_berlaku_sd: modal.querySelector('#poStrExp').value,
-          sip_berlaku_sd: modal.querySelector('#poSipExp').value,
-          kp_override_tgl: modal.querySelector('#poKpOvr').value,
-          jenjang_override_tgl: modal.querySelector('#poJenOvr').value,
-          kgb_override_tgl: modal.querySelector('#poKgbOvr').value,
-          alih_kategori_status: modal.querySelector('#poAlihSt').value,
-          alih_kategori_override_tgl: modal.querySelector('#poAlihTgl').value,
+          str_seumur_hidup: elStrLife.disabled ? 'TIDAK' : elStrLife.value,
+          str_berlaku_sd: elStrExp.disabled ? '' : elStrExp.value,
+          sip_berlaku_sd: elSipExp.disabled ? '' : elSipExp.value,
+          kp_override_tgl: elKpOvr.disabled ? '' : elKpOvr.value,
+          jenjang_override_tgl: elJenOvr.disabled ? '' : elJenOvr.value,
+          kgb_override_tgl: elKgbOvr.disabled ? '' : elKgbOvr.value,
+          alih_kategori_status: elAlihSt.disabled ? 'TIDAK_BERLAKU' : elAlihSt.value,
+          alih_kategori_override_tgl: elAlihTgl.disabled ? '' : elAlihTgl.value,
           catatan_sdm: modal.querySelector('#poCatatan').value.trim()
         });
         U.showToast('Profil & override estimasi karier tersimpan!', 'success');
