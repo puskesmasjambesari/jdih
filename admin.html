@@ -134,6 +134,7 @@
   <script src="./js/export-did.js"></script>
   <script src="./js/export-v4.js"></script>
   <script src="./js/data-dasar.js"></script>
+  <script src="./js/doc-parser.js"></script>
   <script src="./js/admin-docs.js"></script>
   <script src="./js/admin-control.js"></script>
   <script src="./js/admin-hr.js"></script>
@@ -292,16 +293,26 @@
         } else if (tabName === 'control') {
           if (JDIH.AdminControl && JDIH.AdminControl.loadControlHub) await JDIH.AdminControl.loadControlHub();
         } else if (tabName === 'compliance') {
-          if (JDIH.AdminControl && JDIH.AdminControl.loadCompliance) await JDIH.AdminControl.loadCompliance();
-          else {
-            // Fallback langsung panggil matriks kepatuhan baca
+          if (JDIH.AdminControl && typeof JDIH.AdminControl.loadComplianceTab === 'function') {
+            await JDIH.AdminControl.loadComplianceTab();
+          } else if (JDIH.AdminControl && typeof JDIH.AdminControl.loadCompliance === 'function') {
+            await JDIH.AdminControl.loadCompliance();
+          } else {
             const cBox = document.getElementById('adminComplianceContainer');
             if (cBox) {
               cBox.innerHTML = '<div class="empty-state">⏳ Memuat matriks kepatuhan wajib baca...</div>';
               try {
                 const mat = await JDIH.API.call('get_read_compliance_matrix', { tahun: JDIH.State.activeYear });
+                const totalEmp = Number(
+                  mat.total_employees || mat.total_active_employees || mat.total_target ||
+                  (mat.summary && (mat.summary.total_employees || mat.summary.total_active_employees)) ||
+                  (Array.isArray(mat.employees) ? mat.employees.length : 0)
+                );
                 const rows = (mat.documents || []).map(function (d) {
-                  return '<tr><td><span class="doc-number">' + U.escapeHtml(d.nomor_dokumen) + '</span><div style="font-weight:700;">' + U.escapeHtml(d.judul_dokumen) + '</div></td><td>' + U.escapeHtml(d.klaster) + '</td><td style="text-align:center;"><strong>' + d.read_count + ' / ' + mat.total_active_employees + ' (' + d.percent + '%)</strong></td></tr>';
+                  const readCnt = Number(d.read_count || 0);
+                  const pct = Number(d.percent || d.compliance_percent || 0);
+                  const denom = Number(d.total_target || totalEmp || (pct > 0 ? Math.round((readCnt * 100) / pct) : 0));
+                  return '<tr><td><span class="doc-number">' + U.escapeHtml(d.nomor_dokumen) + '</span><div style="font-weight:700;">' + U.escapeHtml(d.judul_dokumen) + '</div></td><td>' + U.escapeHtml(d.klaster) + '</td><td style="text-align:center;"><strong>' + readCnt + ' / ' + denom + ' (' + pct + '%)</strong></td></tr>';
                 }).join('');
                 cBox.innerHTML = '<div class="card"><div class="card-header"><h4 class="card-title">🔔 Matriks Kepatuhan Wajib Baca (' + (mat.documents ? mat.documents.length : 0) + ' Dokumen)</h4></div><div class="card-body"><div class="table-wrap"><table class="data-table"><thead><tr><th>Dokumen Wajib Baca</th><th>Klaster</th><th style="text-align:center;">Sudah Baca</th></tr></thead><tbody>' + (rows || '<tr><td colspan="3" style="text-align:center;">Belum ada dokumen wajib baca.</td></tr>') + '</tbody></table></div></div></div>';
               } catch (e) { cBox.innerHTML = '<div class="detect-status detect-dup">⛔ ' + U.escapeHtml(e.message) + '</div>'; }
