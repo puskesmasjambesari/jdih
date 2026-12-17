@@ -1,13 +1,18 @@
 /**
  * ============================================================================
- * FILE: js/sso-bridge.js (Versi Utuh v4.2)
- * 1. Global Style Injection: Kartu Statistik Horizontal, Form Grid,
- *    Redesign Slot Unggah Modal 3 Kartu Modern & Gaya Field Terkunci
- * 2. SSO Same-Origin (PKM_ECOSYSTEM_SESSION) & 3 Flag Granular Independen
- * 3. Auto-Retry Cerdas 1x untuk Gangguan Cold-Start GAS (Failed to fetch)
- * 4. Laci Navigasi "⊞ Ekosistem" dengan Viewport Clamping (Anti Terpotong)
- * 5. Viewer PDF Privat Ber-Watermark + QR Code Pojok Kanan Bawah & Unduh Utuh
- * 6. Helper Endpoint Vision OCR Cloudflare Worker (Timeout 85 detik)
+ * FILE: js/sso-bridge.js (Versi Utuh v4.3 — Arsitektur 4 Lapis Hybrid CQRS + SWR)
+ *
+ * Berlaku Otomatis untuk SELURUH Halaman Eksisting (index, portal, kepegawaian,
+ * data-dasar, admin) dan SELURUH Fitur/Modul Baru Berikutnya:
+ *   1. Global CSS Injection: Stats Horizontal, Form Grid & Redesign Upload Modal
+ *   2. SSO Same-Origin (PKM_ECOSYSTEM_SESSION) & 3 Flag Granular Independen
+ *   3. Mesin Universal SWR Lapis 1 (Memori + sessionStorage terisolasi per user_id)
+ *      + Jalur Publik Lapis 2 (/public-data-dasar via Cloudflare Worker Edge)
+ *      + Auto-Invalidation Domain & Auto-Purge Worker pada setiap aksi tulis
+ *      + Auto-Retry 1x untuk gangguan cold-start GAS (Failed to fetch)
+ *   4. Laci Navigasi "⊞ Ekosistem" dengan Viewport Clamping (Anti Terpotong)
+ *   5. Viewer PDF Privat Ber-Watermark + QR Pojok Kanan Bawah & Unduh Utuh
+ *   6. Helper Vision OCR Cloudflare Worker (Timeout 85 detik)
  * ============================================================================
  */
 
@@ -21,7 +26,7 @@
   const DEFAULT_TTL_SEC = 21600;
 
   /* ==========================================================================
-   * 0. INJEKSI CSS GLOBAL v4.2 (STATS HORIZONTAL + REDESIGN MODAL UPLOAD)
+   * 0. INJEKSI CSS GLOBAL v4.3 (STATS HORIZONTAL + REDESIGN MODAL UPLOAD)
    * ========================================================================== */
   (function injectV4GlobalStyles() {
     if (document.getElementById('jdihV4GlobalStyles')) return;
@@ -195,7 +200,200 @@
   }
 
   /* ==========================================================================
-   * 2. PATCH NON-DESTRUKTIF PADA JDIH.Auth & JDIH.API (ANTI COLD-START)
+   * 2. MESIN UNIVERSAL SWR LAPIS 1 + HYBRID PUBLIC EDGE LAPIS 2 (v4.3)
+   *    Otomatis melindungi privasi (terisolasi per user_id & dibersihkan saat logout)
+   * ========================================================================== */
+
+  const SWR_PREFIX = 'JDIH_SWR_V43::';
+  const SWR_MEM = new Map();
+  const SWR_INFLIGHT_REVAL = new Set();
+  const SWR_MAX_SESSION_CHARS = 180000; // Maks 180 KB per entri di sessionStorage
+
+  const SWR_EXCLUDED_READS = new Set([
+    'login', 'logout', 'me', 'init_workspace', 'bootstrap',
+    'verify_document', 'check_doc_number', 'ai_search_candidates',
+    'preview_year_rollover'
+  ]);
+
+  function getWorkerBaseUrl() {
+    const base = String((JDIH.CONFIG && JDIH.CONFIG.AI_WORKER_URL) || '').trim().replace(/\/+$/, '');
+    if (!base || base.indexOf('PASTE_URL') !== -1) return '';
+    return base;
+  }
+
+  function detectActionDomain(action) {
+    const act = String(action || '').toLowerCase();
+    if (/(hr_|standar_kompetensi|duk_report|competency_report|absensi|cuti|aset)/.test(act)) return 'HR';
+    if (/(vault_|alih_media)/.test(act)) return 'VAULT';
+    if (/(data_dasar|ecosystem_context)/.test(act)) return 'DATA_DASAR';
+    if (/(user|referensi|org_|audit_log|system_health|drive_shard|notification|crosswalk|standard|year_|cache|snapshot)/.test(act)) return 'SUPER';
+    return 'JDIH';
+  }
+
+  function isCacheableReadAction(action) {
+    const act = String(action || '').toLowerCase().trim();
+    if (!act || SWR_EXCLUDED_READS.has(act)) return false;
+    if (/^(stream_|ocr_|test_)/.test(act)) return false;
+    return /^(list_|get_)/.test(act);
+  }
+
+  function isWriteAction(action) {
+    const act = String(action || '').toLowerCase().trim();
+    if (!act) return false;
+    return !/^(bootstrap|init_workspace|me|login|logout|verify_|list_|get_|stream_|check_|ocr_|ai_|preview_|test_)/.test(act);
+  }
+
+  function getActionTtlMs(action) {
+    const act = String(action || '').toLowerCase();
+    if (/(klasifikasi|categories|standar_kompetensi|standard_tree|org_structure|referensi|data_dasar|ecosystem_context)/.test(act)) {
+      return 600000; // 10 menit untuk data referensi & data dasar
+    }
+    return 300000; // 5 menit untuk daftar operasional
+  }
+
+  function stableStringify(obj) {
+    if (!obj || typeof obj !== 'object') return String(obj || '');
+    const keys = Object.keys(obj).filter(function (k) {
+      return k !== 'force_fresh' && obj[k] !== undefined;
+    }).sort();
+    const clean = {};
+    keys.forEach(function (k) { clean[k] = obj[k]; });
+    try { return JSON.stringify(clean); } catch (e) { return ''; }
+  }
+
+  function buildSwrKey(action, payload) {
+    const domain = detectActionDomain(action);
+    const u = JDIH.Auth && typeof JDIH.Auth.getUser === 'function' ? JDIH.Auth.getUser() : null;
+    const isPubOnly = Boolean(payload && payload.public_only);
+    const userScope = (isPubOnly || !u) ? 'PUBLIC' : String(u.user_id || u.username_nip || 'AUTH');
+    const yr = (JDIH.State && JDIH.State.activeYear) ? String(JDIH.State.activeYear) : '';
+    const pHash = stableStringify(payload);
+    return SWR_PREFIX + domain + '::' + userScope + '::' + action + '::' + yr + '::' + pHash;
+  }
+
+  function cloneSafe(val) {
+    try { return JSON.parse(JSON.stringify(val)); } catch (e) { return val; }
+  }
+
+  function readSwrEntry(key) {
+    const mem = SWR_MEM.get(key);
+    if (mem) return mem;
+    try {
+      const raw = sessionStorage.getItem(key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.ts) {
+        SWR_MEM.set(key, parsed);
+        return parsed;
+      }
+    } catch (e) {}
+    return null;
+  }
+
+  function writeSwrEntry(key, data) {
+    const entry = { ts: Date.now(), data: data };
+    SWR_MEM.set(key, entry);
+    try {
+      const str = JSON.stringify(entry);
+      if (str.length <= SWR_MAX_SESSION_CHARS) {
+        sessionStorage.setItem(key, str);
+      }
+    } catch (e) {
+      // Jika kuota sessionStorage penuh, bersihkan entri SWR lama lalu lanjut aman via RAM
+      try { clearAllSwrCache(true); } catch (e2) {}
+    }
+  }
+
+  function invalidateSwrDomain(domain) {
+    const prefix = SWR_PREFIX + String(domain || '').toUpperCase() + '::';
+    Array.from(SWR_MEM.keys()).forEach(function (k) {
+      if (k.indexOf(prefix) === 0) SWR_MEM.delete(k);
+    });
+    try {
+      const toDel = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.indexOf(prefix) === 0) toDel.push(k);
+      }
+      toDel.forEach(function (k) { sessionStorage.removeItem(k); });
+    } catch (e) {}
+  }
+
+  function clearAllSwrCache(onlySessionStorage) {
+    if (!onlySessionStorage) SWR_MEM.clear();
+    try {
+      const toDel = [];
+      for (let i = 0; i < sessionStorage.length; i++) {
+        const k = sessionStorage.key(i);
+        if (k && k.indexOf(SWR_PREFIX) === 0) toDel.push(k);
+      }
+      toDel.forEach(function (k) { sessionStorage.removeItem(k); });
+    } catch (e) {}
+  }
+
+  function purgeWorkerPublicCacheSilently(tahun) {
+    const base = getWorkerBaseUrl();
+    if (!base) return;
+    try {
+      fetch(base + '/purge-public-cache', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tahun: tahun || (JDIH.State && JDIH.State.activeYear) || '' })
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  /**
+   * Jalur Cepat Lapis 2: Baca Data Dasar Publik langsung dari Cloudflare Worker Edge + Public JSON
+   */
+  async function fetchPublicDataDasarFast(forceFresh) {
+    const base = getWorkerBaseUrl();
+    if (!base) return null;
+    const controller = new AbortController();
+    const timer = setTimeout(function () { controller.abort(); }, 10000);
+    try {
+      const resp = await fetch(base + '/public-data-dasar' + (forceFresh ? '?fresh=1' : ''), {
+        method: 'GET',
+        signal: controller.signal
+      });
+      if (!resp.ok) return null;
+      const json = await resp.json();
+      if (json && json.ok && json.data && Array.isArray(json.data.identitas_list)) {
+        return json.data;
+      }
+      return null;
+    } catch (e) {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  function invalidateAfterWriteAction(action, payload) {
+    const act = String(action || '').toLowerCase();
+    const dom = detectActionDomain(act);
+
+    invalidateSwrDomain(dom);
+
+    // Keterkaitan lintas-pilar sesuai SnapshotService.gs
+    if (act.indexOf('alih_media') !== -1) invalidateSwrDomain('HR');
+    if (/(hr_profile|create_user|update_user|bulk_import_users)/.test(act)) {
+      invalidateSwrDomain('HR');
+      invalidateSwrDomain('DATA_DASAR');
+      purgeWorkerPublicCacheSilently();
+    }
+    if (dom === 'DATA_DASAR' || /(document|referensi|org_|year_|standard)/.test(act)) {
+      invalidateSwrDomain('JDIH');
+      purgeWorkerPublicCacheSilently(payload && payload.tahun);
+    }
+    if (act === 'clear_cache' || act === 'rebuild_snapshots') {
+      clearAllSwrCache(false);
+      purgeWorkerPublicCacheSilently();
+    }
+  }
+
+  /* ==========================================================================
+   * 3. PATCH NON-DESTRUKTIF PADA JDIH.Auth & JDIH.API (SSO + SWR + RETRY)
    * ========================================================================== */
 
   if (JDIH.Auth && !JDIH.Auth._v4SsoPatched) {
@@ -228,11 +426,13 @@
     };
 
     JDIH.Auth.clearLocalSession = function () {
+      clearAllSwrCache(false);
       if (typeof origClear === 'function') origClear();
       clearSsoSession();
     };
 
     JDIH.Auth.logout = function (redirectUrl) {
+      clearAllSwrCache(false);
       clearSsoSession();
       if (typeof origLogout === 'function') return origLogout(redirectUrl);
     };
@@ -283,21 +483,30 @@
     'get_read_compliance_matrix', 'list_org_structures', 'get_org_structure_admin'
   ]);
 
+  if (JDIH.API && typeof JDIH.API.clearAllBrowserCaches === 'function' && !JDIH.API._v4ClearPatched) {
+    const origClearBrowser = JDIH.API.clearAllBrowserCaches;
+    JDIH.API.clearAllBrowserCaches = function () {
+      clearAllSwrCache(false);
+      return origClearBrowser.apply(JDIH.API, arguments);
+    };
+    JDIH.API._v4ClearPatched = true;
+  }
+
   if (JDIH.API && typeof JDIH.API.call === 'function' && !JDIH.API._v4CallPatched) {
     const origCall = JDIH.API.call;
-    JDIH.API.call = async function (action, payload, options) {
+
+    const executeNetworkCall = async function (action, payload, options) {
+      // Jalur Cepat Lapis 2: Data Dasar Publik langsung via Cloudflare Worker Edge + Drive JSON
+      if (action === 'get_data_dasar' && ((payload && payload.public_only) || !JDIH.Auth.isLoggedIn())) {
+        const edgeData = await fetchPublicDataDasarFast(Boolean(payload && payload.force_fresh));
+        if (edgeData) return edgeData;
+      }
+
       let attempt = 0;
       const canRetry = RETRYABLE_COLDSTART_ACTIONS.has(String(action || ''));
-
       while (true) {
         try {
-          const res = await origCall(action, payload, options);
-          if (action === 'login' && res && res.token) {
-            writeSsoSession(res.token, res.user, res.expires_in);
-          } else if (action === 'logout') {
-            clearSsoSession();
-          }
-          return res;
+          return await origCall(action, payload, options);
         } catch (err) {
           const msg = String((err && err.message) || '');
           const isTransientNetwork = /failed to fetch|networkerror|load failed|cors|aborted/i.test(msg);
@@ -310,11 +519,61 @@
         }
       }
     };
+
+    JDIH.API.call = async function (action, payload, options) {
+      const opts = options || {};
+      const forceFresh = Boolean((payload && payload.force_fresh) || opts.forceFresh || opts.noCache);
+      const cacheable = isCacheableReadAction(action);
+
+      // Lapis 1: Cek Browser SWR Cache untuk aksi baca
+      if (cacheable && !forceFresh) {
+        const swrKey = buildSwrKey(action, payload);
+        const cached = readSwrEntry(swrKey);
+        const ttl = getActionTtlMs(action);
+
+        if (cached && (Date.now() - cached.ts) < ttl) {
+          // Stale-While-Revalidate di latar belakang bila umur data > 25 detik
+          if ((Date.now() - cached.ts) > 25000 && !SWR_INFLIGHT_REVAL.has(swrKey)) {
+            SWR_INFLIGHT_REVAL.add(swrKey);
+            executeNetworkCall(action, payload, opts)
+              .then(function (freshRes) {
+                writeSwrEntry(swrKey, freshRes);
+                if (typeof opts.onFreshData === 'function') opts.onFreshData(cloneSafe(freshRes));
+              })
+              .catch(function () {})
+              .finally(function () { SWR_INFLIGHT_REVAL.delete(swrKey); });
+          }
+          return cloneSafe(cached.data);
+        }
+
+        const freshRes = await executeNetworkCall(action, payload, opts);
+        writeSwrEntry(swrKey, freshRes);
+        return freshRes;
+      }
+
+      // Eksekusi normal (tulis atau forceFresh)
+      const res = await executeNetworkCall(action, payload, opts);
+
+      if (action === 'login' && res && res.token) {
+        clearAllSwrCache(false);
+        writeSsoSession(res.token, res.user, res.expires_in);
+      } else if (action === 'logout') {
+        clearAllSwrCache(false);
+        clearSsoSession();
+      } else if (cacheable) {
+        writeSwrEntry(buildSwrKey(action, payload), res);
+      } else if (isWriteAction(action)) {
+        invalidateAfterWriteAction(action, payload);
+      }
+
+      return res;
+    };
+
     JDIH.API._v4CallPatched = true;
   }
 
   /* ==========================================================================
-   * 3. LACI NAVIGASI "⊞ EKOSISTEM" (FIXED VIEWPORT CLAMPING — ANTI TERPOTONG)
+   * 4. LACI NAVIGASI "⊞ EKOSISTEM" (FIXED VIEWPORT CLAMPING — ANTI TERPOTONG)
    * ========================================================================== */
 
   function getEcosystemApps() {
@@ -407,7 +666,7 @@
   }
 
   /* ==========================================================================
-   * 4. VIEWER PDF PRIVAT BER-WATERMARK + QR POJOK KANAN BAWAH & UNDUH UTUH
+   * 5. VIEWER PDF PRIVAT BER-WATERMARK + QR POJOK KANAN BAWAH & UNDUH UTUH
    * ========================================================================== */
 
   const privViewerState = {
@@ -704,8 +963,8 @@
   }
 
   async function callVisionOcrAbsensi(payload) {
-    const base = String((JDIH.CONFIG && JDIH.CONFIG.AI_WORKER_URL) || '').trim().replace(/\/+$/, '');
-    if (!base || base.indexOf('PASTE_URL') !== -1) {
+    const base = getWorkerBaseUrl();
+    if (!base) {
       throw new Error('URL Cloudflare Worker belum diisi pada js/config.js.');
     }
     const controller = new AbortController();
@@ -729,6 +988,12 @@
       clearTimeout(timer);
     }
   }
+
+  JDIH.SWR = {
+    invalidateDomain: invalidateSwrDomain,
+    clearAll: function () { clearAllSwrCache(false); },
+    purgeWorkerPublicCache: purgeWorkerPublicCacheSilently
+  };
 
   JDIH.Ecosystem = {
     readSsoSession: readSsoSession,
