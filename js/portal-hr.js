@@ -644,9 +644,10 @@
 
         '<div class="card">',
         '  <div class="card-header">',
-        '    <div><h4 class="card-title">👤 Pemutakhiran Biodata Profil Kepegawaian Saya</h4><div class="form-hint">Lengkapi data ini agar hitung mundur STR/SIP/KP/KGB dan laporan DUK bulanan Puskesmas akurat.</div></div>',
+        '    <div><h4 class="card-title">👤 Pemutakhiran Biodata Profil Kepegawaian Saya</h4><div class="form-hint">Kolom akan otomatis menyesuaikan aturan PNS, PPPK, Non-ASN, JF/Non-JF, serta Nakes/Non-Nakes.</div></div>',
         '  </div>',
         '  <div class="card-body">',
+        '    <div id="prSmartBanner" class="detect-status detect-ok" style="margin-bottom:12px;font-size:12.5px;"></div>',
         '    <form id="ownHrProfileForm">',
         '      <div class="form-grid-3">',
         '        <div class="form-group"><label class="form-label">Gelar Depan</label><input type="text" id="prGelarD" class="input" value="' + U.escapeHtml(pr.gelar_depan || '') + '" placeholder="dr. / Ns."></div>',
@@ -659,13 +660,13 @@
         '        <div class="form-group"><label class="form-label">Tanggal Lahir</label><input type="date" id="prTglLahir" class="input" value="' + U.escapeHtml(pr.tanggal_lahir || '') + '"></div>',
         '      </div>',
         '      <div class="form-grid-3">',
-        '        <div class="form-group"><label class="form-label">Status Kepegawaian</label><select id="prStatPeg" class="select"><option value="PNS"' + (pr.status_kepegawaian === 'PNS' ? ' selected' : '') + '>PNS</option><option value="PPPK"' + (pr.status_kepegawaian === 'PPPK' ? ' selected' : '') + '>PPPK</option><option value="NON_ASN"' + (pr.status_kepegawaian === 'NON_ASN' ? ' selected' : '') + '>Non-ASN / BLUD / Sukwan</option></select></div>',
-        '        <div class="form-group"><label class="form-label">Jenis Tenaga</label><select id="prJenisTen" class="select"><option value="NAKES"' + (pr.jenis_tenaga !== 'NON_NAKES' ? ' selected' : '') + '>Tenaga Kesehatan (Nakes)</option><option value="NON_NAKES"' + (pr.jenis_tenaga === 'NON_NAKES' ? ' selected' : '') + '>Tenaga Non-Kesehatan</option></select></div>',
+        '        <div class="form-group"><label class="form-label">Status Kepegawaian *</label><select id="prStatPeg" class="select"><option value="PNS"' + (pr.status_kepegawaian === 'PNS' ? ' selected' : '') + '>PNS</option><option value="PPPK"' + (pr.status_kepegawaian === 'PPPK' ? ' selected' : '') + '>PPPK</option><option value="NON_ASN"' + (pr.status_kepegawaian === 'NON_ASN' ? ' selected' : '') + '>Non-ASN / BLUD / Sukwan</option></select></div>',
+        '        <div class="form-group"><label class="form-label">Jenis Tenaga *</label><select id="prJenisTen" class="select"><option value="NAKES"' + (pr.jenis_tenaga !== 'NON_NAKES' ? ' selected' : '') + '>Tenaga Kesehatan (Nakes)</option><option value="NON_NAKES"' + (pr.jenis_tenaga === 'NON_NAKES' ? ' selected' : '') + '>Tenaga Non-Kesehatan</option></select></div>',
         '        <div class="form-group"><label class="form-label">Profesi / Jabatan</label><input type="text" id="prProfesi" class="input" value="' + U.escapeHtml(pr.profesi || pr.jabatan || '') + '" placeholder="Perawat / Bidan / Dokter / Admin"></div>',
         '      </div>',
         '      <div class="form-grid-3">',
-        '        <div class="form-group"><label class="form-label">Pangkat / Golongan (PNS: III/b, PPPK: IX)</label><input type="text" id="prGol" class="input" value="' + U.escapeHtml(pr.pangkat_golongan || '') + '" placeholder="III/a atau IX"></div>',
-        '        <div class="form-group"><label class="form-label">TMT Pangkat / Kontrak Terakhir</label><input type="date" id="prTmtPangkat" class="input" value="' + U.escapeHtml(pr.tmt_pangkat || '') + '"></div>',
+        '        <div class="form-group"><label class="form-label" id="prGolLbl">Pangkat / Golongan</label><input type="text" id="prGol" class="input" list="prGolDatalist" value="' + U.escapeHtml(pr.pangkat_golongan || '') + '"><datalist id="prGolDatalist"></datalist></div>',
+        '        <div class="form-group"><label class="form-label" id="prTmtPLbl">TMT Pangkat Terakhir</label><input type="date" id="prTmtPangkat" class="input" value="' + U.escapeHtml(pr.tmt_pangkat || '') + '"></div>',
         '        <div class="form-group"><label class="form-label">Kategori Jabatan Fungsional</label><select id="prKatJf" class="select"><option value="NON_JF"' + (pr.kategori_jf === 'NON_JF' ? ' selected' : '') + '>Pelaksana / Struktural / Non-JF</option><option value="KETERAMPILAN"' + (pr.kategori_jf === 'KETERAMPILAN' ? ' selected' : '') + '>JF Keterampilan (Terampil/Mahir/Penyelia)</option><option value="KEAHLIAN"' + (pr.kategori_jf === 'KEAHLIAN' ? ' selected' : '') + '>JF Keahlian (Ahli Pertama/Muda/Madya)</option></select></div>',
         '      </div>',
         '      <div class="form-grid-3">',
@@ -675,11 +676,11 @@
         '      </div>',
         '      <div class="form-grid-3">',
         '        <div class="form-group"><label class="form-label">Pendidikan Terakhir</label><select id="prPend" class="select"><option value="">- Pilih -</option>' +
-          ['SMA', 'SMK', 'D1', 'D3', 'D4', 'S1', 'PROFESI', 'S2', 'S3'].map(function (ed) {
+          ['SMA', 'SMK', 'D1', 'D2', 'D3', 'D4', 'S1', 'PROFESI', 'S2', 'S3'].map(function (ed) {
             return '<option value="' + ed + '"' + (String(pr.pendidikan_terakhir || '').toUpperCase() === ed ? ' selected' : '') + '>' + ed + '</option>';
           }).join('') + '</select></div>',
         '        <div class="form-group"><label class="form-label">Jurusan Pendidikan</label><input type="text" id="prJurusan" class="input" value="' + U.escapeHtml(pr.jurusan_pendidikan || '') + '"></div>',
-        '        <div class="form-group"><label class="form-label">Tahun Lulus &amp; Izin/Tugas Belajar</label><div style="display:flex;gap:6px;"><input type="number" id="prThnLulus" class="input" style="width:95px;" value="' + U.escapeHtml(pr.tahun_lulus || '') + '" placeholder="Tahun"><select id="prIbel" class="select"><option value="TIDAK"' + (pr.ada_sk_izin_tugas_belajar !== 'YA' ? ' selected' : '') + '>Belum Ada SK Ibel/Tubel</option><option value="YA"' + (pr.ada_sk_izin_tugas_belajar === 'YA' ? ' selected' : '') + '>Ada SK Ibel/Tubel</option></select></div></div>',
+        '        <div class="form-group"><label class="form-label">Tahun Lulus &amp; SK Ibel/Tubel</label><div style="display:flex;gap:6px;"><input type="number" id="prThnLulus" class="input" style="width:95px;" value="' + U.escapeHtml(pr.tahun_lulus || '') + '" placeholder="Tahun"><select id="prIbel" class="select"><option value="TIDAK"' + (pr.ada_sk_izin_tugas_belajar !== 'YA' ? ' selected' : '') + '>Belum Ada SK Ibel/Tubel</option><option value="YA"' + (pr.ada_sk_izin_tugas_belajar === 'YA' ? ' selected' : '') + '>Ada SK Ibel/Tubel</option></select></div></div>',
         '      </div>',
         '      <div class="form-grid-3">',
         '        <div class="form-group"><label class="form-label">Nomor STR</label><input type="text" id="prNoStr" class="input" value="' + U.escapeHtml(pr.no_str || '') + '"></div>',
@@ -698,6 +699,99 @@
         '</div>'
       ].join('');
 
+      const elStat = bodyEl.querySelector('#prStatPeg');
+      const elTen = bodyEl.querySelector('#prJenisTen');
+      const elGol = bodyEl.querySelector('#prGol');
+      const elGolLbl = bodyEl.querySelector('#prGolLbl');
+      const elGolList = bodyEl.querySelector('#prGolDatalist');
+      const elTmtP = bodyEl.querySelector('#prTmtPangkat');
+      const elTmtPLbl = bodyEl.querySelector('#prTmtPLbl');
+      const elJf = bodyEl.querySelector('#prKatJf');
+      const elTmtJ = bodyEl.querySelector('#prTmtJab');
+      const elTmtKgb = bodyEl.querySelector('#prTmtKgb');
+      const elIbel = bodyEl.querySelector('#prIbel');
+      const elNoStr = bodyEl.querySelector('#prNoStr');
+      const elStrLife = bodyEl.querySelector('#prStrLife');
+      const elStrExp = bodyEl.querySelector('#prStrExp');
+      const elNoSip = bodyEl.querySelector('#prNoSip');
+      const elSipExp = bodyEl.querySelector('#prSipExp');
+      const elBanner = bodyEl.querySelector('#prSmartBanner');
+
+      const PNS_G = ['I/a', 'I/b', 'I/c', 'I/d', 'II/a', 'II/b', 'II/c', 'II/d', 'III/a', 'III/b', 'III/c', 'III/d', 'IV/a', 'IV/b', 'IV/c', 'IV/d', 'IV/e'];
+      const PPPK_G = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII'];
+
+      function lockEl(el, locked, resetVal) {
+        if (!el) return;
+        el.disabled = Boolean(locked);
+        if (locked && resetVal !== undefined) el.value = resetVal;
+      }
+
+      function applyOwnProfileRules() {
+        const st = elStat.value;
+        const isNonAsn = st === 'NON_ASN';
+        const isPppk = st === 'PPPK';
+        const isNakes = elTen.value !== 'NON_NAKES';
+
+        if (isNonAsn) {
+          elGolLbl.textContent = 'Golongan (Tidak Berlaku — Non-ASN)';
+          elGol.placeholder = 'Tidak berlaku';
+          elGolList.innerHTML = '';
+          elTmtPLbl.textContent = 'TMT Pangkat (Tidak Berlaku)';
+          lockEl(elGol, true, '');
+          lockEl(elTmtP, true, '');
+          lockEl(elJf, true, 'NON_JF');
+          lockEl(elTmtJ, true, '');
+          lockEl(elTmtKgb, true, '');
+          lockEl(elIbel, true, 'TIDAK');
+        } else if (isPppk) {
+          elGolLbl.textContent = 'Golongan PPPK (I s.d. XVII)';
+          elGol.placeholder = 'Contoh: V / VII / IX';
+          elGolList.innerHTML = PPPK_G.map(function (g) { return '<option value="' + g + '">'; }).join('');
+          elTmtPLbl.textContent = 'TMT Kontrak / Golongan PPPK';
+          lockEl(elGol, false);
+          lockEl(elTmtP, false);
+          lockEl(elJf, false);
+          lockEl(elTmtJ, false);
+          lockEl(elTmtKgb, false);
+          lockEl(elIbel, true, 'TIDAK');
+        } else {
+          elGolLbl.textContent = 'Pangkat / Golongan PNS (I/a s.d. IV/e)';
+          elGol.placeholder = 'Contoh: II/d, III/a, III/b';
+          elGolList.innerHTML = PNS_G.map(function (g) { return '<option value="' + g + '">'; }).join('');
+          elTmtPLbl.textContent = 'TMT Pangkat Terakhir';
+          lockEl(elGol, false);
+          lockEl(elTmtP, false);
+          lockEl(elJf, false);
+          lockEl(elTmtJ, false);
+          lockEl(elTmtKgb, false);
+          lockEl(elIbel, elJf.value !== 'KETERAMPILAN', elJf.value !== 'KETERAMPILAN' ? 'TIDAK' : undefined);
+        }
+
+        if (!isNakes) {
+          lockEl(elNoStr, true, '');
+          lockEl(elStrLife, true, 'TIDAK');
+          lockEl(elStrExp, true, '');
+          lockEl(elNoSip, true, '');
+          lockEl(elSipExp, true, '');
+        } else {
+          lockEl(elNoStr, false);
+          lockEl(elStrLife, false);
+          lockEl(elNoSip, false);
+          lockEl(elSipExp, false);
+          lockEl(elStrExp, elStrLife.value === 'YA', '');
+        }
+
+        const msg = isNonAsn
+          ? 'Mode Non-ASN: Kolom Golongan, JF, TMT Pangkat & KGB otomatis dikunci.'
+          : (isPppk
+            ? 'Mode PPPK: Golongan PPPK & KGB (2 tahunan) aktif; Kenaikan Pangkat PNS & Alih Kategori tidak berlaku.'
+            : 'Mode PNS (' + elJf.value + '): ' + (elJf.value === 'KETERAMPILAN' ? 'KP, Jenjang, Alih Kategori & KGB aktif.' : (elJf.value === 'KEAHLIAN' ? 'KP, Jenjang & KGB aktif (sudah Keahlian).' : 'KP Reguler 4 tahunan & KGB aktif.')));
+        elBanner.innerHTML = '🧠 ' + msg + (!isNakes ? ' • Non-Nakes: kolom STR &amp; SIP dikunci.' : (elStrLife.value === 'YA' ? ' • e-STR Seumur Hidup: tgl berakhir STR dikunci.' : ''));
+      }
+
+      [elStat, elTen, elJf, elStrLife].forEach(function (el) { el.addEventListener('change', applyOwnProfileRules); });
+      applyOwnProfileRules();
+
       bodyEl.querySelector('#ownHrProfileForm').addEventListener('submit', async function (e) {
         e.preventDefault();
         U.setLoading(true, 'Menyimpan profil & memperbarui estimasi hitung mundur...');
@@ -710,25 +804,25 @@
             jenis_kelamin: bodyEl.querySelector('#prJk').value,
             tempat_lahir: bodyEl.querySelector('#prTptLahir').value.trim(),
             tanggal_lahir: bodyEl.querySelector('#prTglLahir').value,
-            status_kepegawaian: bodyEl.querySelector('#prStatPeg').value,
-            jenis_tenaga: bodyEl.querySelector('#prJenisTen').value,
+            status_kepegawaian: elStat.value,
+            jenis_tenaga: elTen.value,
             profesi: bodyEl.querySelector('#prProfesi').value.trim(),
             jabatan: bodyEl.querySelector('#prProfesi').value.trim(),
-            pangkat_golongan: bodyEl.querySelector('#prGol').value.trim(),
-            tmt_pangkat: bodyEl.querySelector('#prTmtPangkat').value,
-            kategori_jf: bodyEl.querySelector('#prKatJf').value,
-            tmt_jabatan: bodyEl.querySelector('#prTmtJab').value,
-            tmt_kgb_terakhir: bodyEl.querySelector('#prTmtKgb').value,
+            pangkat_golongan: elGol.disabled ? '' : elGol.value.trim(),
+            tmt_pangkat: elTmtP.disabled ? '' : elTmtP.value,
+            kategori_jf: elJf.disabled ? 'NON_JF' : elJf.value,
+            tmt_jabatan: elTmtJ.disabled ? '' : elTmtJ.value,
+            tmt_kgb_terakhir: elTmtKgb.disabled ? '' : elTmtKgb.value,
             tmt_masuk_kerja: bodyEl.querySelector('#prTmtMasuk').value,
             pendidikan_terakhir: bodyEl.querySelector('#prPend').value,
             jurusan_pendidikan: bodyEl.querySelector('#prJurusan').value.trim(),
             tahun_lulus: bodyEl.querySelector('#prThnLulus').value.trim(),
-            ada_sk_izin_tugas_belajar: bodyEl.querySelector('#prIbel').value,
-            no_str: bodyEl.querySelector('#prNoStr').value.trim(),
-            str_seumur_hidup: bodyEl.querySelector('#prStrLife').value,
-            str_berlaku_sd: bodyEl.querySelector('#prStrExp').value,
-            no_sip: bodyEl.querySelector('#prNoSip').value.trim(),
-            sip_berlaku_sd: bodyEl.querySelector('#prSipExp').value
+            ada_sk_izin_tugas_belajar: elIbel.disabled ? 'TIDAK' : elIbel.value,
+            no_str: elNoStr.disabled ? '' : elNoStr.value.trim(),
+            str_seumur_hidup: elStrLife.disabled ? 'TIDAK' : elStrLife.value,
+            str_berlaku_sd: elStrExp.disabled ? '' : elStrExp.value,
+            no_sip: elNoSip.disabled ? '' : elNoSip.value.trim(),
+            sip_berlaku_sd: elSipExp.disabled ? '' : elSipExp.value
           });
           U.showToast('Profil kepegawaian & hitung mundur karier berhasil diperbarui!', 'success');
           await renderCareerSubTab(bodyEl);
@@ -742,7 +836,6 @@
       bodyEl.innerHTML = '<div class="detect-status detect-dup">⛔ ' + U.escapeHtml(err.message) + '</div>';
     }
   }
-
   /**
    * ==========================================================================
    * SUB-TAB 3: ABSENSI BULANAN PRIBADI, STATUS CUTI & ASET DINAS SAYA
