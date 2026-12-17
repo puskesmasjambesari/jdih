@@ -1,14 +1,15 @@
 /**
  * ============================================================================
- * FILE: js/admin-super.js (Revisi Utuh v4.1 — Sinkron Penuh dengan Code.gs)
+ * FILE: js/admin-super.js (Versi Utuh v4.3 — Sinkron Code.gs + Snapshot 4 Lapis)
  * 1. Manajemen Pengguna: create_user, update_user, bulk_import_users
  *    + 3 Flag Granular Independen + Asset Clearance Guard
  * 2. Struktur Organisasi: list_org_structures, get_org_structure_admin,
- *    upsert_org_unit, delete_org_unit, update_org_structure_meta
+ *    upsert_org_unit, delete_org_unit
  * 3. Referensi Master: list_referensi, upsert_referensi
  * 4. Audit Log: get_audit_logs (Global & Dokumen per Tahun)
  * 5. Pengaturan & Kesehatan Sistem: get_system_health, save_notification_settings,
- *    test_expiry_notification, test_drive_shard, save_drive_shard, clear_cache
+ *    test_expiry_notification, test_drive_shard, save_drive_shard, clear_cache,
+ *    rebuild_snapshots (v4.3 Hybrid CQRS + Purge Edge Cache Worker)
  * ============================================================================
  */
 
@@ -33,9 +34,15 @@
       return '<span class="badge badge-akred">👑 Akses Penuh Semua Pilar</span>';
     }
     const chips = [];
-    if (String(u.flag_verifikator_sdm).toUpperCase() === 'YA') chips.push('<span class="badge badge-aktif">👤 Verifikator SDM</span>');
-    if (String(u.flag_brankas_statis).toUpperCase() === 'YA') chips.push('<span class="badge badge-draf">🔐 Brankas Statis</span>');
-    if (String(u.flag_editor_data_dasar).toUpperCase() === 'YA') chips.push('<span class="badge badge-warning">🏥 Editor Data Dasar</span>');
+    if (String(u.flag_verifikator_sdm).toUpperCase() === 'YA') {
+      chips.push('<span class="badge badge-aktif">👤 Verifikator SDM</span>');
+    }
+    if (String(u.flag_brankas_statis).toUpperCase() === 'YA') {
+      chips.push('<span class="badge badge-draf">🔐 Brankas Statis</span>');
+    }
+    if (String(u.flag_editor_data_dasar).toUpperCase() === 'YA') {
+      chips.push('<span class="badge badge-warning">🏥 Editor Data Dasar</span>');
+    }
     return chips.length > 0 ? chips.join(' ') : '<span class="form-hint">Standar sesuai Role</span>';
   }
 
@@ -331,7 +338,9 @@
         const lines = text.split(/\r?\n/).filter(function (l) { return l.trim() !== ''; });
         if (lines.length < 2) throw new Error('File CSV kosong.');
         const sep = lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
-        const headers = lines[0].split(sep).map(function (h) { return h.replace(/^\uFEFF/, '').replace(/^"|"$/g, '').trim().toLowerCase(); });
+        const headers = lines[0].split(sep).map(function (h) {
+          return h.replace(/^\uFEFF/, '').replace(/^"|"$/g, '').trim().toLowerCase();
+        });
 
         const rows = lines.slice(1).map(function (ln) {
           const vals = ln.split(sep).map(function (v) { return v.replace(/^"|"$/g, '').trim(); });
@@ -606,7 +615,7 @@
         });
         const tbody = box.querySelector('#superAuditTbody');
         tbody.innerHTML = list.length > 0 ? list.map(function (a) {
-          const tgt = isGlobal ? (a.target || '-') : ((a.nomor_dokumen || a.doc_id || '-'));
+          const tgt = isGlobal ? (a.target || '-') : (a.nomor_dokumen || a.doc_id || '-');
           const det = isGlobal ? (a.detail || '-') : (a.ringkasan_detail || '-');
           return '<tr><td style="white-space:nowrap;font-size:12px;">' + U.escapeHtml(String(a.timestamp || '-').slice(0, 19).replace('T', ' ')) + '</td>' +
             '<td><strong>' + U.escapeHtml(a.nama_user || '-') + '</strong><div class="form-hint">' + U.escapeHtml(a.role || '') + '</div></td>' +
@@ -626,7 +635,7 @@
   }
 
   /* ==========================================================================
-   * 5. PENGATURAN, NOTIFIKASI H-30/H-180 & MULTI-DRIVE SHARDS (get_system_health)
+   * 5. PENGATURAN, NOTIFIKASI, SNAPSHOT JSON v4.3 & MULTI-DRIVE SHARDS
    * ========================================================================== */
   async function loadSettings() {
     const box = document.getElementById('adminSettingsContainer');
@@ -644,14 +653,14 @@
 
       box.innerHTML = [
         '<div class="stats-row">',
-        '  <div class="stat-card stat-blue"><div class="stat-num">v' + U.escapeHtml(h.app_version || '4.0') + '</div><div class="stat-lbl">Versi Sistem Aktif</div></div>',
+        '  <div class="stat-card stat-blue"><div class="stat-num">v' + U.escapeHtml(h.app_version || '4.3') + '</div><div class="stat-lbl">Versi Sistem Aktif</div></div>',
         '  <div class="stat-card ' + (dq.critical ? 'stat-red' : (dq.warning ? 'stat-amber' : 'stat-green')) + '"><div class="stat-num">' + dq.used_gb + ' / ' + dq.limit_gb + ' GB</div><div class="stat-lbl">Kuota Drive (' + dq.percent_used + '%)</div></div>',
         '  <div class="stat-card stat-green"><div class="stat-num">' + (h.active_users || 0) + ' / ' + (h.total_users || 0) + '</div><div class="stat-lbl">Akun Pegawai Aktif</div></div>',
-        '  <div class="stat-card"><div class="stat-num">' + (v4.kepegawaian_db && v4.brankas_statis_db && v4.data_dasar_db ? '4 / 4 ✅' : 'Perlu Migrasi') + '</div><div class="stat-lbl">Database 4 Pilar v4.0</div></div>',
+        '  <div class="stat-card"><div class="stat-num">' + (v4.kepegawaian_db && v4.brankas_statis_db && v4.data_dasar_db ? '4 / 4 ✅' : 'Perlu Migrasi') + '</div><div class="stat-lbl">Database 4 Pilar v4.3</div></div>',
         '</div>',
 
         '<div class="card" style="margin-bottom:14px;">',
-        '  <div class="card-header"><h4 class="card-title">🔔 Pengaturan Notifikasi Otomatis (Dokumen H-30, STR/SIP H-180, KP/KGB &amp; STNK)</h4></div>',
+        '  <div class="card-header"><h4 class="card-title">🔔 Pengaturan Notifikasi Otomatis &amp; Sinkronisasi Snapshot 4 Lapis (v4.3)</h4></div>',
         '  <div class="card-body"><form id="superNotifForm">',
         '    <div class="form-grid-3">',
         '      <div class="form-group"><label class="form-label">Status Notifikasi Otomatis</label><select id="nfAktif" class="select"><option value="YA"' + (n.notif_aktif === 'YA' ? ' selected' : '') + '>YA (Aktif)</option><option value="TIDAK"' + (n.notif_aktif !== 'YA' ? ' selected' : '') + '>TIDAK (Nonaktif)</option></select></div>',
@@ -666,6 +675,7 @@
         '      <button type="submit" class="btn btn-primary">💾 Simpan Pengaturan Notifikasi</button>',
         '      <button type="button" class="btn btn-accent" id="btnTestNotif">📨 Uji Kirim Ringkasan Notifikasi Sekarang</button>',
         '      <button type="button" class="btn btn-outline" id="btnClearServerCache">🧹 Bersihkan Cache Server &amp; Browser</button>',
+        '      <button type="button" class="btn btn-outline" id="btnRebuildSnapshotsV43">⚡ Bangun Ulang Snapshot JSON (v4.3)</button>',
         '    </div>',
         '  </form></div>',
         '</div>',
@@ -707,16 +717,37 @@
         U.setLoading(true, 'Mengirim uji coba notifikasi ringkasan...');
         try {
           const r = await JDIH.API.call('test_expiry_notification', { tahun: JDIH.State.activeYear });
-          U.showToast(r.sent ? 'Uji notifikasi terkirim! (Email: ' + r.email_sent + ', Telegram: ' + r.telegram_sent + ')' : ('Belum terkirim: ' + (r.errors && r.errors.length ? r.errors.join('; ') : 'Isi Email/Telegram terlebih dahulu.')), r.sent ? 'success' : 'warning');
+          U.showToast(
+            r.sent
+              ? 'Uji notifikasi terkirim! (Email: ' + r.email_sent + ', Telegram: ' + r.telegram_sent + ')'
+              : ('Belum terkirim: ' + (r.errors && r.errors.length ? r.errors.join('; ') : 'Isi Email/Telegram terlebih dahulu.')),
+            r.sent ? 'success' : 'warning'
+          );
         } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
 
       box.querySelector('#btnClearServerCache').addEventListener('click', async function () {
-        U.setLoading(true, 'Membersihkan seluruh cache server & browser...');
+        U.setLoading(true, 'Membersihkan seluruh cache server, Edge & browser...');
         try {
           await JDIH.API.call('clear_cache', {});
           JDIH.API.clearAllBrowserCaches();
-          U.showToast('Seluruh cache berhasil dibersihkan!', 'success');
+          if (JDIH.Ecosystem && JDIH.Ecosystem.purgeWorkerEdgeCacheSilent) {
+            JDIH.Ecosystem.purgeWorkerEdgeCacheSilent(JDIH.State.activeYear, 'all');
+          }
+          U.showToast('Seluruh cache server, Edge & browser berhasil dibersihkan!', 'success');
+        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+      });
+
+      box.querySelector('#btnRebuildSnapshotsV43').addEventListener('click', async function () {
+        U.setLoading(true, 'Membangun ulang 4 Snapshot JSON (Publik & Privat) + sinkronisasi Cloudflare Edge...');
+        try {
+          const workerUrl = String((JDIH.CONFIG && JDIH.CONFIG.AI_WORKER_URL) || '').trim().replace(/\/+$/, '');
+          const out = await JDIH.API.call('rebuild_snapshots', { worker_url: workerUrl }, { timeoutMs: 90000 });
+          JDIH.API.clearAllBrowserCaches();
+          if (JDIH.Ecosystem && JDIH.Ecosystem.purgeWorkerEdgeCacheSilent) {
+            JDIH.Ecosystem.purgeWorkerEdgeCacheSilent(JDIH.State.activeYear, 'all');
+          }
+          U.showToast('Snapshot JSON 4 Lapis selesai dibangun dalam ' + (out.elapsed_ms || 0) + ' ms & URL Worker tersinkron!', 'success');
         } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
 
