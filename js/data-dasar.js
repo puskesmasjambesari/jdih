@@ -1,16 +1,16 @@
 /**
  * ============================================================================
- * FILE: js/data-dasar.js (Modul Baru v4.0 — Pilar 4: Data Dasar Puskesmas)
+ * FILE: js/data-dasar.js (Revisi Utuh v4.2 — Cetak Per Bagian & Keseluruhan 8 Blok)
  * Single Source of Truth Profil & Data Dasar Puskesmas (8 Blok Terstruktur):
  *   1. Identitas & Legalitas Dasar     5. Jejaring, Jaringan & UKBM
  *   2. Pimpinan & Struktur ILP         6. Sarana, Prasarana & Fasilitas (MFK)
  *   3. Wilayah Kerja & Demografi Desa  7. Rekapitulasi SDMK Agregat (Live)
  *   4. Jenis Layanan, Jadwal & Tarif   8. Data Keuangan & Capaian Kinerja
  *
- * Mendukung 3 Mode:
- *   - PUBLIK (Tanpa Login — otomatis tersaring sesuai UU KIP & UU PDP)
- *   - INTERNAL (Karyawan Login — tampil seluruh 8 blok termasuk NIP & Kinerja)
- *   - EDITOR (Flag flag_editor_data_dasar atau SUPER_ADMIN — CRUD penuh)
+ * Fitur v4.2:
+ *   - Tombol "🖨️ Cetak Bagian" pada setiap blok secara terpisah
+ *   - Tombol "🖨️ Cetak Keseluruhan (8 Blok)" yang memecah rapi per bagian/tabel
+ *     dengan Kop Surat resmi Puskesmas & blok tanda tangan
  * ============================================================================
  */
 
@@ -22,6 +22,7 @@
   const TABLE_CONFIGS = {
     wilayah_desa: {
       title: '🗺️ 3. Wilayah Kerja & Demografi per Desa / Kelurahan',
+      printTitle: 'WILAYAH KERJA & DEMOGRAFI PER DESA / KELURAHAN',
       addLabel: '➕ Tambah Data Desa',
       fields: [
         { k: 'tahun_data', l: 'Tahun Data', type: 'number', def: new Date().getFullYear(), req: true },
@@ -45,6 +46,7 @@
     },
     layanan_tarif: {
       title: '🩺 4. Jenis Layanan, Jam Operasional & Ringkasan Tarif',
+      printTitle: 'JENIS LAYANAN, JAM OPERASIONAL & RINGKASAN TARIF',
       addLabel: '➕ Tambah Layanan',
       fields: [
         { k: 'klaster_layanan', l: 'Klaster / Bidang Layanan *', type: 'text', req: true, ph: 'Klaster 2 / Klaster 3 / Lintas Klaster' },
@@ -58,6 +60,7 @@
     },
     jejaring_ukbm: {
       title: '🏡 5. Jaringan Pelayanan (Pustu/UPKD/K), Jejaring & UKBM',
+      printTitle: 'JARINGAN PELAYANAN (PUSTU/UPKD/K), JEJARING & UKBM',
       addLabel: '➕ Tambah Jaringan / UKBM',
       fields: [
         { k: 'jenis_fasilitas', l: 'Jenis Fasilitas *', type: 'select', opts: ['Pustu / UPKD/K', 'Ponkesdes / Polindes', 'Posyandu ILP', 'Klinik Pratama', 'Praktik Mandiri Dokter/Bidan', 'Apotek Jejaring', 'UKBM Lainnya'], req: true },
@@ -71,6 +74,7 @@
     },
     sarpras_mfk: {
       title: '🏥 6. Sarana, Prasarana, Kendaraan & Fasilitas (MFK)',
+      printTitle: 'SARANA, PRASARANA, KENDARAAN & FASILITAS (MFK)',
       addLabel: '➕ Tambah Item Sarpras / MFK',
       fields: [
         { k: 'kelompok', l: 'Kelompok *', type: 'select', opts: ['Tanah & Bangunan', 'Ruangan & Tempat Tidur', 'Kendaraan Operasional', 'Utilitas (Listrik/Air/Genset)', 'Pengelolaan Limbah (IPAL/TPS B3)', 'Keselamatan & Kebakaran (APAR)', 'Alkes Utama'], req: true },
@@ -84,6 +88,7 @@
     },
     kinerja_keuangan: {
       title: '📊 8. Data Keuangan, Capaian Kinerja (PKP/SPM/INM) & IKM',
+      printTitle: 'DATA KEUANGAN, CAPAIAN KINERJA (PKP/SPM/INM) & IKM',
       addLabel: '➕ Tambah Data Kinerja / Keuangan',
       fields: [
         { k: 'tahun_data', l: 'Tahun Data', type: 'number', def: new Date().getFullYear(), req: true },
@@ -108,9 +113,6 @@
     return '<span class="badge ' + (isPub ? 'badge-aktif' : 'badge-terbatas') + '" style="font-size:10.5px;">' + (isPub ? '🌐 Publik' : '🔐 Internal') + '</span>';
   }
 
-  /**
-   * Render antarmuka Data Dasar Puskesmas (Publik, Internal, maupun Mode Editor)
-   */
   async function render(containerEl, opts) {
     if (!containerEl) return;
     const U = JDIH.Utils;
@@ -237,15 +239,17 @@
           }).join('');
         }
 
-        const colSpan = 9;
         return [
           '<div class="card" style="margin-bottom:14px;">',
           '  <div class="card-header">',
           '    <h4 class="card-title">' + tc.title + ' (' + (rows ? rows.length : 0) + ')</h4>',
+          '    <div style="display:flex;gap:6px;flex-wrap:wrap;">',
+          '      <button type="button" class="btn btn-outline btn-xs" data-dd-print-sec="' + tableKey + '">🖨️ Cetak Bagian</button>',
           (canEdit ? '<button type="button" class="btn btn-primary btn-xs" data-dd-add="' + tableKey + '">' + tc.addLabel + '</button>' : ''),
+          '    </div>',
           '  </div>',
           '  <div class="card-body"><div class="table-wrap"><table class="data-table"><thead><tr>' + headCols + '</tr></thead><tbody>' +
-            (bodyRows || '<tr><td colspan="' + colSpan + '" style="text-align:center;color:var(--text-muted);padding:16px;">Belum ada data pada blok ini.</td></tr>') +
+            (bodyRows || '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:16px;">Belum ada data pada blok ini.</td></tr>') +
           '</tbody></table></div></div>',
           '</div>'
         ].join('');
@@ -261,33 +265,31 @@
 
       containerEl.innerHTML = [
         scopeBanner,
-        '<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">',
-        '  <div class="stats-row" style="flex:1;margin-bottom:0;">',
-        '    <div class="stat-card stat-blue"><div class="stat-num">' + fmtNum(demog.jumlah_desa) + '</div><div class="stat-lbl">Desa Binaan (' + (demog.tahun_data || '-') + ')</div></div>',
-        '    <div class="stat-card stat-green"><div class="stat-num">' + fmtNum(demog.total_penduduk) + '</div><div class="stat-lbl">Total Penduduk</div></div>',
-        '    <div class="stat-card stat-amber"><div class="stat-num">' + fmtNum((data.layanan_tarif || []).length) + '</div><div class="stat-lbl">Jenis Layanan</div></div>',
-        '    <div class="stat-card"><div class="stat-num">' + fmtNum(sdmk.total_aktif) + '</div><div class="stat-lbl">Total SDMK Aktif (Live)</div></div>',
-        '  </div>',
+        '<div class="stats-row">',
+        '  <div class="stat-card stat-blue"><div class="stat-num">' + fmtNum(demog.jumlah_desa) + '</div><div class="stat-lbl">Desa Binaan (' + (demog.tahun_data || '-') + ')</div></div>',
+        '  <div class="stat-card stat-green"><div class="stat-num">' + fmtNum(demog.total_penduduk) + '</div><div class="stat-lbl">Total Penduduk</div></div>',
+        '  <div class="stat-card stat-amber"><div class="stat-num">' + fmtNum((data.layanan_tarif || []).length) + '</div><div class="stat-lbl">Jenis Layanan</div></div>',
+        '  <div class="stat-card"><div class="stat-num">' + fmtNum(sdmk.total_aktif) + '</div><div class="stat-lbl">Total SDMK Aktif (Live)</div></div>',
         '</div>',
 
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;">',
         (canEdit ? '<button type="button" class="btn btn-primary btn-sm" id="btnDdEditIdentitas">✏️ Edit Identitas, Pimpinan &amp; Batas Wilayah</button>' : ''),
-        '  <button type="button" class="btn btn-outline btn-sm" id="btnDdPrintProfil">🖨️ Cetak Profil &amp; Data Dasar (A4)</button>',
+        '  <button type="button" class="btn btn-accent btn-sm" id="btnDdPrintProfil">🖨️ Cetak Keseluruhan (Terpecah 8 Bagian)</button>',
         '  <button type="button" class="btn btn-outline btn-sm" id="btnDdReload">🔄 Segarkan Data</button>',
         '</div>',
 
         '<div class="card" style="margin-bottom:14px;">',
-        '  <div class="card-header"><h4 class="card-title">🏥 1. Identitas Umum &amp; Legalitas Dasar Puskesmas</h4></div>',
+        '  <div class="card-header"><h4 class="card-title">🏥 1. Identitas Umum &amp; Legalitas Dasar Puskesmas</h4><button type="button" class="btn btn-outline btn-xs" data-dd-print-sec="identitas">🖨️ Cetak Bagian</button></div>',
         '  <div class="card-body"><div class="table-wrap"><table class="data-table"><tbody>' + renderKvRows(blokIdentitas) + '</tbody></table></div></div>',
         '</div>',
 
         '<div class="card" style="margin-bottom:14px;">',
-        '  <div class="card-header"><h4 class="card-title">👔 2. Pimpinan &amp; Penanggung Jawab Klaster (ILP)</h4></div>',
+        '  <div class="card-header"><h4 class="card-title">👔 2. Pimpinan &amp; Penanggung Jawab Klaster (ILP)</h4><button type="button" class="btn btn-outline btn-xs" data-dd-print-sec="pimpinan">🖨️ Cetak Bagian</button></div>',
         '  <div class="card-body"><div class="table-wrap"><table class="data-table"><tbody>' + renderKvRows(blokPimpinan) + '</tbody></table></div></div>',
         '</div>',
 
         '<div class="card" style="margin-bottom:14px;">',
-        '  <div class="card-header"><h4 class="card-title">🧭 Ringkasan Geografis &amp; Batas Wilayah Kerja</h4></div>',
+        '  <div class="card-header"><h4 class="card-title">🧭 Ringkasan Geografis &amp; Batas Wilayah Kerja</h4><button type="button" class="btn btn-outline btn-xs" data-dd-print-sec="wilayah_ringkas">🖨️ Cetak Bagian</button></div>',
         '  <div class="card-body"><div class="table-wrap"><table class="data-table"><tbody>' + renderKvRows(blokWilayah) + '</tbody></table></div></div>',
         '</div>',
 
@@ -299,7 +301,8 @@
         '<div class="card" style="margin-bottom:14px;">',
         '  <div class="card-header">',
         '    <div><h4 class="card-title">👥 7. Rekapitulasi SDMK Agregat (Tersinkron Otomatis dari Database Kepegawaian)</h4>',
-        '    <div class="form-hint">PNS: <strong>' + (sdmk.by_status.PNS || 0) + '</strong> | PPPK: <strong>' + (sdmk.by_status.PPPK || 0) + '</strong> | Non-ASN/BLUD: <strong>' + (sdmk.by_status.NON_ASN || 0) + '</strong> • Nakes: <strong>' + (sdmk.by_jenis_tenaga.NAKES || 0) + '</strong> | Non-Nakes: <strong>' + (sdmk.by_jenis_tenaga.NON_NAKES || 0) + '</strong> (Tanpa data pribadi sesuai UU PDP)</div></div>',
+        '    <div class="form-hint">PNS: <strong>' + (sdmk.by_status.PNS || 0) + '</strong> | PPPK: <strong>' + (sdmk.by_status.PPPK || 0) + '</strong> | Non-ASN/BLUD: <strong>' + (sdmk.by_status.NON_ASN || 0) + '</strong> • Nakes: <strong>' + (sdmk.by_jenis_tenaga.NAKES || 0) + '</strong> | Non-Nakes: <strong>' + (sdmk.by_jenis_tenaga.NON_NAKES || 0) + '</strong></div></div>',
+        '    <button type="button" class="btn btn-outline btn-xs" data-dd-print-sec="sdmk">🖨️ Cetak Bagian</button>',
         '  </div>',
         '  <div class="card-body"><div class="table-wrap"><table class="data-table"><thead><tr><th style="width:40px;">No</th><th>Jenis Profesi / Jabatan</th><th style="text-align:center;">PNS</th><th style="text-align:center;">PPPK</th><th style="text-align:center;">Non-ASN</th><th style="text-align:center;">Total</th></tr></thead><tbody>' + sdmkRows + '</tbody></table></div></div>',
         '</div>',
@@ -311,7 +314,12 @@
         render(containerEl, Object.assign({}, cfg, { forceFresh: true }));
       });
       containerEl.querySelector('#btnDdPrintProfil').addEventListener('click', function () {
-        printDataDasarProfile(data);
+        printDataDasarProfile(data, 'ALL');
+      });
+      containerEl.querySelectorAll('button[data-dd-print-sec]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          printDataDasarProfile(data, b.dataset.ddPrintSec);
+        });
       });
 
       if (canEdit) {
@@ -451,7 +459,7 @@
       const reqAttr = f.req ? ' required' : '';
       let control = '';
       if (f.type === 'vis') {
-        control = '<select class="select dd-f" data-k="' + f.k + '"><option value="PUBLIK"' + (val === 'PUBLIK' ? ' selected' : '') + '>🌐 PUBLIK (Tampil ke Masyarakat &amp; Karyawan)</option><option value="INTERNAL"' + (val === 'INTERNAL' ? ' selected' : '') + '>🔐 INTERNAL (Khusus Karyawan Login)</option></select>';
+        control = '<select class="select dd-f" data-k="' + f.k + '"><option value="PUBLIK"' + (val === 'PUBLIK' ? ' selected' : '') + '>🌐 PUBLIK (Masyarakat &amp; Karyawan)</option><option value="INTERNAL"' + (val === 'INTERNAL' ? ' selected' : '') + '>🔐 INTERNAL (Khusus Karyawan)</option></select>';
       } else if (f.type === 'select') {
         control = '<select class="select dd-f" data-k="' + f.k + '"' + reqAttr + '>' +
           (f.opts || []).map(function (o) {
@@ -501,49 +509,184 @@
     });
   }
 
-  function printDataDasarProfile(data) {
+  /* ==========================================================================
+   * MESIN CETAK DATA DASAR (PER BAGIAN MAUPUN KESELURUHAN TERPECAH 8 BLOK)
+   * ========================================================================== */
+  function printDataDasarProfile(data, sectionKey) {
     const U = JDIH.Utils;
-    let printRoot = document.getElementById('printAreaRoot');
-    if (!printRoot) {
-      printRoot = document.createElement('div');
-      printRoot.id = 'printAreaRoot';
-      document.body.appendChild(printRoot);
-    }
+    const sec = String(sectionKey || 'ALL').toLowerCase();
     const idMap = data.identitas_map || {};
-    const sdmk = data.sdmk_agregat || { total_aktif: 0, by_profesi: [] };
+    const idList = data.identitas_list || [];
+    const sdmk = data.sdmk_agregat || { total_aktif: 0, by_status: {}, by_jenis_tenaga: {}, by_profesi: [] };
+    const demog = data.demografi_summary || {};
     const tglCetak = new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'long', year: 'numeric' });
 
-    const kvRows = (data.identitas_list || []).map(function (it) {
-      return '<tr><td style="width:32%;font-weight:700;">' + U.escapeHtml(it.label) + '</td><td>' + U.escapeHtml(it.nilai || '-') + '</td></tr>';
-    }).join('');
+    const blokIdentitas = idList.filter(function (x) { return String(x.blok).toUpperCase() === 'IDENTITAS'; });
+    const blokPimpinan = idList.filter(function (x) { return String(x.blok).toUpperCase() === 'PIMPINAN'; });
+    const blokWilayah = idList.filter(function (x) { return String(x.blok).toUpperCase() === 'WILAYAH'; });
 
-    const desaRows = (data.wilayah_desa || []).map(function (w, i) {
-      const tot = Number(w.penduduk_l || 0) + Number(w.penduduk_p || 0);
-      return '<tr><td style="text-align:center;">' + (i + 1) + '</td><td>' + U.escapeHtml(w.nama_desa) + '</td><td style="text-align:center;">' + U.escapeHtml(w.luas_km2 || '-') + '</td><td style="text-align:right;">' + fmtNum(tot) + '</td><td style="text-align:center;">' + fmtNum(w.sasaran_bumil) + '/' + fmtNum(w.sasaran_balita) + '/' + fmtNum(w.sasaran_lansia) + '</td></tr>';
-    }).join('');
+    const esc = U.escapeHtml;
+    const kvTable = function (items) {
+      if (!items || items.length === 0) return '<p class="empty-p">Belum ada data pada bagian ini.</p>';
+      return '<table class="rpt"><tbody>' + items.map(function (it) {
+        return '<tr><th style="width:34%;text-align:left;background:#f8fafc;">' + esc(it.label) + '</th><td>' + (it.nilai ? esc(it.nilai).replace(/\n/g, '<br>') : '-') + '</td></tr>';
+      }).join('') + '</tbody></table>';
+    };
 
-    const sdmkRows = (sdmk.by_profesi || []).map(function (p, i) {
-      return '<tr><td style="text-align:center;">' + (i + 1) + '</td><td>' + U.escapeHtml(p.profesi) + '</td><td style="text-align:center;">' + p.PNS + '</td><td style="text-align:center;">' + p.PPPK + '</td><td style="text-align:center;">' + p.NON_ASN + '</td><td style="text-align:center;"><strong>' + p.total + '</strong></td></tr>';
-    }).join('');
+    const buildSectionHtml = {
+      identitas: function () {
+        return '<div class="sec-block"><div class="sec-hdr">1. IDENTITAS UMUM &amp; LEGALITAS DASAR PUSKESMAS</div>' + kvTable(blokIdentitas) + '</div>';
+      },
+      pimpinan: function () {
+        return '<div class="sec-block"><div class="sec-hdr">2. PIMPINAN &amp; PENANGGUNG JAWAB KLASTER (ILP)</div>' + kvTable(blokPimpinan) + '</div>';
+      },
+      wilayah_ringkas: function () {
+        return '<div class="sec-block"><div class="sec-hdr">RINGKASAN GEOGRAFIS &amp; BATAS WILAYAH KERJA</div>' + kvTable(blokWilayah) + '</div>';
+      },
+      wilayah_desa: function () {
+        const rows = data.wilayah_desa || [];
+        const body = rows.length > 0 ? rows.map(function (w, i) {
+          const tot = Number(w.penduduk_l || 0) + Number(w.penduduk_p || 0);
+          return '<tr><td class="tc">' + (i + 1) + '</td><td class="tc">' + esc(w.tahun_data || '-') + '</td><td><strong>' + esc(w.nama_desa) + '</strong></td>' +
+            '<td class="tr">' + esc(w.luas_km2 || '-') + '</td><td class="tc">' + (w.jumlah_dusun || 0) + '/' + (w.jumlah_rw || 0) + '/' + (w.jumlah_rt || 0) + '</td>' +
+            '<td class="tr">' + fmtNum(w.penduduk_l) + ' / ' + fmtNum(w.penduduk_p) + '<br><strong>' + fmtNum(tot) + '</strong></td>' +
+            '<td style="font-size:8.5pt;">Bumil:' + fmtNum(w.sasaran_bumil) + ', Bayi:' + fmtNum(w.sasaran_bayi) + ', Balita:' + fmtNum(w.sasaran_balita) + ', Remaja:' + fmtNum(w.sasaran_anak_remaja) + ', Dewasa:' + fmtNum(w.sasaran_dewasa) + ', Lansia:' + fmtNum(w.sasaran_lansia) + '</td>' +
+            '<td class="tc">' + esc((w.jarak_km || '-') + ' km / ' + (w.waktu_tempuh_menit || '-') + ' mnt') + '</td></tr>';
+        }).join('') : '<tr><td colspan="8" class="tc">Belum ada data wilayah desa.</td></tr>';
+        return '<div class="sec-block"><div class="sec-hdr">3. WILAYAH KERJA &amp; DEMOGRAFI PER DESA / KELURAHAN (Total: ' + fmtNum(demog.jumlah_desa) + ' Desa, ' + fmtNum(demog.total_penduduk) + ' Jiwa)</div>' +
+          '<table class="rpt"><thead><tr><th>No</th><th>Thn</th><th>Desa / Kelurahan</th><th>Luas (km²)</th><th>Dsn/RW/RT</th><th>Penduduk (L/P/Tot)</th><th>Sasaran ILP</th><th>Jarak/Waktu</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      },
+      layanan_tarif: function () {
+        const rows = data.layanan_tarif || [];
+        const body = rows.length > 0 ? rows.map(function (r, i) {
+          return '<tr><td class="tc">' + (i + 1) + '</td><td>' + esc(r.klaster_layanan) + '</td><td><strong>' + esc(r.nama_layanan) + '</strong></td><td>' + esc(r.jadwal_hari_jam || '-') + '</td><td>' + esc(r.ruang_lokasi || '-') + '</td><td>' + esc(r.ringkasan_tarif || '-') + '</td><td>' + esc(r.alur_singkat || '-') + '</td></tr>';
+        }).join('') : '<tr><td colspan="7" class="tc">Belum ada data layanan.</td></tr>';
+        return '<div class="sec-block"><div class="sec-hdr">4. JENIS LAYANAN, JAM OPERASIONAL &amp; RINGKASAN TARIF (' + rows.length + ' Layanan)</div>' +
+          '<table class="rpt"><thead><tr><th>No</th><th>Klaster</th><th>Jenis Layanan</th><th>Jadwal</th><th>Lokasi</th><th>Tarif</th><th>Alur Singkat</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      },
+      jejaring_ukbm: function () {
+        const rows = data.jejaring_ukbm || [];
+        const body = rows.length > 0 ? rows.map(function (r, i) {
+          return '<tr><td class="tc">' + (i + 1) + '</td><td>' + esc(r.jenis_fasilitas) + '</td><td><strong>' + esc(r.nama_fasilitas) + '</strong></td><td>' + esc(r.desa_lokasi || '-') + '</td><td>' + esc(r.jumlah_kader_sdm || '-') + '</td><td>' + esc(r.kondisi_status || '-') + '</td><td>' + esc(r.keterangan || '-') + '</td></tr>';
+        }).join('') : '<tr><td colspan="7" class="tc">Belum ada data jaringan/UKBM.</td></tr>';
+        return '<div class="sec-block"><div class="sec-hdr">5. JARINGAN PELAYANAN (PUSTU/UPKD/K), JEJARING &amp; UKBM (' + rows.length + ' Unit)</div>' +
+          '<table class="rpt"><thead><tr><th>No</th><th>Jenis</th><th>Nama Fasilitas</th><th>Desa / Lokasi</th><th>Kader / Nakes</th><th>Status</th><th>Keterangan</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      },
+      sarpras_mfk: function () {
+        const rows = data.sarpras_mfk || [];
+        const body = rows.length > 0 ? rows.map(function (r, i) {
+          return '<tr><td class="tc">' + (i + 1) + '</td><td>' + esc(r.kelompok) + '</td><td><strong>' + esc(r.nama_item) + '</strong></td><td>' + esc(r.jumlah_satuan || '-') + '</td><td>' + esc(r.spesifikasi_kapasitas || '-') + '</td><td>' + esc(r.kondisi || '-') + '</td><td>' + esc(r.keterangan || '-') + '</td></tr>';
+        }).join('') : '<tr><td colspan="7" class="tc">Belum ada data sarana &amp; prasarana.</td></tr>';
+        return '<div class="sec-block"><div class="sec-hdr">6. SARANA, PRASARANA, KENDARAAN &amp; FASILITAS MFK (' + rows.length + ' Item)</div>' +
+          '<table class="rpt"><thead><tr><th>No</th><th>Kelompok</th><th>Nama Item</th><th>Jumlah/Luas</th><th>Spesifikasi</th><th>Kondisi</th><th>Keterangan</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      },
+      sdmk: function () {
+        const list = sdmk.by_profesi || [];
+        const body = list.length > 0 ? list.map(function (p, i) {
+          return '<tr><td class="tc">' + (i + 1) + '</td><td><strong>' + esc(p.profesi) + '</strong></td><td class="tc">' + p.PNS + '</td><td class="tc">' + p.PPPK + '</td><td class="tc">' + p.NON_ASN + '</td><td class="tc"><strong>' + p.total + '</strong></td></tr>';
+        }).join('') : '<tr><td colspan="6" class="tc">Belum ada data SDMK aktif.</td></tr>';
+        return '<div class="sec-block"><div class="sec-hdr">7. REKAPITULASI SDMK AGREGAT (Total Aktif: ' + sdmk.total_aktif + ' Orang — PNS: ' + (sdmk.by_status.PNS || 0) + ', PPPK: ' + (sdmk.by_status.PPPK || 0) + ', Non-ASN: ' + (sdmk.by_status.NON_ASN || 0) + ')</div>' +
+          '<table class="rpt"><thead><tr><th style="width:32px;">No</th><th>Jenis Profesi / Jabatan</th><th>PNS</th><th>PPPK</th><th>Non-ASN</th><th>Total</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      },
+      kinerja_keuangan: function () {
+        const rows = data.kinerja_keuangan || [];
+        if (data.scope !== 'INTERNAL' && rows.length === 0) return '';
+        const body = rows.length > 0 ? rows.map(function (r, i) {
+          return '<tr><td class="tc">' + (i + 1) + '</td><td class="tc">' + esc(r.tahun_data || '-') + '</td><td>' + esc(r.kategori) + '</td><td><strong>' + esc(r.nama_indikator) + '</strong></td><td>' + esc(r.target_pagu || '-') + '</td><td><strong>' + esc(r.realisasi_capaian || '-') + '</strong></td><td>' + esc(r.satuan || '-') + '</td><td>' + esc(r.catatan || '-') + '</td></tr>';
+        }).join('') : '<tr><td colspan="8" class="tc">Belum ada data kinerja / keuangan.</td></tr>';
+        return '<div class="sec-block"><div class="sec-hdr">8. DATA KEUANGAN, CAPAIAN KINERJA (PKP/SPM/INM) &amp; IKM (' + rows.length + ' Indikator)</div>' +
+          '<table class="rpt"><thead><tr><th>No</th><th>Thn</th><th>Kategori</th><th>Indikator / Sumber Dana</th><th>Target / Pagu</th><th>Realisasi</th><th>Satuan</th><th>Catatan</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+      }
+    };
 
-    printRoot.innerHTML = [
-      '<style>@page { size: A4 portrait; margin: 14mm; }</style>',
-      '<div style="font-family:Arial,sans-serif;color:#000;font-size:9.5pt;">',
-      '  <div style="text-align:center;border-bottom:2px solid #000;padding-bottom:8px;margin-bottom:12px;">',
-      '    <div style="font-size:11pt;font-weight:700;">' + U.escapeHtml(idMap.pemerintah_daerah || JDIH.CONFIG.INSTANSI_PEMDA).toUpperCase() + '</div>',
-      '    <div style="font-size:13.5pt;font-weight:700;">' + U.escapeHtml(idMap.nama_puskesmas || JDIH.CONFIG.INSTANSI_NAMA).toUpperCase() + '</div>',
-      '    <div style="font-size:10.5pt;font-weight:700;margin-top:4px;">PROFIL &amp; DATA DASAR PUSKESMAS (' + U.escapeHtml(data.scope) + ')</div>',
-      '    <div style="font-size:8.5pt;">Dicetak pada: ' + tglCetak + '</div>',
-      '  </div>',
-      '  <h4 style="margin:8px 0 4px 0;">A. Identitas, Pimpinan &amp; Geografis</h4>',
-      '  <table class="gap-print-table"><tbody>' + kvRows + '</tbody></table>',
-      (desaRows ? '<h4 style="margin:10px 0 4px 0;">B. Wilayah Kerja &amp; Demografi per Desa</h4><table class="gap-print-table"><thead><tr><th>No</th><th>Desa</th><th>Luas (km²)</th><th>Penduduk</th><th>Bumil/Balita/Lansia</th></tr></thead><tbody>' + desaRows + '</tbody></table>' : ''),
-      '  <h4 style="margin:10px 0 4px 0;">C. Rekapitulasi SDMK Aktif (' + sdmk.total_aktif + ' Orang)</h4>',
-      '  <table class="gap-print-table"><thead><tr><th>No</th><th>Profesi</th><th>PNS</th><th>PPPK</th><th>Non-ASN</th><th>Total</th></tr></thead><tbody>' + (sdmkRows || '<tr><td colspan="6" style="text-align:center;">-</td></tr>') + '</tbody></table>',
-      '</div>'
-    ].join('');
+    const titlesMap = {
+      all: 'PROFIL & DATA DASAR PUSKESMAS LENGKAP (8 BAGIAN)',
+      identitas: 'DATA DASAR — IDENTITAS UMUM & LEGALITAS PUSKESMAS',
+      pimpinan: 'DATA DASAR — PIMPINAN & PENANGGUNG JAWAB KLASTER (ILP)',
+      wilayah_ringkas: 'DATA DASAR — RINGKASAN GEOGRAFIS & BATAS WILAYAH',
+      wilayah_desa: TABLE_CONFIGS.wilayah_desa.printTitle,
+      layanan_tarif: TABLE_CONFIGS.layanan_tarif.printTitle,
+      jejaring_ukbm: TABLE_CONFIGS.jejaring_ukbm.printTitle,
+      sarpras_mfk: TABLE_CONFIGS.sarpras_mfk.printTitle,
+      sdmk: 'DATA DASAR — REKAPITULASI SDMK AGREGAT',
+      kinerja_keuangan: TABLE_CONFIGS.kinerja_keuangan.printTitle
+    };
 
-    setTimeout(function () { window.print(); }, 220);
+    let contentHtml = '';
+    if (sec === 'all') {
+      const order = ['identitas', 'pimpinan', 'wilayah_ringkas', 'wilayah_desa', 'layanan_tarif', 'jejaring_ukbm', 'sarpras_mfk', 'sdmk', 'kinerja_keuangan'];
+      contentHtml = order.map(function (k, idx) {
+        const part = buildSectionHtml[k]();
+        if (!part) return '';
+        const needBreak = (k === 'wilayah_desa' || k === 'layanan_tarif' || k === 'sarpras_mfk' || k === 'sdmk' || k === 'kinerja_keuangan');
+        return (needBreak && idx > 0 ? '<div class="sec-break"></div>' : '') + part;
+      }).join('');
+    } else if (buildSectionHtml[sec]) {
+      contentHtml = buildSectionHtml[sec]();
+    } else {
+      return;
+    }
+
+    const isLandscape = (sec === 'wilayah_desa' || sec === 'kinerja_keuangan');
+    const pemda = idMap.pemerintah_daerah || JDIH.CONFIG.INSTANSI_PEMDA || 'PEMERINTAH KABUPATEN BONDOWOSO';
+    const dinas = idMap.dinas_induk || 'DINAS KESEHATAN KABUPATEN BONDOWOSO';
+    const namaPkm = idMap.nama_puskesmas || JDIH.CONFIG.INSTANSI_NAMA || 'UPTD PUSKESMAS JAMBESARI';
+    const alamat = idMap.alamat_lengkap || '';
+    const kapusNama = idMap.kepala_nama || '..................................................';
+    const kapusNip = idMap.kepala_nip || '........................................';
+    const ktuNama = idMap.kasubag_tu_nama || '..................................................';
+    const ktuNip = idMap.kasubag_tu_nip || '........................................';
+
+    const w = global.open('', '_blank', 'width=1060,height=760');
+    if (!w) {
+      U.showToast('Popup diblokir browser. Izinkan popup untuk mencetak Data Dasar.', 'warning');
+      return;
+    }
+
+    w.document.open();
+    w.document.write([
+      '<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>' + esc(titlesMap[sec] || 'Data Dasar Puskesmas') + '</title>',
+      '<style>',
+      '  @page { size: A4 ' + (isLandscape ? 'landscape' : 'portrait') + '; margin: 12mm 14mm; }',
+      '  * { box-sizing: border-box; }',
+      '  body { font-family: "Times New Roman", Georgia, serif; color: #111827; font-size: 10pt; line-height: 1.38; margin: 0; padding: 16px; background: #fff; }',
+      '  .no-print { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px dashed #cbd5e1; font-family: system-ui, sans-serif; }',
+      '  .no-print button { padding: 7px 14px; border-radius: 6px; border: 1px solid #0f4c5c; background: #0f4c5c; color: #fff; font-weight: 700; cursor: pointer; font-size: 13px; }',
+      '  .no-print button.btn-sec { background: #fff; color: #0f4c5c; }',
+      '  .kop { text-align: center; margin-bottom: 6px; }',
+      '  .kop-1 { font-size: 11.5pt; font-weight: 700; }',
+      '  .kop-2 { font-size: 12.5pt; font-weight: 700; }',
+      '  .kop-3 { font-size: 14.5pt; font-weight: 800; }',
+      '  .kop-addr { font-size: 9pt; font-style: italic; margin-top: 2px; }',
+      '  .kop-line { border-top: 3px solid #000; border-bottom: 1px solid #000; height: 5px; margin-bottom: 12px; }',
+      '  .doc-title { text-align: center; font-size: 12pt; font-weight: 700; text-transform: uppercase; margin: 4px 0 2px 0; }',
+      '  .doc-sub { text-align: center; font-size: 9.5pt; margin-bottom: 14px; color: #334155; }',
+      '  .sec-block { margin-bottom: 14px; }',
+      '  .sec-break { page-break-before: always; }',
+      '  .sec-hdr { font-size: 10.5pt; font-weight: 700; padding: 5px 8px; background: #e2e8f0; border-left: 4px solid #0f4c5c; margin: 10px 0 6px 0; page-break-after: avoid; }',
+      '  table.rpt { width: 100%; border-collapse: collapse; font-size: 9pt; margin-bottom: 8px; }',
+      '  table.rpt th, table.rpt td { border: 1px solid #334155; padding: 4px 6px; vertical-align: top; }',
+      '  table.rpt th { background: #f1f5f9; font-weight: 700; text-align: center; }',
+      '  .tc { text-align: center; } .tr { text-align: right; }',
+      '  .empty-p { font-style: italic; color: #64748b; }',
+      '  .ttd-grid { display: flex; justify-content: space-between; margin-top: 24px; page-break-inside: avoid; }',
+      '  .ttd-box { width: 42%; text-align: center; }',
+      '  .ttd-sp { height: 64px; }',
+      '  .ttd-nm { font-weight: 700; text-decoration: underline; }',
+      '  @media print { .no-print { display: none !important; } body { padding: 0; } }',
+      '</style></head><body>',
+      '<div class="no-print"><button type="button" onclick="window.print()">🖨️ Cetak / Simpan PDF</button><button type="button" class="btn-sec" onclick="window.close()">Tutup</button></div>',
+      '<div class="kop"><div class="kop-1">' + esc(pemda).toUpperCase() + '</div><div class="kop-2">' + esc(dinas).toUpperCase() + '</div><div class="kop-3">' + esc(namaPkm).toUpperCase() + '</div><div class="kop-addr">' + esc(alamat) + '</div></div><div class="kop-line"></div>',
+      '<div class="doc-title">' + esc(titlesMap[sec] || 'DATA DASAR PUSKESMAS') + '</div>',
+      '<div class="doc-sub">Cakupan Akses: <strong>' + esc(data.scope) + '</strong> • Tanggal Cetak: ' + tglCetak + '</div>',
+      contentHtml,
+      '<div class="ttd-grid">',
+      '  <div class="ttd-box"><div>Mengetahui,</div><div>Kepala Sub Bagian Tata Usaha</div><div class="ttd-sp"></div><div class="ttd-nm">' + esc(ktuNama) + '</div><div>NIP. ' + esc(ktuNip) + '</div></div>',
+      '  <div class="ttd-box"><div>Bondowoso, ' + tglCetak + '</div><div>Kepala ' + esc(namaPkm) + '</div><div class="ttd-sp"></div><div class="ttd-nm">' + esc(kapusNama) + '</div><div>NIP. ' + esc(kapusNip) + '</div></div>',
+      '</div>',
+      '</body></html>'
+    ].join(''));
+    w.document.close();
   }
 
   JDIH.DataDasar = {
