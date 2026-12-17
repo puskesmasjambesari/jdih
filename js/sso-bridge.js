@@ -1,17 +1,10 @@
 /**
  * ============================================================================
- * FILE: js/sso-bridge.js (Modul Baru v4.0)
- * 1. Single Sign-On (SSO) Same-Origin via localStorage (PKM_ECOSYSTEM_SESSION)
- *    sehingga 1 login berlaku lintas Portal JDIH & seluruh aplikasi generator
- *    di origin puskesmasjambesari.github.io
- * 2. Helper 3 Flag Granular Independen pada JDIH.Auth:
- *    - hasSdmVerifier()       (flag_verifikator_sdm)
- *    - hasStaticVault()       (flag_brankas_statis)
- *    - hasDataDasarEditor()   (flag_editor_data_dasar)
- *    - canOpenAdminPanel()
- * 3. Laci Navigasi Aplikasi "⊞ Ekosistem" (ECOSYSTEM_APP)
- * 4. Mesin Viewer PDF Privat Ber-Watermark + QR Code Pojok Kanan Bawah
- *    (untuk File Kepegawaian, Brankas Statis, Cuti, Aset & BA) + Unduh Utuh
+ * FILE: js/sso-bridge.js (Revisi Utuh v4.1 — Fix Layout Stats & Menu Ekosistem)
+ * 1. Global Style Injection untuk .stats-row horizontal, .stat-card, form-grid
+ * 2. SSO Same-Origin (PKM_ECOSYSTEM_SESSION) & 3 Flag Granular
+ * 3. Laci Navigasi "⊞ Ekosistem" dengan clamping koordinat viewport (anti terpotong)
+ * 4. Viewer PDF Privat Ber-Watermark + QR Code Pojok Kanan Bawah & Unduh Utuh
  * ============================================================================
  */
 
@@ -22,7 +15,53 @@
   if (!JDIH) return;
 
   const SSO_KEY = 'PKM_ECOSYSTEM_SESSION';
-  const DEFAULT_TTL_SEC = 21600; // 6 jam
+  const DEFAULT_TTL_SEC = 21600;
+
+  /* ==========================================================================
+   * 0. INJEKSI CSS GLOBAL v4.1 (KARTU STATISTIK HORIZONTAL & FORM GRID RAPI)
+   * ========================================================================== */
+  (function injectV4GlobalStyles() {
+    if (document.getElementById('jdihV4GlobalStyles')) return;
+    const style = document.createElement('style');
+    style.id = 'jdihV4GlobalStyles';
+    style.textContent = [
+      '.stats-row {',
+      '  display: grid;',
+      '  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));',
+      '  gap: 10px;',
+      '  margin-bottom: 14px;',
+      '}',
+      '.stat-card {',
+      '  background: #ffffff;',
+      '  border: 1px solid #e2e8f0;',
+      '  border-top: 3px solid #0f4c5c;',
+      '  border-radius: 10px;',
+      '  padding: 12px 14px;',
+      '  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);',
+      '  display: flex;',
+      '  flex-direction: column;',
+      '  justify-content: center;',
+      '  min-width: 0;',
+      '}',
+      '.stat-card.stat-blue { border-top-color: #2563eb; background: linear-gradient(180deg, #eff6ff 0%, #ffffff 38%); }',
+      '.stat-card.stat-green { border-top-color: #16a34a; background: linear-gradient(180deg, #f0fdf4 0%, #ffffff 38%); }',
+      '.stat-card.stat-amber { border-top-color: #d97706; background: linear-gradient(180deg, #fffbeb 0%, #ffffff 38%); }',
+      '.stat-card.stat-red { border-top-color: #dc2626; background: linear-gradient(180deg, #fef2f2 0%, #ffffff 38%); }',
+      '.stat-num { font-size: 21px; font-weight: 800; color: #0f172a; line-height: 1.2; }',
+      '.stat-card.stat-blue .stat-num { color: #1d4ed8; }',
+      '.stat-card.stat-green .stat-num { color: #15803d; }',
+      '.stat-card.stat-amber .stat-num { color: #b45309; }',
+      '.stat-card.stat-red .stat-num { color: #b91c1c; }',
+      '.stat-lbl { font-size: 12px; font-weight: 600; color: #64748b; margin-top: 3px; line-height: 1.3; }',
+      '.form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }',
+      '.form-grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }',
+      '@media (max-width: 720px) {',
+      '  .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }',
+      '  .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; }',
+      '}'
+    ].join('\n');
+    document.head.appendChild(style);
+  })();
 
   /* ==========================================================================
    * 1. SHARED SESSION STORAGE (SSO 1 AKUN SAME-ORIGIN)
@@ -65,7 +104,7 @@
   }
 
   /* ==========================================================================
-   * 2. PATCH NON-DESTRUKTIF PADA JDIH.Auth & JDIH.API (ZERO-DISRUPTION)
+   * 2. PATCH NON-DESTRUKTIF PADA JDIH.Auth & JDIH.API
    * ========================================================================== */
 
   if (JDIH.Auth && !JDIH.Auth._v4SsoPatched) {
@@ -107,38 +146,30 @@
       if (typeof origLogout === 'function') return origLogout(redirectUrl);
     };
 
-    JDIH.Auth.isLoggedIn = function () {
-      return Boolean(JDIH.Auth.getToken());
-    };
-
+    JDIH.Auth.isLoggedIn = function () { return Boolean(JDIH.Auth.getToken()); };
     JDIH.Auth.isSuperAdmin = function () {
       const u = JDIH.Auth.getUser();
       return Boolean(u && String(u.role).toUpperCase() === 'SUPER_ADMIN');
     };
-
     JDIH.Auth.isJdihAdmin = function () {
       const u = JDIH.Auth.getUser();
       return Boolean(u && (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN'));
     };
-
     JDIH.Auth.hasSdmVerifier = function () {
       const u = JDIH.Auth.getUser();
       if (!u) return false;
       return u.role === 'SUPER_ADMIN' || String(u.flag_verifikator_sdm || 'TIDAK').toUpperCase() === 'YA';
     };
-
     JDIH.Auth.hasStaticVault = function () {
       const u = JDIH.Auth.getUser();
       if (!u) return false;
       return u.role === 'SUPER_ADMIN' || String(u.flag_brankas_statis || 'TIDAK').toUpperCase() === 'YA';
     };
-
     JDIH.Auth.hasDataDasarEditor = function () {
       const u = JDIH.Auth.getUser();
       if (!u) return false;
       return u.role === 'SUPER_ADMIN' || String(u.flag_editor_data_dasar || 'TIDAK').toUpperCase() === 'YA';
     };
-
     JDIH.Auth.canOpenAdminPanel = function () {
       return (
         JDIH.Auth.isJdihAdmin() ||
@@ -151,7 +182,6 @@
     JDIH.Auth._v4SsoPatched = true;
   }
 
-  // Tangkap hasil login otomatis untuk disimpan ke SSO same-origin
   if (JDIH.API && typeof JDIH.API.call === 'function' && !JDIH.API._v4CallPatched) {
     const origCall = JDIH.API.call;
     JDIH.API.call = async function (action, payload, options) {
@@ -167,7 +197,7 @@
   }
 
   /* ==========================================================================
-   * 3. LACI NAVIGASI APLIKASI "⊞ EKOSISTEM" (SIAP INTEGRASI GENERATOR v5.0)
+   * 3. LACI NAVIGASI "⊞ EKOSISTEM" (FIXED VIEWPORT CLAMPING — ANTI TERPOTONG)
    * ========================================================================== */
 
   function getEcosystemApps() {
@@ -198,52 +228,73 @@
     const wrap = document.createElement('div');
     wrap.id = 'ecoAppSwitcherWrap';
     wrap.style.cssText = 'position:relative;display:inline-block;';
-    wrap.innerHTML = [
-      '<button type="button" class="btn btn-ghost-light btn-sm" id="btnEcoAppSwitcher" title="Pindah cepat ke aplikasi lain dalam 1 ekosistem Puskesmas">⊞ Ekosistem</button>',
-      '<div id="ecoAppDrawer" class="hidden" style="position:absolute;right:0;top:calc(100% + 6px);width:290px;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.18);z-index:250;padding:10px;"></div>'
-    ].join('');
-
+    wrap.innerHTML = '<button type="button" class="btn btn-ghost-light btn-sm" id="btnEcoAppSwitcher" title="Pindah cepat ke aplikasi lain dalam 1 ekosistem Puskesmas">⊞ Ekosistem</button>';
     targetActionsEl.insertBefore(wrap, targetActionsEl.firstChild);
 
-    const btn = wrap.querySelector('#btnEcoAppSwitcher');
-    const drawer = wrap.querySelector('#ecoAppDrawer');
+    let drawer = document.getElementById('ecoAppDrawerGlobal');
+    if (!drawer) {
+      drawer = document.createElement('div');
+      drawer.id = 'ecoAppDrawerGlobal';
+      drawer.className = 'hidden';
+      drawer.style.cssText = 'position:fixed;width:290px;max-width:calc(100vw - 20px);max-height:75vh;overflow-y:auto;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 14px 32px rgba(15,23,42,0.22);z-index:2500;padding:10px;';
+      document.body.appendChild(drawer);
+    }
 
-    function renderAppsList() {
+    const btn = wrap.querySelector('#btnEcoAppSwitcher');
+
+    function positionAndOpen() {
       const apps = getEcosystemApps();
       drawer.innerHTML = [
-        '<div style="font-size:11.5px;font-weight:800;color:#0f4c5c;padding:2px 6px 8px 6px;border-bottom:1px solid #e2e8f0;margin-bottom:6px;">⊞ Ekosistem Digital Puskesmas (1 Akun SSO)</div>',
-        '<div style="display:flex;flex-direction:column;gap:4px;">',
-        '  <a href="./data-dasar.html" style="display:block;padding:7px 9px;border-radius:7px;text-decoration:none;color:#0f172a;font-size:12.5px;font-weight:600;background:#f0fdf4;border:1px solid #bbf7d0;">🏥 Data Dasar &amp; Profil Puskesmas</a>',
+        '<div style="font-size:12px;font-weight:800;color:#0f4c5c;padding:2px 6px 8px 6px;border-bottom:1px solid #e2e8f0;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;">',
+        '  <span>⊞ Ekosistem Digital (1 Akun SSO)</span>',
+        '  <button type="button" id="ecoDrawerCloseX" style="border:none;background:none;font-size:16px;cursor:pointer;color:#64748b;padding:0 4px;">&times;</button>',
+        '</div>',
+        '<div style="display:flex;flex-direction:column;gap:5px;">',
+        '  <a href="./data-dasar.html" style="display:block;padding:8px 10px;border-radius:8px;text-decoration:none;color:#0f172a;font-size:12.5px;font-weight:700;background:#f0fdf4;border:1px solid #bbf7d0;">🏥 Data Dasar &amp; Profil Puskesmas</a>',
         apps.map(function (a) {
-          return '<a href="' + U.escapeHtml(a.url) + '" target="_blank" rel="noopener noreferrer" style="display:block;padding:7px 9px;border-radius:7px;text-decoration:none;color:#334155;font-size:12.5px;font-weight:600;background:#f8fafc;border:1px solid #e2e8f0;">🔗 ' + U.escapeHtml(a.nama) + '</a>';
+          return '<a href="' + U.escapeHtml(a.url) + '" target="_blank" rel="noopener noreferrer" style="display:block;padding:8px 10px;border-radius:8px;text-decoration:none;color:#334155;font-size:12.5px;font-weight:600;background:#f8fafc;border:1px solid #e2e8f0;">🔗 ' + U.escapeHtml(a.nama) + '</a>';
         }).join(''),
         '</div>'
       ].join('');
+
+      drawer.querySelector('#ecoDrawerCloseX').addEventListener('click', function () {
+        drawer.classList.add('hidden');
+      });
+
+      const rect = btn.getBoundingClientRect();
+      const drawerW = Math.min(290, window.innerWidth - 20);
+      const topPos = Math.min(window.innerHeight - 120, rect.bottom + 8);
+      const leftPos = Math.max(10, Math.min(rect.left, window.innerWidth - drawerW - 10));
+
+      drawer.style.width = drawerW + 'px';
+      drawer.style.top = topPos + 'px';
+      drawer.style.left = leftPos + 'px';
+      drawer.classList.remove('hidden');
     }
 
     btn.addEventListener('click', function (e) {
       e.stopPropagation();
-      renderAppsList();
-      drawer.classList.toggle('hidden');
+      if (drawer.classList.contains('hidden')) positionAndOpen();
+      else drawer.classList.add('hidden');
     });
 
     document.addEventListener('click', function (e) {
-      if (!wrap.contains(e.target)) drawer.classList.add('hidden');
+      if (!wrap.contains(e.target) && !drawer.contains(e.target)) {
+        drawer.classList.add('hidden');
+      }
+    });
+
+    window.addEventListener('resize', function () {
+      if (!drawer.classList.contains('hidden')) positionAndOpen();
     });
   }
 
   /* ==========================================================================
    * 4. VIEWER PDF PRIVAT BER-WATERMARK + QR POJOK KANAN BAWAH & UNDUH UTUH
-   *    (Digunakan oleh Pilar 2 Kepegawaian & Pilar 3 Brankas Statis)
    * ========================================================================== */
 
   const privViewerState = {
-    pdfDoc: null,
-    streamData: null,
-    meta: null,
-    qrImage: null,
-    zoomMode: '100',
-    rendering: false
+    pdfDoc: null, streamData: null, meta: null, qrImage: null, zoomMode: '100', rendering: false
   };
 
   function loadCorsQr(verifyUrl) {
@@ -271,8 +322,7 @@
 
     const primary = JDIH.Utils.buildQrImageUrl(verifyUrl);
     return tryOne(primary).then(function (img1) {
-      if (img1) return img1;
-      return tryOne('https://quickchart.io/qr?size=200&margin=1&text=' + encodeURIComponent(verifyUrl));
+      return img1 || tryOne('https://quickchart.io/qr?size=200&margin=1&text=' + encodeURIComponent(verifyUrl));
     });
   }
 
@@ -287,24 +337,12 @@
     const labelKat = String((meta && meta.label_kategori) || 'DOKUMEN STATIS').toUpperCase();
 
     let diagText = '';
-    let diagDanger = false;
-    if (stFile === 'INAKTIF') {
-      diagText = 'ARSIP INAKTIF — TIDAK BERLAKU';
-      diagDanger = true;
-    } else if (stVerif === 'MENUNGGU_VERIFIKASI') {
-      diagText = 'MENUNGGU VERIFIKASI ADMIN SDM';
-      diagDanger = true;
-    } else if (stVerif === 'PERLU_PERBAIKAN') {
-      diagText = 'PERLU PERBAIKAN — BELUM TERVERIFIKASI';
-      diagDanger = true;
-    } else if (stVerif === 'PENGAJUAN_HAPUS') {
-      diagText = 'DALAM PENGAJUAN HAPUS';
-      diagDanger = true;
-    }
+    if (stFile === 'INAKTIF') diagText = 'ARSIP INAKTIF — TIDAK BERLAKU';
+    else if (stVerif === 'MENUNGGU_VERIFIKASI') diagText = 'MENUNGGU VERIFIKASI ADMIN SDM';
+    else if (stVerif === 'PERLU_PERBAIKAN') diagText = 'PERLU PERBAIKAN — BELUM TERVERIFIKASI';
+    else if (stVerif === 'PENGAJUAN_HAPUS') diagText = 'DALAM PENGAJUAN HAPUS';
 
     ctx.save();
-
-    // 1. Cap Diagonal Status (bila non-aktif / belum terverifikasi)
     if (diagText) {
       ctx.translate(width / 2, height / 2);
       ctx.rotate(-32 * Math.PI / 180);
@@ -312,8 +350,8 @@
       ctx.font = 'bold ' + fontSize + 'px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = diagDanger ? 'rgba(185, 28, 28, 0.22)' : 'rgba(15, 76, 92, 0.14)';
-      ctx.strokeStyle = diagDanger ? 'rgba(185, 28, 28, 0.28)' : 'rgba(15, 76, 92, 0.18)';
+      ctx.fillStyle = 'rgba(185, 28, 28, 0.22)';
+      ctx.strokeStyle = 'rgba(185, 28, 28, 0.28)';
       ctx.lineWidth = Math.max(2, Math.round(width / 420));
       const m = ctx.measureText(diagText);
       const px = Math.round(fontSize * 0.65);
@@ -324,7 +362,6 @@
       ctx.save();
     }
 
-    // 2. QR Code Verifikasi di POJOK KANAN BAWAH setiap halaman
     const pad = Math.max(10, Math.round(width * 0.016));
     const qrSize = Math.max(48, Math.round(width * 0.095));
     const labelFont = Math.max(7, Math.round(qrSize * 0.145));
@@ -357,7 +394,6 @@
     ctx.textBaseline = 'bottom';
     ctx.fillText('CEK STATUS QR', boxX + boxW / 2, boxY + boxH - Math.max(2, Math.round(boxPad * 0.45)));
 
-    // 3. Watermark "SALINAN TERKENDALI" di Pojok Kiri Bawah
     const footerText = 'SALINAN TERKENDALI [' + labelKat + ' • ' + stFile + '] — ' + actorStr + ' | ' + stampTime;
     const fSize = Math.max(9, Math.round(width / 74));
     ctx.font = 'bold ' + fSize + 'px monospace';
@@ -371,7 +407,6 @@
     ctx.fillRect(pad - 3, textY - fSize - 2, measW + 6, fSize + 4);
     ctx.fillStyle = 'rgba(15, 23, 42, 0.74)';
     ctx.fillText(footerText, pad, textY, maxW);
-
     ctx.restore();
   }
 
@@ -386,10 +421,7 @@
     modal.innerHTML = [
       '<div class="modal-box modal-xl" style="height:92vh;">',
       '  <div class="modal-header">',
-      '    <div>',
-      '      <h3 id="pvTitle" style="margin:0;">Pratinjau Dokumen Terkendali</h3>',
-      '      <div id="pvSub" style="font-size:11.5px;opacity:0.9;"></div>',
-      '    </div>',
+      '    <div><h3 id="pvTitle" style="margin:0;">Pratinjau Dokumen Terkendali</h3><div id="pvSub" style="font-size:11.5px;opacity:0.9;"></div></div>',
       '    <button type="button" class="modal-close" id="pvClose">&times;</button>',
       '  </div>',
       '  <div class="viewer-toolbar">',
@@ -434,7 +466,6 @@
     modal.querySelector('#pvDownloadRawBtn').addEventListener('click', function () {
       if (privViewerState.streamData) downloadOriginalPdf(privViewerState.streamData);
     });
-
     return modal;
   }
 
@@ -444,7 +475,6 @@
     const stage = document.getElementById('pvStage');
     stage.innerHTML = '';
     const availW = Math.max(320, stage.clientWidth - 48);
-
     try {
       for (let i = 1; i <= privViewerState.pdfDoc.numPages; i++) {
         const page = await privViewerState.pdfDoc.getPage(i);
@@ -460,7 +490,6 @@
         canvas.width = Math.floor(vp.width);
         canvas.height = Math.floor(vp.height);
         const ctx = canvas.getContext('2d');
-
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
         paintPrivateWatermarkAndQr(ctx, canvas.width, canvas.height, privViewerState.meta, privViewerState.qrImage);
         wrap.appendChild(canvas);
@@ -474,7 +503,7 @@
   async function printPrivatePages() {
     if (!privViewerState.pdfDoc) return;
     const U = JDIH.Utils;
-    U.setLoading(true, 'Menyiapkan halaman cetak ber-Watermark & QR Code resolusi tinggi...');
+    U.setLoading(true, 'Menyiapkan halaman cetak ber-Watermark & QR...');
     try {
       let printRoot = document.getElementById('printAreaRoot');
       if (!printRoot) {
@@ -483,7 +512,6 @@
         document.body.appendChild(printRoot);
       }
       printRoot.innerHTML = '';
-
       for (let i = 1; i <= privViewerState.pdfDoc.numPages; i++) {
         const page = await privViewerState.pdfDoc.getPage(i);
         const vp = page.getViewport({ scale: 1.8 });
@@ -491,10 +519,8 @@
         canvas.width = Math.floor(vp.width);
         canvas.height = Math.floor(vp.height);
         const ctx = canvas.getContext('2d');
-
         await page.render({ canvasContext: ctx, viewport: vp }).promise;
         paintPrivateWatermarkAndQr(ctx, canvas.width, canvas.height, privViewerState.meta, privViewerState.qrImage);
-
         const div = document.createElement('div');
         div.className = 'print-pdf-page';
         const img = document.createElement('img');
@@ -522,10 +548,7 @@
 
   async function openPrivatePdfViewer(streamData, meta, autoPrint) {
     const U = JDIH.Utils;
-    if (!global.pdfjsLib) {
-      U.showToast('Pustaka PDF.js belum dimuat.', 'error');
-      return;
-    }
+    if (!global.pdfjsLib) { U.showToast('Pustaka PDF.js belum dimuat.', 'error'); return; }
 
     const modal = ensurePrivateViewerModal();
     const stage = modal.querySelector('#pvStage');
@@ -563,9 +586,6 @@
     }
   }
 
-  /**
-   * Helper panggilan Endpoint Vision OCR Cloudflare Worker (per halaman PDF absensi)
-   */
   async function callVisionOcrAbsensi(payload) {
     const base = String((JDIH.CONFIG && JDIH.CONFIG.AI_WORKER_URL) || '').trim().replace(/\/+$/, '');
     if (!base || base.indexOf('PASTE_URL') !== -1) {
