@@ -187,7 +187,7 @@
           try {
             const st = await JDIH.API.call('stream_absensi_file', { abs_file_id: b.dataset.absView });
             U.setLoading(false);
-            await JDIH.Ecosystem.openPrivatePdfViewer(st, { judul_dokumen: 'Absensi ' + st.periode_bulan + ' (' + st.kelompok_pegawai + ')', label_kategori: 'ABSENSI BULANAN', status_file: 'AKTIF' }, false);
+            await JDIH.Ecosystem.openPrivatePdfViewer(st, { doc_id: b.dataset.absView, nomor_dokumen: st.periode_bulan, judul_dokumen: 'Absensi ' + st.periode_bulan + ' (' + st.kelompok_pegawai + ')', label_kategori: 'ABSENSI BULANAN', status_file: 'AKTIF' }, false);
           } catch (err) { U.setLoading(false); U.showToast(err.message, 'error'); }
         });
       });
@@ -684,7 +684,7 @@
           try {
             const st = await JDIH.API.call('stream_cuti_file', { cuti_id: b.dataset.ctPdf });
             U.setLoading(false);
-            await JDIH.Ecosystem.openPrivatePdfViewer(st, { judul_dokumen: 'Surat Cuti', label_kategori: 'SURAT CUTI', status_file: 'AKTIF' }, false);
+            await JDIH.Ecosystem.openPrivatePdfViewer(st, { doc_id: b.dataset.ctPdf, nomor_dokumen: b.dataset.ctPdf, judul_dokumen: 'Surat Cuti Pegawai', label_kategori: 'SURAT CUTI', status_file: 'AKTIF' }, false);
           } catch (err) { U.setLoading(false); U.showToast(err.message, 'error'); }
         });
       });
@@ -868,7 +868,7 @@
           try {
             const st = await JDIH.API.call('stream_aset_file', { aset_id: b.dataset.asPdf });
             U.setLoading(false);
-            await JDIH.Ecosystem.openPrivatePdfViewer(st, { judul_dokumen: 'BAST / STNK Aset', label_kategori: 'ASET DINAS', status_file: 'AKTIF' }, false);
+            await JDIH.Ecosystem.openPrivatePdfViewer(st, { doc_id: b.dataset.asPdf, nomor_dokumen: b.dataset.asPdf, judul_dokumen: 'BAST / STNK Aset Dinas', label_kategori: 'ASET DINAS', status_file: 'AKTIF' }, false);
           } catch (err) { U.setLoading(false); U.showToast(err.message, 'error'); }
         });
       });
