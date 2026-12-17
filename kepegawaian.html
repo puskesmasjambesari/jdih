@@ -19,7 +19,7 @@
         <div class="brand-logo">SDM</div>
         <div>
           <div class="brand-title" id="hrBrandTitle">Kepegawaian Saya</div>
-          <div class="brand-sub" id="hrUserSub">Memverifikasi sesi karyawan...</div>
+          <div class="brand-sub" id="hrUserSub">Memuat ruang kepegawaian...</div>
         </div>
       </div>
       <div class="topbar-actions" id="hrTopbarActions">
@@ -27,6 +27,7 @@
         <a href="./data-dasar.html" class="btn btn-ghost-light btn-sm">🏥 Data Dasar</a>
         <a href="./admin.html" id="hrBtnAdmin" class="btn btn-warning btn-sm hidden">⚙️ Panel Pengelola</a>
         <a href="./index.html" class="btn btn-ghost-light btn-sm">🌐 JDIH Publik</a>
+        <button type="button" id="btnHrRefresh" class="btn btn-ghost-light btn-sm" title="Segarkan data dari server">🔄 Segarkan</button>
         <button type="button" id="btnHrChangePwd" class="btn btn-ghost-light btn-sm">🔑 Sandi</button>
         <button type="button" id="btnHrLogout" class="btn btn-danger btn-sm">🚪 Keluar</button>
       </div>
@@ -52,37 +53,56 @@
         return;
       }
 
+      const rootEl = document.getElementById('portalHrRoot');
+      const initTab = U.getUrlParam('tab') || 'files';
+
+      function paintHeader(u) {
+        document.getElementById('hrBrandTitle').textContent = (JDIH.CONFIG.INSTANSI_NAMA || 'Puskesmas') + ' — Kepegawaian Saya';
+        document.getElementById('hrUserSub').textContent =
+          u ? (u.nama_lengkap + ' (' + u.username_nip + ') • ' + (u.jabatan || u.role)) : 'Karyawan';
+        document.getElementById('hrBtnAdmin').classList.toggle('hidden', !JDIH.Auth.canOpenAdminPanel());
+      }
+
       document.getElementById('btnHrChangePwd').addEventListener('click', JDIH.Auth.openChangePasswordModal);
       document.getElementById('btnHrLogout').addEventListener('click', function () {
         JDIH.Auth.logout('./index.html');
       });
+      document.getElementById('btnHrRefresh').addEventListener('click', async function () {
+        if (JDIH.SWR) JDIH.SWR.invalidateDomain('HR');
+        await JDIH.PortalHR.mount(rootEl);
+        U.showToast('Data Kepegawaian Saya telah disegarkan.', 'success');
+      });
 
-      U.setLoading(true, 'Memverifikasi sesi akun terpadu...');
-      try {
-        const meRes = await JDIH.API.call('me', {});
-        if (meRes && meRes.user) {
-          JDIH.Auth.syncVerifiedUser(meRes.user);
-        }
-        const u = JDIH.Auth.getUser();
-        document.getElementById('hrBrandTitle').textContent = (JDIH.CONFIG.INSTANSI_NAMA || 'Puskesmas') + ' — Kepegawaian Saya';
-        document.getElementById('hrUserSub').textContent =
-          (u ? (u.nama_lengkap + ' (' + u.username_nip + ') • ' + (u.jabatan || u.role)) : 'Karyawan');
+      JDIH.Ecosystem.mountAppSwitcher(document.getElementById('hrTopbarActions'));
 
-        if (JDIH.Auth.canOpenAdminPanel()) {
-          document.getElementById('hrBtnAdmin').classList.remove('hidden');
+      // Jalur Cepat SWR v4.3: langsung tampilkan UI memakai sesi SSO, verifikasi 'me' paralel di latar belakang
+      const cachedUser = JDIH.Auth.getUser();
+      if (cachedUser) {
+        paintHeader(cachedUser);
+        JDIH.PortalHR.mount(rootEl, initTab);
+        JDIH.API.call('me', {})
+          .then(function (meRes) {
+            if (meRes && meRes.user) {
+              JDIH.Auth.syncVerifiedUser(meRes.user);
+              paintHeader(JDIH.Auth.getUser());
+            }
+          })
+          .catch(function (err) {
+            if (err && err.code === 401) window.location.href = './index.html?needLogin=1';
+          });
+      } else {
+        U.setLoading(true, 'Memverifikasi sesi akun terpadu...');
+        try {
+          const meRes = await JDIH.API.call('me', {});
+          if (meRes && meRes.user) JDIH.Auth.syncVerifiedUser(meRes.user);
+          paintHeader(JDIH.Auth.getUser());
+          U.setLoading(false);
+          await JDIH.PortalHR.mount(rootEl, initTab);
+        } catch (err) {
+          U.setLoading(false);
+          if (err && err.code === 401) { window.location.href = './index.html?needLogin=1'; return; }
+          U.showToast(err.message || 'Gagal memuat ruang kepegawaian.', 'error');
         }
-        JDIH.Ecosystem.mountAppSwitcher(document.getElementById('hrTopbarActions'));
-
-        U.setLoading(false);
-        const initTab = U.getUrlParam('tab') || 'files';
-        await JDIH.PortalHR.mount(document.getElementById('portalHrRoot'), initTab);
-      } catch (err) {
-        U.setLoading(false);
-        if (err.code === 401) {
-          window.location.href = './index.html?needLogin=1';
-          return;
-        }
-        U.showToast(err.message || 'Gagal memuat ruang kepegawaian.', 'error');
       }
     });
   </script>
