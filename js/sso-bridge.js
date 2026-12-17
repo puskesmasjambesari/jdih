@@ -182,16 +182,42 @@
     JDIH.Auth._v4SsoPatched = true;
   }
 
+  const RETRYABLE_COLDSTART_ACTIONS = new Set([
+    'quick_change_status', 'init_workspace', 'bootstrap', 'list_documents',
+    'get_document_detail', 'stream_file', 'stream_hr_file', 'stream_vault_document',
+    'stream_aset_file', 'stream_cuti_file', 'stream_absensi_file',
+    'get_data_dasar', 'list_users', 'get_system_health', 'get_audit_logs',
+    'list_hr_files', 'list_hr_profiles', 'list_vault_documents',
+    'list_absensi_files', 'get_absensi_rekap', 'list_cuti', 'list_aset_pegawai',
+    'get_read_compliance_matrix', 'list_org_structures', 'get_org_structure_admin'
+  ]);
+
   if (JDIH.API && typeof JDIH.API.call === 'function' && !JDIH.API._v4CallPatched) {
     const origCall = JDIH.API.call;
     JDIH.API.call = async function (action, payload, options) {
-      const res = await origCall(action, payload, options);
-      if (action === 'login' && res && res.token) {
-        writeSsoSession(res.token, res.user, res.expires_in);
-      } else if (action === 'logout') {
-        clearSsoSession();
+      let attempt = 0;
+      const canRetry = RETRYABLE_COLDSTART_ACTIONS.has(String(action || ''));
+
+      while (true) {
+        try {
+          const res = await origCall(action, payload, options);
+          if (action === 'login' && res && res.token) {
+            writeSsoSession(res.token, res.user, res.expires_in);
+          } else if (action === 'logout') {
+            clearSsoSession();
+          }
+          return res;
+        } catch (err) {
+          const msg = String((err && err.message) || '');
+          const isTransientNetwork = /failed to fetch|networkerror|load failed|cors|aborted/i.test(msg);
+          if (canRetry && isTransientNetwork && attempt === 0) {
+            attempt++;
+            await new Promise(function (r) { setTimeout(r, 1200); });
+            continue;
+          }
+          throw err;
+        }
       }
-      return res;
     };
     JDIH.API._v4CallPatched = true;
   }
