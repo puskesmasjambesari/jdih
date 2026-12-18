@@ -1,18 +1,14 @@
 /**
  * ============================================================================
- * FILE: js/admin-super.js (Versi Utuh v4.4 — 5 Role x 4 Flag & Pusat Rollover)
- * 1. Manajemen Pengguna: 5 Role (TAMU, KARYAWAN, SURVEYOR, ADMIN, SUPER_ADMIN)
- *    + 4 Flag Granular (+ flag_keuangan_anggaran) + Masa Berlaku (berlaku_sd)
- *    + Asset Clearance Guard + Impor CSV v4.4
+ * FILE: js/admin-super.js (Versi Utuh v4.4.1 — Big-Data Chunked CSV Klasifikasi)
+ * 1. Manajemen Pengguna: 5 Role x 4 Flag Granular + berlaku_sd + Asset Clearance
  * 2. Struktur Organisasi: list_org_structures, get_org_structure_admin, CRUD
  * 3. Referensi Master: list_referensi, upsert_referensi
  * 4. Audit Log: get_audit_logs (Global & Dokumen per Tahun)
- * 5. Pengaturan, Kesehatan Sistem & Pusat Rollover v4.4:
- *    - Info Tahun Berjalan Server + Peringatan Awal Tahun
- *    - Rollover Kop Surat, Alamat, Email, Web, Kode Instansi (430.9.3.15)
- *      & Pejabat Penandatangan Default (Kepala Puskesmas/NIP, Kasubag TU/NIP)
- *    - Rollover Klasifikasi Nomor Surat Permendagri via CSV + Template CSV
- *    - Notifikasi Proaktif, Multi-Drive Shards, Clear Cache & Rebuild Snapshot
+ * 5. Pengaturan, Kesehatan Sistem & Pusat Rollover v4.4.1:
+ *    - Rollover Kop Surat, Alamat, Email, Web, Kode Instansi (430.9.3.15) & Pimpinan
+ *    - Lengkapi Versi Aktif ATAU Rollover Peraturan Baru Klasifikasi Surat
+ *      dengan Chunked Upload per 800 baris (anti-timeout untuk 5.000+ kode)
  * ============================================================================
  */
 
@@ -527,9 +523,7 @@
         '  </tbody></table></div></div></div>'
       ].join('');
 
-      box.querySelector('#orgStructPicker').addEventListener('change', function () {
-        loadOrgTab(this.value);
-      });
+      box.querySelector('#orgStructPicker').addEventListener('change', function () { loadOrgTab(this.value); });
 
       box.querySelectorAll('button[data-org-edit]').forEach(function (b) {
         b.addEventListener('click', function () {
@@ -728,20 +722,22 @@
   }
 
   /* ==========================================================================
-   * 5. PENGATURAN, KESEHATAN SISTEM & PUSAT ROLLOVER TERPADU v4.4
+   * 5. PENGATURAN, KESEHATAN SISTEM & PUSAT ROLLOVER TERPADU v4.4.1
    * ========================================================================== */
   function downloadKlasifikasiCsvTemplate() {
     const csv = [
       'kode;parent_kode;level;uraian;kategori_urusan;keterangan_puskesmas',
       '000;;1;UMUM;FASILITATIF;Ketatausahaan, Perlengkapan, Kearsipan, Perencanaan & Organisasi',
-      '000.8.3;000.8;3;Tata Laksana & SOP;FASILITATIF;Pedoman, Panduan, SOP AP & Standar Pelayanan',
-      '400.7;400;2;KESEHATAN;SUBSTANTIF;Kode induk utama pelayanan kesehatan Puskesmas',
-      '400.7.10;400.7;3;Mutu Pelayanan, Akreditasi & Keselamatan Pasien;SUBSTANTIF;INM, IMPP, IMPEL, PPI, ICRA, HVA, HRA, Audit Internal'
+      '000.8;000;2;Organisasi dan Tata Laksana;FASILITATIF;Struktur ILP, Anjab/ABK & Tata Laksana',
+      '000.8.3;000.8;3;Tata Laksana, Pedoman, Panduan dan SOP;FASILITATIF;Pengendalian dokumen tata laksana',
+      '000.8.3.1;000.8.3;4;Standar Operasional Prosedur (SOP AP);FASILITATIF;SOP klinis, UKM, manajemen & MFK',
+      '400.7.10.2;400.7.10;4;Pengukuran Indikator Mutu (INM, IMPP, IMPEL);SUBSTANTIF;Profil indikator, validasi & analisis PDSA',
+      '400.7.10.2.1;400.7.10.2;5;Laporan Bulanan Indikator Nasional Mutu (INM);SUBSTANTIF;Contoh rincian digit ke-5'
     ].join('\n');
     const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'Template_Rollover_Klasifikasi_Surat.csv';
+    a.download = 'Template_Klasifikasi_Surat_5Digit.csv';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -751,7 +747,7 @@
     const box = document.getElementById('adminSettingsContainer');
     if (!box) return;
     const U = JDIH.Utils;
-    box.innerHTML = '<div class="empty-state">⏳ Memuat kesehatan sistem, Pusat Rollover v4.4 &amp; Multi-Drive Shards...</div>';
+    box.innerHTML = '<div class="empty-state">⏳ Memuat kesehatan sistem, Pusat Rollover v4.4.1 &amp; Multi-Drive Shards...</div>';
 
     try {
       const [h, kopRes, klasRes] = await Promise.all([
@@ -776,7 +772,7 @@
       const klasVersions = (klasRes && klasRes.all_versions) || [];
 
       const yearGuardBanner = (yrInfo && yrInfo.need_year_rollover)
-        ? '<div class="detect-status detect-dup" style="margin-bottom:14px;">📅 <strong>Peringatan Awal Tahun Server (' + yrInfo.server_year + '):</strong> Database tahun berjalan <strong>' + yrInfo.server_year + '</strong> belum dibuat. Sistem otomatis menampilkan tahun terakhir yang tersedia (<strong>' + yrInfo.resolved_default_year + '</strong>) sebagai pengaman. Silakan lakukan Rollover Tahun Database jika siap membuka tahun ' + yrInfo.server_year + '.</div>'
+        ? '<div class="detect-status detect-dup" style="margin-bottom:14px;">📅 <strong>Peringatan Awal Tahun Server (' + yrInfo.server_year + '):</strong> Database tahun berjalan <strong>' + yrInfo.server_year + '</strong> belum dibuat. Sistem otomatis menampilkan tahun terakhir yang tersedia (<strong>' + yrInfo.resolved_default_year + '</strong>) sebagai pengaman.</div>'
         : (yrInfo
           ? '<div class="detect-status detect-ok" style="margin-bottom:14px;">📅 <strong>Default Tahun Berjalan Server:</strong> Tahun server saat ini <strong>' + yrInfo.server_year + '</strong> (aktif default: <strong>' + yrInfo.resolved_default_year + '</strong>).</div>'
           : '');
@@ -788,14 +784,14 @@
         '  <div class="stat-card ' + (dq.critical ? 'stat-red' : (dq.warning ? 'stat-amber' : 'stat-green')) + '"><div class="stat-num">' + dq.used_gb + ' / ' + dq.limit_gb + ' GB</div><div class="stat-lbl">Kuota Drive (' + dq.percent_used + '%)</div></div>',
         '  <div class="stat-card stat-green"><div class="stat-num">' + (h.active_users || 0) + ' / ' + (h.total_users || 0) + '</div><div class="stat-lbl">Akun Pengguna Aktif</div></div>',
         '  <div class="stat-card"><div class="stat-num">' + U.escapeHtml(ak.kode_instansi_surat || '430.9.3.15') + '</div><div class="stat-lbl">Kode Surat Aktif (' + U.escapeHtml(ak.versi_id || 'V1') + ')</div></div>',
-        '  <div class="stat-card"><div class="stat-num">' + (v4.kop_instansi_snapshot && v4.klasifikasi_surat_snapshot ? 'L2 Ready ✅' : 'Perlu Rebuild') + '</div><div class="stat-lbl">Snapshot 4 Lapis v4.4</div></div>',
+        '  <div class="stat-card"><div class="stat-num">' + Number(klasRes.total || 0).toLocaleString('id-ID') + '</div><div class="stat-lbl">Kode Klasifikasi Aktif</div></div>',
         '</div>',
 
-        /* KARTU 1: PUSAT ROLLOVER KOP SURAT, ALAMAT, EMAIL, WEB, KODE 430.9.3.15 & PEJABAT */
+        /* KARTU 1: PUSAT ROLLOVER KOP SURAT */
         '<div class="card" style="margin-bottom:14px;">',
         '  <div class="card-header">',
         '    <div><h4 class="card-title">🔄 Pusat Rollover Kop Surat, Alamat, Email/Web, Kode Instansi &amp; Pimpinan Default</h4>',
-        '    <div class="form-hint">Digunakan otomatis oleh seluruh cetak resmi JDIH &amp; Generator (SOP, Regulasi, KAP/KAK, Perencanaan, Laporan). Gunakan <strong>Rollover Versi Baru</strong> bila terjadi pergantian Kepala Puskesmas, pindah alamat, atau perubahan kode OPD agar riwayat dokumen lama tetap akurat.</div></div>',
+        '    <div class="form-hint">Digunakan otomatis oleh seluruh cetak resmi JDIH &amp; Generator. Gunakan <strong>Rollover Versi Baru</strong> bila terjadi pergantian Kepala Puskesmas, pindah alamat, atau perubahan kode OPD.</div></div>',
         '    <span class="badge badge-aktif">Versi Aktif: ' + U.escapeHtml(ak.versi_id || 'KOP_V1') + '</span>',
         '  </div>',
         '  <div class="card-body"><form id="superKopForm">',
@@ -831,7 +827,7 @@
         '        <div class="form-group"><label class="form-label">NIP Kasubag TU</label><input type="text" id="kopKtuNip" class="input" value="' + U.escapeHtml(ak.kasubag_tu_nip || '') + '"></div>',
         '      </div>',
         '    </div>',
-        '    <div class="form-group"><label class="form-label">Catatan Perubahan / Rollover</label><input type="text" id="kopCatatan" class="input" placeholder="Misal: Koreksi penulisan alamat atau Rollover SK Kepala Puskesmas baru 2027"></div>',
+        '    <div class="form-group"><label class="form-label">Catatan Perubahan / Rollover</label><input type="text" id="kopCatatan" class="input" placeholder="Misal: Koreksi penulisan alamat atau Rollover SK Kepala Puskesmas baru"></div>',
         '    <div style="display:flex;gap:8px;flex-wrap:wrap;">',
         '      <button type="button" class="btn btn-outline" id="btnKopEditCurrent">💾 Perbarui Versi Aktif (Koreksi Typo)</button>',
         '      <button type="submit" class="btn btn-primary" id="btnKopRolloverNew">🔄 Rollover ke Versi Baru (Arsipkan Versi Lama)</button>',
@@ -850,33 +846,33 @@
         '  </div>',
         '</div>',
 
-        /* KARTU 2: PUSAT ROLLOVER KLASIFIKASI NOMOR SURAT (PERMENDAGRI) */
+        /* KARTU 2: PUSAT ROLLOVER & LENGKAPI KLASIFIKASI SURAT (SIAP 5.000+ KODE CHUNKED) */
         '<div class="card" style="margin-bottom:14px;">',
         '  <div class="card-header">',
-        '    <div><h4 class="card-title">📑 Pusat Rollover Klasifikasi Nomor Surat (Permendagri)</h4>',
-        '    <div class="form-hint">Saat ini aktif: <strong>' + U.escapeHtml(klasVer.nomor_peraturan || 'Permendagri No. 83 Tahun 2022') + '</strong> (' + (klasRes.total || 0) + ' kode). Jika terbit Permendagri pengganti, unggah CSV baru di bawah ini agar versi lama terarsip rapi.</div></div>',
+        '    <div><h4 class="card-title">📑 Pusat Rollover &amp; Pemutakhiran Klasifikasi Nomor Surat (Siap 5.000+ Kode Level 1–5)</h4>',
+        '    <div class="form-hint">Aktif: <strong>' + U.escapeHtml(klasVer.nomor_peraturan || 'Permendagri No. 83 Tahun 2022') + '</strong> (' + Number(klasRes.total || 0).toLocaleString('id-ID') + ' kode). Mendukung unggahan bertahap otomatis (<em>chunked upload</em> per 800 baris) agar 5.000+ kode terimpor aman tanpa timeout.</div></div>',
         '    <div style="display:flex;gap:6px;flex-wrap:wrap;">',
         '      <a href="./klasifikasi-surat.html" target="_blank" class="btn btn-outline btn-xs">🌐 Buka Halaman Publik</a>',
-        '      <button type="button" class="btn btn-outline btn-xs" id="btnDlKlasTpl">📄 Template CSV Klasifikasi</button>',
+        '      <button type="button" class="btn btn-outline btn-xs" id="btnDlKlasTpl">📄 Template CSV 5-Digit</button>',
         '    </div>',
         '  </div>',
         '  <div class="card-body">',
         '    <form id="superKlasRolloverForm">',
         '      <div class="form-grid-3">',
-        '        <div class="form-group"><label class="form-label">Nomor Peraturan Baru *</label><input type="text" id="krNomor" class="input" required placeholder="Permendagri No. ... Tahun 2028"></div>',
-        '        <div class="form-group"><label class="form-label">Tahun Peraturan *</label><input type="number" id="krTahun" class="input" required value="' + new Date().getFullYear() + '"></div>',
-        '        <div class="form-group"><label class="form-label">Berlaku Mulai</label><input type="date" id="krMulai" class="input" value="' + new Date().toISOString().slice(0, 10) + '"></div>',
+        '        <div class="form-group"><label class="form-label">Mode Pembaruan *</label><select id="krUpdateMode" class="select"><option value="UPDATE_ACTIVE" selected>✏️ Lengkapi / Timpa Versi Aktif (' + U.escapeHtml(klasVer.versi_id || 'PERMENDAGRI_83_2022') + ')</option><option value="ROLLOVER_NEW">🔄 Rollover ke Peraturan Baru (Arsipkan Versi Lama)</option></select></div>',
+        '        <div class="form-group"><label class="form-label">Nomor Peraturan *</label><input type="text" id="krNomor" class="input" required value="' + U.escapeHtml(klasVer.nomor_peraturan || 'Permendagri No. 83 Tahun 2022') + '" placeholder="Permendagri No. 83 Tahun 2022"></div>',
+        '        <div class="form-group"><label class="form-label">Tahun &amp; Berlaku Mulai</label><div style="display:flex;gap:6px;"><input type="number" id="krTahun" class="input" style="width:92px;" required value="' + Number(klasVer.tahun_peraturan || 2022) + '"><input type="date" id="krMulai" class="input" value="' + new Date().toISOString().slice(0, 10) + '"></div></div>',
         '      </div>',
         '      <div class="form-grid-2">',
-        '        <div class="form-group"><label class="form-label">Unggah File CSV Kode Klasifikasi Baru *</label><input type="file" id="krCsvFile" class="input" accept=".csv,text/csv"><div class="form-hint" id="krCsvStatus">Kolom wajib: kode, uraian (opsional: parent_kode, level, kategori_urusan, keterangan_puskesmas).</div></div>',
-        '        <div class="form-group"><label class="form-label">Catatan Rollover Peraturan</label><input type="text" id="krCatatan" class="input" placeholder="Penyesuaian klasifikasi arsip nasional terbaru"></div>',
+        '        <div class="form-group"><label class="form-label">Unggah File CSV Kode Klasifikasi (s.d. 5.000+ baris) *</label><input type="file" id="krCsvFile" class="input" accept=".csv,text/csv"><div class="form-hint" id="krCsvStatus">Kolom wajib: <code>kode</code>, <code>uraian</code> (opsional: <code>parent_kode</code>, <code>level</code>, <code>kategori_urusan</code>, <code>keterangan_puskesmas</code>).</div></div>',
+        '        <div class="form-group"><label class="form-label">Catatan Pembaruan / Rollover</label><input type="text" id="krCatatan" class="input" placeholder="Perluasan kode Permendagri 83/2022 hingga digit ke-4/5"></div>',
         '      </div>',
-        '      <button type="submit" class="btn btn-primary" id="btnExecKlasRollover">🔄 Jalankan Rollover Klasifikasi Surat &amp; Publikasikan L2</button>',
+        '      <button type="submit" class="btn btn-primary" id="btnExecKlasRollover">📤 Unggah CSV Klasifikasi &amp; Publikasikan L2</button>',
         '    </form>',
         (klasVersions.length > 0
           ? '<div class="table-wrap" style="margin-top:12px;"><table class="data-table"><thead><tr><th>Versi ID</th><th>Peraturan</th><th>Tahun</th><th>Jumlah Kode</th><th>Status</th></tr></thead><tbody>' +
             klasVersions.map(function (v) {
-              return '<tr><td><code>' + U.escapeHtml(v.versi_id) + '</code></td><td><strong>' + U.escapeHtml(v.nomor_peraturan || v.nama_peraturan) + '</strong></td><td>' + U.escapeHtml(v.tahun_peraturan || '-') + '</td><td>' + U.escapeHtml(v.jumlah_kode || '-') + '</td><td><span class="badge ' + (v.status === 'AKTIF' ? 'badge-aktif' : 'badge-inaktif') + '">' + U.escapeHtml(v.status) + '</span></td></tr>';
+              return '<tr><td><code>' + U.escapeHtml(v.versi_id) + '</code></td><td><strong>' + U.escapeHtml(v.nomor_peraturan || v.nama_peraturan) + '</strong></td><td>' + U.escapeHtml(v.tahun_peraturan || '-') + '</td><td>' + Number(v.jumlah_kode || 0).toLocaleString('id-ID') + '</td><td><span class="badge ' + (v.status === 'AKTIF' ? 'badge-aktif' : 'badge-inaktif') + '">' + U.escapeHtml(v.status) + '</span></td></tr>';
             }).join('') + '</tbody></table></div>'
           : ''),
         '  </div>',
@@ -967,6 +963,17 @@
       box.querySelector('#btnKopEditCurrent').addEventListener('click', function () { saveKop('EDIT_CURRENT'); });
       box.querySelector('#superKopForm').addEventListener('submit', function (e) { e.preventDefault(); saveKop('ROLLOVER'); });
 
+      box.querySelector('#krUpdateMode').addEventListener('change', function () {
+        const isRollover = this.value === 'ROLLOVER_NEW';
+        if (isRollover) {
+          box.querySelector('#krNomor').value = '';
+          box.querySelector('#krTahun').value = new Date().getFullYear();
+        } else {
+          box.querySelector('#krNomor').value = klasVer.nomor_peraturan || 'Permendagri No. 83 Tahun 2022';
+          box.querySelector('#krTahun').value = Number(klasVer.tahun_peraturan || 2022);
+        }
+      });
+
       box.querySelector('#btnDlKlasTpl').addEventListener('click', downloadKlasifikasiCsvTemplate);
       box.querySelector('#krCsvFile').addEventListener('change', async function () {
         const f = this.files && this.files[0];
@@ -979,23 +986,28 @@
           if (lines.length < 2) throw new Error('File CSV tidak memiliki baris data.');
           const sep = lines[0].split(';').length > lines[0].split(',').length ? ';' : ',';
           const headers = parseCsvLine(lines[0], sep).map(function (h) { return h.replace(/^\uFEFF/, '').trim().toLowerCase(); });
-          const parsed = lines.slice(1).map(function (ln) {
-            const vals = parseCsvLine(ln, sep);
+          const parsed = [];
+          for (let i = 1; i < lines.length; i++) {
+            const vals = parseCsvLine(lines[i], sep);
             const o = {};
-            headers.forEach(function (h, i) { o[h] = vals[i] || ''; });
-            return {
-              kode: o.kode || o.kode_klasifikasi || '',
-              parent_kode: o.parent_kode || o.induk || '',
-              level: Number(o.level || 0) || String(o.kode || '').split('.').length,
-              uraian: o.uraian || o.nama || o.judul || '',
-              kategori_urusan: (o.kategori_urusan || o.kategori || '').toUpperCase(),
-              keterangan_puskesmas: o.keterangan_puskesmas || o.keterangan || ''
-            };
-          }).filter(function (r) { return r.kode && r.uraian; });
+            for (let j = 0; j < headers.length; j++) o[headers[j]] = vals[j] || '';
+            const kode = String(o.kode || o.kode_klasifikasi || o.code || '').trim();
+            const uraian = String(o.uraian || o.nama || o.judul || o.keterangan_kode || '').trim();
+            if (!kode || !uraian) continue;
+            parsed.push({
+              kode: kode,
+              parent_kode: String(o.parent_kode || o.induk || '').trim(),
+              level: Number(o.level || 0) || Math.min(5, kode.split('.').length),
+              uraian: uraian,
+              kategori_urusan: String(o.kategori_urusan || o.kategori || '').toUpperCase().trim(),
+              keterangan_puskesmas: String(o.keterangan_puskesmas || o.keterangan || o.contoh || '').trim()
+            });
+          }
 
           if (parsed.length === 0) throw new Error('Tidak ditemukan baris valid dengan kolom kode & uraian.');
           state.parsedKlasCsvRows = parsed;
-          st.innerHTML = '<strong style="color:#15803d;">✅ Siap Rollover: ' + parsed.length + ' kode terbaca dari "' + U.escapeHtml(f.name) + '".</strong>';
+          const batches = Math.ceil(parsed.length / 800);
+          st.innerHTML = '<strong style="color:#15803d;">✅ Siap diunggah: ' + parsed.length.toLocaleString('id-ID') + ' kode terbaca dari "' + U.escapeHtml(f.name) + '"' + (batches > 1 ? ' (akan dikirim otomatis dalam ' + batches + ' batch aman).' : '.') + '</strong>';
         } catch (err) {
           st.innerHTML = '<strong style="color:#b91c1c;">⛔ ' + U.escapeHtml(err.message) + '</strong>';
         }
@@ -1003,25 +1015,76 @@
 
       box.querySelector('#superKlasRolloverForm').addEventListener('submit', async function (e) {
         e.preventDefault();
-        if (!state.parsedKlasCsvRows || state.parsedKlasCsvRows.length === 0) {
-          U.showToast('Pilih dan muat file CSV klasifikasi baru terlebih dahulu.', 'warning');
+        const rows = state.parsedKlasCsvRows || [];
+        if (rows.length === 0) {
+          U.showToast('Pilih dan muat file CSV klasifikasi terlebih dahulu.', 'warning');
           return;
         }
+        const updateMode = box.querySelector('#krUpdateMode').value || 'UPDATE_ACTIVE';
         const nomorPer = box.querySelector('#krNomor').value.trim();
-        if (!confirm('Rollover klasifikasi nomor surat ke "' + nomorPer + '" dengan ' + state.parsedKlasCsvRows.length + ' kode? Versi lama akan tetap tersimpan sebagai Arsip.')) return;
-        U.setLoading(true, 'Menjalankan Rollover Klasifikasi Surat & mempublikasikan JSON Lapis 2...');
+        const tahunPer = Number(box.querySelector('#krTahun').value || new Date().getFullYear());
+        const berlakuMulai = box.querySelector('#krMulai').value.trim();
+        const catatan = box.querySelector('#krCatatan').value.trim();
+
+        const confirmMsg = updateMode === 'UPDATE_ACTIVE'
+          ? 'Lengkapi / timpa daftar kode pada versi aktif ("' + nomorPer + '") dengan ' + rows.length.toLocaleString('id-ID') + ' kode dari CSV?'
+          : 'Rollover ke peraturan BARU ("' + nomorPer + '") dengan ' + rows.length.toLocaleString('id-ID') + ' kode? Versi lama akan disimpan sebagai Arsip.';
+        if (!confirm(confirmMsg)) return;
+
+        const CHUNK_SIZE = 800;
         try {
-          const out = await JDIH.API.call('rollover_klasifikasi_surat', {
-            nomor_peraturan: nomorPer,
-            tahun_peraturan: Number(box.querySelector('#krTahun').value || new Date().getFullYear()),
-            berlaku_mulai: box.querySelector('#krMulai').value.trim(),
-            catatan: box.querySelector('#krCatatan').value.trim(),
-            items: state.parsedKlasCsvRows
-          }, { timeoutMs: 90000 });
-          JDIH.API.clearAllBrowserCaches();
-          U.showToast('Rollover Klasifikasi Surat berhasil (' + out.versi_id + ' — ' + out.jumlah_kode + ' kode)!', 'success');
+          if (rows.length <= CHUNK_SIZE) {
+            U.setLoading(true, 'Mengunggah ' + rows.length.toLocaleString('id-ID') + ' kode klasifikasi & mempublikasikan Snapshot L2...');
+            const out = await JDIH.API.call('rollover_klasifikasi_surat', {
+              chunk_mode: 'SINGLE',
+              update_mode: updateMode,
+              nomor_peraturan: nomorPer,
+              tahun_peraturan: tahunPer,
+              berlaku_mulai: berlakuMulai,
+              catatan: catatan,
+              items: rows
+            }, { timeoutMs: 90000 });
+            JDIH.API.clearAllBrowserCaches();
+            U.showToast('Berhasil! ' + Number(out.jumlah_kode || rows.length).toLocaleString('id-ID') + ' kode tersimpan & dipublikasikan ke Lapis 2.', 'success');
+          } else {
+            const totalBatches = Math.ceil(rows.length / CHUNK_SIZE);
+            U.setLoading(true, 'Batch 1 / ' + totalBatches + ' — Memulai unggahan (' + Math.min(CHUNK_SIZE, rows.length) + ' / ' + rows.length.toLocaleString('id-ID') + ' kode)...');
+            const startRes = await JDIH.API.call('rollover_klasifikasi_surat', {
+              chunk_mode: 'START',
+              update_mode: updateMode,
+              nomor_peraturan: nomorPer,
+              tahun_peraturan: tahunPer,
+              berlaku_mulai: berlakuMulai,
+              catatan: catatan,
+              items: rows.slice(0, CHUNK_SIZE)
+            }, { timeoutMs: 90000 });
+
+            const targetVerId = startRes.versi_id;
+            for (let b = 1; b < totalBatches; b++) {
+              const slice = rows.slice(b * CHUNK_SIZE, (b + 1) * CHUNK_SIZE);
+              const doneSoFar = Math.min((b + 1) * CHUNK_SIZE, rows.length);
+              U.setLoading(true, 'Batch ' + (b + 1) + ' / ' + totalBatches + ' — Mengunggah (' + doneSoFar.toLocaleString('id-ID') + ' / ' + rows.length.toLocaleString('id-ID') + ' kode)...');
+              await JDIH.API.call('rollover_klasifikasi_surat', {
+                chunk_mode: 'APPEND',
+                versi_id: targetVerId,
+                items: slice
+              }, { timeoutMs: 90000 });
+            }
+
+            U.setLoading(true, 'Finalisasi & menerbitkan Snapshot JSON Publik (Lapis 2 Edge Cache)...');
+            const finRes = await JDIH.API.call('rollover_klasifikasi_surat', {
+              chunk_mode: 'FINISH',
+              versi_id: targetVerId
+            }, { timeoutMs: 90000 });
+            JDIH.API.clearAllBrowserCaches();
+            U.showToast('Unggahan massal selesai! ' + Number(finRes.jumlah_kode || rows.length).toLocaleString('id-ID') + ' kode aktif & terpublikasi.', 'success');
+          }
           await loadSettings();
-        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+        } catch (err) {
+          U.showToast('Gagal mengunggah klasifikasi: ' + err.message, 'error');
+        } finally {
+          U.setLoading(false);
+        }
       });
 
       box.querySelector('#superNotifForm').addEventListener('submit', async function (e) {
