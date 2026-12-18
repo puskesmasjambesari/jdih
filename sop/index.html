@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SOP AP Builder Pro v4.0 by Anwar Hidayat</title>
+    <link rel="icon" type="image/x-icon" href="generator.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css?v=4.16">
+    <style id="dynamicPagePrintStyle">@page { size: 210mm 297mm; margin: 0; }</style>
+</head>
+<body>
+
+    <header class="navbar no-print">
+        <div class="brand">
+            <i class="fa-solid fa-notes-medical"></i>
+            <div>
+                <span class="brand-title">SOP AP Builder Pro v4.0 by Anwar Hidayat</span>
+                <span class="brand-sub">Standar PermenPANRB No. 35/2012 — Generator SOP Administrasi Pemerintahan</span>
+            </div>
+        </div>
+
+        <div class="navbar-controls">
+            <div class="paper-switcher" role="group" aria-label="Pilih Ukuran dan Orientasi Kertas">
+                <span class="switcher-label"><i class="fa-solid fa-file-lines"></i> Kertas:</span>
+                <button type="button" class="paper-btn active" data-mode="a4-portrait" onclick="setPaperMode('a4-portrait')">A4 Portrait</button>
+                <button type="button" class="paper-btn" data-mode="a4-landscape" onclick="setPaperMode('a4-landscape')">A4 Landscape</button>
+                <button type="button" class="paper-btn" data-mode="f4-portrait" onclick="setPaperMode('f4-portrait')">F4 Portrait</button>
+                <button type="button" class="paper-btn" data-mode="f4-landscape" onclick="setPaperMode('f4-landscape')">F4 Landscape</button>
+            </div>
+
+            <div class="paper-switcher" role="group" aria-label="Pilih Ukuran Huruf Arial">
+                <span class="switcher-label"><i class="fa-solid fa-font"></i> Arial:</span>
+                <button type="button" class="font-btn" data-font="10" onclick="setFontSize(10)">10 pt</button>
+                <button type="button" class="font-btn active" data-font="11" onclick="setFontSize(11)">11 pt</button>
+                <button type="button" class="font-btn" data-font="12" onclick="setFontSize(12)">12 pt</button>
+            </div>
+
+            <div class="paper-switcher" role="group" aria-label="Pilih Isi Simbol Off-Page Connector">
+                <span class="switcher-label"><i class="fa-solid fa-diagram-next"></i> Off-Page:</span>
+                <button type="button" class="offpage-btn active" data-offpage="none" onclick="setOffPageStyle('none')" title="Kosong (Sesuai Contoh Lampiran PermenPANRB 35/2012)">Kosong</button>
+                <button type="button" class="offpage-btn" data-offpage="number" onclick="setOffPageStyle('number')" title="Angka (1, 2, 3, dst)">1,2,3</button>
+                <button type="button" class="offpage-btn" data-offpage="letter" onclick="setOffPageStyle('letter')" title="Huruf (A, B, C, dst)">A,B,C</button>
+            </div>
+
+            <div class="paper-switcher" role="group" aria-label="Pilih Skala Zoom Preview">
+                <span class="switcher-label"><i class="fa-solid fa-magnifying-glass"></i> Zoom:</span>
+                <button type="button" class="zoom-btn" data-zoom="fit" onclick="setPreviewZoom('fit')">Fit Lebar</button>
+                <button type="button" class="zoom-btn" data-zoom="0.75" onclick="setPreviewZoom('0.75')">75%</button>
+                <button type="button" class="zoom-btn" data-zoom="0.85" onclick="setPreviewZoom('0.85')">85%</button>
+                <button type="button" class="zoom-btn active" data-zoom="1" onclick="setPreviewZoom('1')">100%</button>
+            </div>
+
+            <span class="badge" id="pageSummaryBadge">
+                <i class="fa-solid fa-layer-group"></i> 1 Hal.
+            </span>
+
+            <div class="nav-file-actions">
+                <button type="button" class="btn btn-ai btn-nav-action" onclick="openAIModal()" title="Buat SOP baru atau revisi SOP aktif dengan AI Gemini">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> Asisten AI
+                </button>
+                <button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV()" title="Simpan seluruh isian SOP ke berkas CSV">
+                    <i class="fa-solid fa-floppy-disk"></i> Simpan CSV
+                </button>
+                <button type="button" class="btn btn-outline btn-nav-action" onclick="document.getElementById('inpUploadCSV').click()" title="Muat ulang isian SOP dari berkas CSV">
+                    <i class="fa-solid fa-upload"></i> Upload CSV
+                </button>
+                <input type="file" id="inpUploadCSV" accept=".csv,text/csv" style="display:none;" onchange="uploadFromCSV(event)">
+                <button type="button" class="btn btn-success btn-nav-print" onclick="printSOP()">
+                    <i class="fa-solid fa-print"></i> Cetak / PDF
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container">
+        <aside class="sidebar no-print">
+            <!-- KARTU SIMPAN / MUAT CSV & AI CEPAT -->
+            <div class="card">
+                <div class="card-header"><i class="fa-solid fa-database"></i> Manajemen Berkas Draf SOP (CSV) &amp; AI</div>
+                <div class="card-body" style="padding: 0.85rem 1.1rem;">
+                    <div class="form-row" style="margin-bottom: 6px;">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveToCSV()">
+                            <i class="fa-solid fa-floppy-disk"></i> Simpan (CSV)
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('inpUploadCSV').click()">
+                            <i class="fa-solid fa-upload"></i> Upload CSV
+                        </button>
+                    </div>
+                    <button type="button" class="btn btn-ai btn-sm" style="width:100%;" onclick="openAIModal()">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i> Buat / Revisi SOP dengan AI Gemini
+                    </button>
+                    <small class="help-text">Simpan/muat draf dalam format CSV atau gunakan Asisten AI untuk menyusun dan merevisi SOP secara otomatis.</small>
+                </div>
+            </div>
+
+            <!-- KARTU IDENTITAS INSTANSI -->
+            <div class="card">
+                <div class="card-header"><i class="fa-solid fa-building-columns"></i> Identitas Instansi (Statis)</div>
+                <div class="card-body">
+                    <div class="form-group">
+                        <label>Logo Daerah (Opsional Unggah Kustom)</label>
+                        <input type="file" id="inpLogoFile" accept="image/*" onchange="handleLogoUpload(event)">
+                        <small class="help-text">Default memakai berkas <code>Lambang_Bondowoso.jpg</code> di repositori.</small>
+                    </div>
+                    <div class="form-group"><label>Pemerintah Daerah</label><input type="text" id="cfgPemda" value="PEMERINTAH KABUPATEN BONDOWOSO" oninput="updatePreview()"></div>
+                    <div class="form-group"><label>Dinas Kesehatan</label><input type="text" id="cfgDinas" value="DINAS KESEHATAN KABUPATEN BONDOWOSO" oninput="updatePreview()"></div>
+                    <div class="form-group"><label>Nama Puskesmas / Instansi</label><input type="text" id="cfgPuskesmas" value="UPTD PUSKESMAS JAMBESARI" oninput="updatePreview()"></div>
+                    <div class="form-group"><label>Nama Kepala Puskesmas / Pimpinan</label><input type="text" id="cfgKaPuskesmas" value="drg. Noeri Rustianti" oninput="updatePreview()"></div>
+                    <div class="form-group"><label>NIP Kepala Puskesmas / Pimpinan</label><input type="text" id="cfgNipKa" value="19761018 200604 2 015" oninput="updatePreview()"></div>
+                </div>
+            </div>
+
+            <!-- KARTU KONTEN SOP -->
+            <div class="card">
+                <div class="card-header"><i class="fa-solid fa-pen-to-square"></i> Konten SOP (Dinamis)</div>
+                <div class="card-body">
+                    <div class="form-group"><label>Nama / Judul SOP</label><input type="text" id="inpJudul" value="Pendaftaran Pasien Rawat Inap" oninput="updatePreview()"></div>
+
+                    <!-- TABEL INPUT NOMOR SOP FLEKSIBEL (OTOMATIS + EDIT MANUAL) -->
+                    <div class="form-group" id="sopNomorGroup">
+                        <label>Pengaturan Nomor SOP (Dapat Diubah Manual untuk Instansi Lain)</label>
+                        <table class="nomor-input-table">
+                            <thead>
+                                <tr>
+                                    <th>Kode Awalan</th>
+                                    <th>No. Urut</th>
+                                    <th>Kode Unit / Jenis</th>
+                                    <th>Tahun</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><input type="text" id="inpKodeDepan" value="400.7" oninput="syncNomorSOPFromParts()" placeholder="400.7"></td>
+                                    <td><input type="text" id="inpNoSOP" value="001" oninput="syncNomorSOPFromParts()" placeholder="001"></td>
+                                    <td><input type="text" id="inpKodeUnit" value="SOP/430.9.3.15" oninput="syncNomorSOPFromParts()" placeholder="SOP/430.9.3.15"></td>
+                                    <td><input type="text" id="inpTahun" value="" oninput="syncNomorSOPFromParts()" placeholder="Tahun"></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="nomor-final-wrap">
+                            <input type="text" id="inpNomorSOPLengkap" value="" oninput="onManualNomorSOPInput()" placeholder="Nomor SOP lengkap yang tampil pada dokumen...">
+                            <button type="button" class="btn btn-sm btn-ghost" style="width:auto; white-space:nowrap;" onclick="resetNomorSOPAuto()" title="Susun ulang dari tabel di atas">
+                                <i class="fa-solid fa-rotate-left"></i>
+                            </button>
+                        </div>
+                        <small class="help-text">Otomatis tersusun dari tabel di atas (Tahun otomatis mengikuti sistem), atau ubah langsung kolom teks Nomor SOP lengkap secara bebas.</small>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group"><label>Tanggal Pembuatan</label><input type="date" id="inpTglBuat" value="" oninput="updatePreview()"></div>
+                        <div class="form-group"><label>Tanggal Revisi</label><input type="date" id="inpTglRevisi" value="" oninput="updatePreview()"></div>
+                    </div>
+
+                    <div class="form-group"><label>Tanggal Efektif</label><input type="date" id="inpTglEfektif" value="" oninput="updatePreview()"></div>
+
+                    <hr class="divider">
+                    <label class="section-label">1. Dasar Hukum (Regulasi Terbaru)</label>
+                    <div class="tag-list" id="listDasarHukum"></div>
+                    <div class="inline-add">
+                        <input type="text" id="inpDasarHukum" placeholder="Undang-Undang / Permenkes" onkeydown="if(event.key==='Enter'){event.preventDefault();addDasarHukum();}">
+                        <button type="button" class="btn btn-sm btn-primary" style="width:auto;" onclick="addDasarHukum()"><i class="fa-solid fa-plus"></i></button>
+                    </div>
+
+                    <hr class="divider">
+                    <label class="section-label">2. Keterkaitan</label>
+                    <div class="tag-list" id="listKeterkaitan"></div>
+                    <div class="inline-add">
+                        <input type="text" id="inpKeterkaitan" placeholder="SOP lain yang terkait" onkeydown="if(event.key==='Enter'){event.preventDefault();addKeterkaitan();}">
+                        <button type="button" class="btn btn-sm btn-primary" style="width:auto;" onclick="addKeterkaitan()"><i class="fa-solid fa-plus"></i></button>
+                    </div>
+
+                    <hr class="divider">
+                    <div class="form-group">
+                        <div class="label-action-row">
+                            <label for="inpPeringatan">3. Peringatan</label>
+                            <button type="button" class="link-clear-btn" onclick="clearFieldValue('inpPeringatan')" title="Hapus isi">Bersihkan</button>
+                        </div>
+                        <textarea id="inpPeringatan" rows="2" oninput="updatePreview()">Apabila prosedur tidak dilakukan dengan teliti, maka pelayanan rawat inap terhambat.</textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-action-row">
+                            <label for="inpKualifikasi">4. Kualifikasi Pelaksana</label>
+                            <button type="button" class="link-clear-btn" onclick="clearFieldValue('inpKualifikasi')" title="Hapus isi">Bersihkan</button>
+                        </div>
+                        <textarea id="inpKualifikasi" rows="2" oninput="updatePreview()">1. Memiliki kemampuan komunikasi yang baik&#10;2. Menguasai sistem pelayanan pendaftaran</textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-action-row">
+                            <label for="inpPeralatan">5. Peralatan dan Perlengkapan</label>
+                            <button type="button" class="link-clear-btn" onclick="clearFieldValue('inpPeralatan')" title="Hapus isi">Bersihkan</button>
+                        </div>
+                        <textarea id="inpPeralatan" rows="2" oninput="updatePreview()">1. Komputer &amp; Printer&#10;2. Berkas Rekam Medis</textarea>
+                    </div>
+
+                    <div class="form-group">
+                        <div class="label-action-row">
+                            <label for="InpPencatatan">6. Pencatatan dan Pendataan</label>
+                            <button type="button" class="link-clear-btn" onclick="clearFieldValue('InpPencatatan')" title="Hapus isi">Bersihkan</button>
+                        </div>
+                        <textarea id="InpPencatatan" rows="2" oninput="updatePreview()">Dicatat dalam buku register dan diinput ke dalam database SIMPUS.</textarea>
+                    </div>
+
+                    <hr class="divider">
+                    <label class="section-label">7. Pelaksana / Subjek Terlibat (Aktor Internal)</label>
+                    <div class="tag-list" id="listPelaksana"></div>
+                    <div class="inline-add">
+                        <input type="text" id="inpNamaPelaksana" list="sopPelaksanaSuggest" placeholder="Nama Pelaksana / Staf" onkeydown="if(event.key==='Enter'){event.preventDefault();addPelaksana();}">
+                        <datalist id="sopPelaksanaSuggest"></datalist>
+                        <button type="button" class="btn btn-sm btn-primary" style="width:auto;" onclick="addPelaksana()"><i class="fa-solid fa-plus"></i></button>
+                    </div>
+
+                    <hr class="divider">
+                    <label class="section-label">8. Langkah-Langkah &amp; Bagan Alir (Flowchart)</label>
+                    <div style="display: flex; gap: 6px; margin-bottom: 10px;">
+                        <button type="button" class="btn btn-sm btn-primary" style="flex: 2;" onclick="addStepRow()"><i class="fa-solid fa-plus-circle"></i> Tambah Langkah</button>
+                        <button type="button" class="btn btn-sm btn-danger" style="flex: 1;" onclick="clearSteps()"><i class="fa-solid fa-trash-can"></i> Bersihkan</button>
+                    </div>
+                    <div id="stepsBuilderContainer"></div>
+
+                    <hr class="divider">
+                    <div class="form-group">
+                        <label class="section-label">9. Lembar Historis Perubahan</label>
+                        <div class="radio-group">
+                            <label class="radio-option">
+                                <input type="radio" name="optHistoris" id="radHistorisTidak" value="tidak" checked onchange="toggleHistoris(false)">
+                                <span>Tidak</span>
+                            </label>
+                            <label class="radio-option">
+                                <input type="radio" name="optHistoris" id="radHistorisYa" value="ya" onchange="toggleHistoris(true)">
+                                <span>Ya</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    <div id="historisBuilderWrapper" style="display: none;">
+                        <div style="display: flex; gap: 6px; margin-bottom: 8px;">
+                            <button type="button" class="btn btn-sm btn-primary" onclick="addHistorisRow()">
+                                <i class="fa-solid fa-plus-circle"></i> Tambah Baris Historis
+                            </button>
+                        </div>
+                        <div id="historisBuilderContainer"></div>
+                    </div>
+
+                    <hr class="divider">
+                    <div class="form-group">
+                        <label class="section-label">10. Tampilkan Daftar Tilik (Otomatis dari Langkah SOP)</label>
+                        <div class="radio-group">
+                            <label class="radio-option">
+                                <input type="radio" name="optDaftarTilik" id="radTilikTidak" value="tidak" checked onchange="toggleDaftarTilik(false)">
+                                <span>Tidak</span>
+                            </label>
+                            <label class="radio-option">
+                                <input type="radio" name="optDaftarTilik" id="radTilikYa" value="ya" onchange="toggleDaftarTilik(true)">
+                                <span>Ya</span>
+                            </label>
+                        </div>
+                        <small class="help-text">Menggunakan langsung data langkah SOP yang sama (tanpa menambah elemen baru pada file CSV).</small>
+                    </div>
+
+                    <button type="button" class="btn btn-success" onclick="printSOP()"><i class="fa-solid fa-print"></i> Cetak / Ekspor PDF</button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- CONTAINER MULTI HALAMAN PREVIEW DINAMIS (ANTI-CLIP LANDSCAPE + ZOOM) -->
+        <section class="preview-area" id="previewViewport">
+            <div class="preview-pages-stage" id="previewAreaContainer"></div>
+        </section>
+    </main>
+
+    <!-- MODAL ASISTEN AI GEMINI (CLOUDFLARE WORKERS) -->
+    <div class="ai-modal-overlay no-print" id="aiModalOverlay" onclick="if(event.target===this) closeAIModal()">
+        <div class="ai-modal" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle">
+            <div class="ai-modal-header">
+                <div class="ai-modal-title-wrap">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <div>
+                        <h3 id="aiModalTitle">Asisten AI Penyusun &amp; Revisi SOP</h3>
+                        <span>Didukung Gemini 3.5 Flash Lite melalui Cloudflare Workers</span>
+                    </div>
+                </div>
+                <button type="button" class="ai-close-btn" onclick="closeAIModal()" aria-label="Tutup">&times;</button>
+            </div>
+
+            <div class="ai-modal-body">
+                <div class="ai-mode-tabs">
+                    <button type="button" class="ai-mode-btn active" id="btnModeCreate" onclick="setAIMode('create')">
+                        <i class="fa-solid fa-file-circle-plus"></i> Buat SOP Baru Lengkap
+                    </button>
+                    <button type="button" class="ai-mode-btn" id="btnModeRevise" onclick="setAIMode('revise')">
+                        <i class="fa-solid fa-pen-ruler"></i> Revisi / Feedback SOP Aktif
+                    </button>
+                </div>
+
+                <!-- Slot Acuan 63 SmartTools Ekosistem (diisi otomatis oleh sop-ecosystem-hook.js) -->
+                <div id="sopSmartToolsAiSlot"></div>
+
+                <div class="ai-upload-box">
+                    <div class="ai-upload-header">
+                        <div>
+                            <label class="ai-upload-label"><i class="fa-solid fa-paperclip"></i> File Referensi / SOP Format Lama (Opsional)</label>
+                            <small class="help-text" style="margin-top: 1px;">Mendukung PDF, Foto/Scan (JPG/PNG/WEBP), Word (.docx), Teks/CSV. Maks. 3 file (total 4 MB).</small>
+                        </div>
+                        <div class="ai-upload-actions">
+                            <button type="button" class="btn btn-outline btn-sm" style="width:auto;" onclick="document.getElementById('inpAIRefFiles').click()">
+                                <i class="fa-solid fa-file-arrow-up"></i> Pilih File
+                            </button>
+                            <button type="button" class="btn btn-ghost btn-sm" id="btnClearAIFiles" style="display:none; width:auto;" onclick="clearAIRefFiles()" title="Hapus semua file referensi">
+                                <i class="fa-solid fa-trash-can"></i> Reset
+                            </button>
+                        </div>
+                    </div>
+                    <input type="file" id="inpAIRefFiles" multiple accept=".pdf,.docx,.txt,.csv,.md,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/csv" style="display:none;" onchange="handleAIRefFiles(event)">
+                    <div class="ai-file-list" id="aiRefFileList"></div>
+                </div>
+
+                <div class="form-group" style="margin-bottom: 8px;">
+                    <label id="lblAIPrompt">Permintaan Pembuatan SOP Baru</label>
+                    <textarea id="inpAIPrompt" rows="4" placeholder="Contoh: Buatkan SOP Pelayanan Pemeriksaan ANC Terpadu (10T) untuk Puskesmas sesuai ILP dengan pelaksana Bidan, Dokter, Petugas Laboratorium, dan Petugas Gizi, sertakan titik keputusan rujukan bila ditemukan faktor risiko tinggi."></textarea>
+                </div>
+
+                <div class="ai-quick-chips" id="aiQuickChips"></div>
+                <div class="ai-status-box" id="aiStatusBox" style="display: none;"></div>
+            </div>
+
+            <div class="ai-modal-footer">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnUndoAI" style="display: none; width: auto;" onclick="undoLastAIChange()">
+                    <i class="fa-solid fa-rotate-left"></i> Batalkan Hasil AI Terakhir
+                </button>
+                <div style="display: flex; gap: 8px; margin-left: auto;">
+                    <button type="button" class="btn btn-ghost" style="width: auto;" onclick="closeAIModal()">Tutup</button>
+                    <button type="button" class="btn btn-ai" id="btnRunAI" style="width: auto;" onclick="runAISOPAssistant()">
+                        <i class="fa-solid fa-paper-plane"></i> Jalankan AI Gemini
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js?v=4.16"></script>
+    <!-- INTEGRASI EKOSISTEM JDIH v4.6 (SUBFOLDER jdih/sop/) -->
+    <script src="../js/config.js"></script>
+    <script src="../js/generator-bridge.js"></script>
+    <script src="../js/generator-auto-adapter.js" data-pkm-app="sop" data-pkm-name="Generator SOP AP (PermenPANRB 35/2012)" data-pkm-autofill="false"></script>
+    <script src="./sop-ecosystem-hook.js"></script>
+</body>
+</html>
