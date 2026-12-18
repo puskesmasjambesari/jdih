@@ -1,8 +1,12 @@
 /**
  * ============================================================================
- * FILE: js/generator-bridge.js (Versi Utuh v4.6.2 — Fail-Closed SSO + Logout)
- * Bekerja di subfolder jdih/sop/, regulasi/, kak/, perencanaan/, laporan/
- * maupun repo saudara same-origin puskesmasjambesari.github.io
+ * FILE: js/generator-bridge.js (Versi Utuh v4.6.3 — Auto-Detect GAS URL & Safe SSO)
+ * Perbaikan v4.6.3:
+ *   1. Auto-detect URL GAS dari semua kemungkinan kunci di JDIH.CONFIG
+ *      (GAS_API_URL, API_URL, GAS_URL, WEB_APP_URL, API_ENDPOINT, dll.)
+ *      + pemindaian pola https://script.google.com/macros/s/.../exec
+ *   2. Tidak menghapus token SSO saat error jaringan/konfigurasi; hanya hapus
+ *      saat server benar-benar mengembalikan 401/403 atau sesi berakhir.
  * ============================================================================
  */
 
@@ -35,13 +39,53 @@
     klasifikasi: null
   };
 
+  function resolveGasApiUrl(opts, cfg) {
+    const c = cfg || {};
+    const directCandidates = [
+      opts && opts.apiUrl,
+      c.GAS_API_URL,
+      c.API_URL,
+      c.GAS_URL,
+      c.WEB_APP_URL,
+      c.GAS_WEB_APP_URL,
+      c.GAS_EXEC_URL,
+      c.API_ENDPOINT,
+      c.BACKEND_URL,
+      c.SCRIPT_URL
+    ];
+    for (let i = 0; i < directCandidates.length; i++) {
+      const v = String(directCandidates[i] || '').trim();
+      if (/^https?:\/\//i.test(v) && v.indexOf('PASTE_') === -1) return v;
+    }
+
+    // Fallback pemindaian otomatis seluruh properti JDIH.CONFIG untuk URL Google Apps Script /exec
+    const keys = Object.keys(c);
+    for (let j = 0; j < keys.length; j++) {
+      const val = c[keys[j]];
+      if (typeof val === 'string' && /^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(val.trim())) {
+        return val.trim();
+      }
+    }
+    return '';
+  }
+
+  function resolveWorkerUrl(opts, cfg) {
+    const c = cfg || {};
+    const candidates = [opts && opts.workerUrl, c.AI_WORKER_URL, c.WORKER_URL, c.EDGE_WORKER_URL];
+    for (let i = 0; i < candidates.length; i++) {
+      const v = String(candidates[i] || '').trim().replace(/\/+$/, '');
+      if (/^https?:\/\//i.test(v) && v.indexOf('PASTE_') === -1) return v;
+    }
+    return '';
+  }
+
   function getConfig(opts) {
     const cfg = (global.JDIH && global.JDIH.CONFIG) || {};
     const base = String((opts && opts.jdihBase) || DETECTED_JDIH_BASE).replace(/\/+$/, '') + '/';
     return {
       jdihBase: base,
-      apiUrl: String((opts && opts.apiUrl) || cfg.API_URL || '').trim(),
-      workerUrl: String((opts && opts.workerUrl) || cfg.AI_WORKER_URL || '').trim().replace(/\/+$/, ''),
+      apiUrl: resolveGasApiUrl(opts, cfg),
+      workerUrl: resolveWorkerUrl(opts, cfg),
       portalUrl: String((opts && opts.portalUrl) || (base + 'portal.html')).trim(),
       jdihIndexUrl: String((opts && opts.jdihIndexUrl) || (base + 'index.html')).trim(),
       klasUrl: String((opts && opts.klasUrl) || (base + 'klasifikasi-surat.html')).trim(),
@@ -88,7 +132,11 @@
   }
 
   async function postGas(apiUrl, action, token, payload) {
-    if (!apiUrl) throw new Error('API_URL GAS belum dikonfigurasi (muat /jdih/js/config.js).');
+    if (!apiUrl) {
+      const err = new Error('URL Web App GAS belum ditemukan di /jdih/js/config.js.');
+      err.isConfigError = true;
+      throw err;
+    }
     const resp = await fetch(apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -98,10 +146,17 @@
     const json = await resp.json();
     if (!json || !json.ok) {
       const err = new Error((json && json.message) || ('Gagal memanggil ' + action));
-      err.status = json && json.code;
+      err.status = Number((json && json.code) || resp.status || 500);
       throw err;
     }
     return json.data;
+  }
+
+  function isRealAuthError(err) {
+    if (!err || err.isConfigError) return false;
+    if (err.status === 401 || err.status === 403) return true;
+    const msg = String(err.message || '').toLowerCase();
+    return /(sesi|token|unauthorized|expired|kedaluwarsa|berakhir|tidak valid|login ulang|autentikasi)/.test(msg);
   }
 
   async function fetchEdgeOrGas(cfg, edgePath, gasAction, cacheKey, forceFresh) {
@@ -118,7 +173,7 @@
     }
 
     let data = null;
-    if (cfg.workerUrl && cfg.workerUrl.indexOf('PASTE_URL') === -1) {
+    if (cfg.workerUrl) {
       try {
         const resp = await fetch(cfg.workerUrl + edgePath + (forceFresh ? '?fresh=1' : ''), { method: 'GET' });
         const j = await resp.json();
@@ -143,14 +198,13 @@
    * 2. GERBANG LOGIN WAJIB (FAIL-CLOSED) & PITA STATUS EKOSISTEM + LOGOUT
    * ========================================================================== */
 
-  function renderLoginGate(cfg, reasonMsg) {
+  function renderLoginGate(cfg, reasonMsg, showRetryBtn) {
     global.__PKM_AUTH_RESOLVED = true;
     const curtain = document.getElementById('pkmAuthCheckCurtain');
     if (curtain) curtain.remove();
     const old = document.getElementById('pkmGenLoginGate');
     if (old) old.remove();
 
-    // Pastikan konten halaman tetap terkunci tersembunyi (fail-closed)
     if (!document.getElementById('pkmFailClosedStyle')) {
       const st = document.createElement('style');
       st.id = 'pkmFailClosedStyle';
@@ -170,12 +224,16 @@
       '  <h2 style="margin:0 0 8px 0;font-size:19px;color:#0f4c5c;">Login Ekosistem Diperlukan</h2>',
       '  <p style="margin:0 0 16px 0;font-size:13.5px;color:#475569;line-height:1.55;">' + escHtml(reasonMsg || ('Untuk menggunakan ' + cfg.appName + ', silakan masuk terlebih dahulu melalui Portal SSO UPTD Puskesmas Jambesari (karyawan, surveyor, atau akun tamu).')) + '</p>',
       '  <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">',
+      (showRetryBtn ? '    <button type="button" id="pkmGateRetryBtn" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;background:#f59e0b;color:#0f172a;border:none;border-radius:9px;font-weight:700;font-size:13.5px;cursor:pointer;">🔄 Coba Muat Ulang</button>' : ''),
       '    <a href="' + escHtml(loginHref) + '" style="display:inline-flex;align-items:center;gap:6px;padding:10px 18px;background:#0f4c5c;color:#ffffff;text-decoration:none;border-radius:9px;font-weight:700;font-size:13.5px;">🔑 Masuk via Portal SSO</a>',
       '    <a href="' + escHtml(cfg.jdihIndexUrl) + '" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;background:#f1f5f9;color:#1e293b;text-decoration:none;border-radius:9px;font-weight:700;font-size:13.5px;border:1px solid #cbd5e1;">📚 Katalog JDIH Publik</a>',
       '  </div>',
       '</div>'
     ].join('');
     document.body.appendChild(gate);
+
+    const retryBtn = gate.querySelector('#pkmGateRetryBtn');
+    if (retryBtn) retryBtn.addEventListener('click', function () { global.location.reload(); });
   }
 
   function mountStatusRibbon(cfg, ctx) {
@@ -515,7 +573,7 @@
     bridgeState.session = sess;
 
     if (cfg.requireLogin && (!sess || !sess.token)) {
-      renderLoginGate(cfg);
+      renderLoginGate(cfg, '', false);
       return { authenticated: false, context: null, smarttools: null, klasifikasi: null };
     }
 
@@ -540,19 +598,27 @@
         try { sessionStorage.setItem(ctxKey, JSON.stringify({ ts: Date.now(), data: ctxData })); } catch (e) {}
       } catch (err) {
         if (cfg.requireLogin) {
-          try { localStorage.removeItem(SSO_KEY); } catch (e) {}
-          renderLoginGate(cfg, 'Sesi login Anda berakhir atau tidak valid (' + err.message + '). Silakan login ulang melalui Portal SSO.');
+          const authFailed = isRealAuthError(err);
+          if (authFailed) {
+            try { localStorage.removeItem(SSO_KEY); } catch (e) {}
+          }
+          renderLoginGate(
+            cfg,
+            authFailed
+              ? ('Sesi login Anda berakhir atau tidak valid (' + err.message + '). Silakan login ulang melalui Portal SSO.')
+              : ('Gagal memuat konteks dari server (' + err.message + '). Sesi login Anda masih tersimpan — silakan coba muat ulang.'),
+            !authFailed
+          );
           return { authenticated: false, error: err.message };
         }
       }
     }
 
     if (cfg.requireLogin && !ctxData) {
-      renderLoginGate(cfg, 'Gagal memverifikasi sesi login. Silakan masuk kembali melalui Portal SSO.');
+      renderLoginGate(cfg, 'Gagal memverifikasi sesi login. Silakan masuk kembali melalui Portal SSO.', true);
       return { authenticated: false, context: null, smarttools: null, klasifikasi: null };
     }
 
-    // HANYA buka kunci halaman setelah autentikasi 100% terverifikasi
     bridgeState.context = ctxData;
     unlockFailClosedPage();
     mountStatusRibbon(cfg, ctxData);
@@ -586,7 +652,6 @@
 
     try { global.dispatchEvent(new CustomEvent('pkm-generator-ready', { detail: out })); } catch (e) {}
 
-    // Pastikan layout & panah SVG SOP dirender ulang setelah #pkmFailClosedStyle dibuka
     requestAnimationFrame(function () {
       if (typeof global.updatePreview === 'function') global.updatePreview();
     });
@@ -602,7 +667,7 @@
       });
     } catch (e) {}
     const cfg = getConfig(bridgeState.options);
-    renderLoginGate(cfg, 'Anda telah keluar dari sesi SSO. Silakan masuk kembali untuk menggunakan generator.');
+    renderLoginGate(cfg, 'Anda telah keluar dari sesi SSO. Silakan masuk kembali untuk menggunakan generator.', false);
   }
 
   const api = {
