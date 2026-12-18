@@ -1,8 +1,8 @@
 /**
  * ============================================================================
- * FILE: js/generator-bridge.js (Versi Utuh v4.6.1 — Auto-Base URL & SmartTools)
- * Bekerja identik baik di subfolder (jdih/sop/) maupun di repo saudara
- * same-origin (puskesmasjambesari.github.io/sop/, /regulasi/, /laporan/, dll.)
+ * FILE: js/generator-bridge.js (Versi Utuh v4.6.2 — Fail-Closed SSO + Logout)
+ * Bekerja di subfolder jdih/sop/, regulasi/, kak/, perencanaan/, laporan/
+ * maupun repo saudara same-origin puskesmasjambesari.github.io
  * ============================================================================
  */
 
@@ -16,7 +16,6 @@
   const CTX_TTL_MS = 300000;
   const REF_TTL_MS = 1800000;
 
-  // Deteksi otomatis URL root /jdih/ dari lokasi file skrip ini
   const DETECTED_JDIH_BASE = (function () {
     try {
       const src = (document.currentScript && document.currentScript.src) || '';
@@ -78,6 +77,16 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  function unlockFailClosedPage() {
+    const lockStyle = document.getElementById('pkmFailClosedStyle');
+    if (lockStyle) lockStyle.remove();
+    const curtain = document.getElementById('pkmAuthCheckCurtain');
+    if (curtain) curtain.remove();
+    const gate = document.getElementById('pkmGenLoginGate');
+    if (gate) gate.remove();
+    global.__PKM_AUTH_RESOLVED = true;
+  }
+
   async function postGas(apiUrl, action, token, payload) {
     if (!apiUrl) throw new Error('API_URL GAS belum dikonfigurasi (muat /jdih/js/config.js).');
     const resp = await fetch(apiUrl, {
@@ -131,23 +140,35 @@
   }
 
   /* ==========================================================================
-   * 2. GERBANG LOGIN WAJIB & PITA STATUS EKOSISTEM
+   * 2. GERBANG LOGIN WAJIB (FAIL-CLOSED) & PITA STATUS EKOSISTEM + LOGOUT
    * ========================================================================== */
 
   function renderLoginGate(cfg, reasonMsg) {
+    global.__PKM_AUTH_RESOLVED = true;
+    const curtain = document.getElementById('pkmAuthCheckCurtain');
+    if (curtain) curtain.remove();
     const old = document.getElementById('pkmGenLoginGate');
     if (old) old.remove();
+
+    // Pastikan konten halaman tetap terkunci tersembunyi (fail-closed)
+    if (!document.getElementById('pkmFailClosedStyle')) {
+      const st = document.createElement('style');
+      st.id = 'pkmFailClosedStyle';
+      st.textContent = 'body > :not(#pkmGenLoginGate) { display: none !important; }';
+      document.head.appendChild(st);
+    }
+
     const redirectBack = encodeURIComponent(global.location.href);
     const loginHref = cfg.portalUrl + (cfg.portalUrl.indexOf('?') === -1 ? '?' : '&') + 'redirect=' + redirectBack;
 
     const gate = document.createElement('div');
     gate.id = 'pkmGenLoginGate';
-    gate.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(10,36,48,0.92);backdrop-filter:blur(5px);display:flex;align-items:center;justify-content:center;padding:18px;font-family:Inter,-apple-system,Segoe UI,sans-serif;';
+    gate.style.cssText = 'position:fixed;inset:0;z-index:99999;background:linear-gradient(135deg,#0a2430 0%,#0f4c5c 100%);display:flex;align-items:center;justify-content:center;padding:18px;font-family:Inter,-apple-system,Segoe UI,sans-serif;';
     gate.innerHTML = [
-      '<div style="background:#ffffff;max-width:460px;width:100%;border-radius:16px;padding:26px 24px;box-shadow:0 24px 48px rgba(0,0,0,0.35);text-align:center;">',
-      '  <div style="font-size:38px;margin-bottom:8px;">🔐</div>',
+      '<div style="background:#ffffff;max-width:460px;width:100%;border-radius:16px;padding:28px 24px;box-shadow:0 24px 48px rgba(0,0,0,0.35);text-align:center;">',
+      '  <div style="font-size:40px;margin-bottom:8px;">🔐</div>',
       '  <h2 style="margin:0 0 8px 0;font-size:19px;color:#0f4c5c;">Login Ekosistem Diperlukan</h2>',
-      '  <p style="margin:0 0 14px 0;font-size:13.5px;color:#475569;line-height:1.55;">' + escHtml(reasonMsg || ('Untuk menggunakan ' + cfg.appName + ', silakan masuk terlebih dahulu melalui Portal SSO UPTD Puskesmas Jambesari (karyawan, surveyor, atau akun tamu).')) + '</p>',
+      '  <p style="margin:0 0 16px 0;font-size:13.5px;color:#475569;line-height:1.55;">' + escHtml(reasonMsg || ('Untuk menggunakan ' + cfg.appName + ', silakan masuk terlebih dahulu melalui Portal SSO UPTD Puskesmas Jambesari (karyawan, surveyor, atau akun tamu).')) + '</p>',
       '  <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">',
       '    <a href="' + escHtml(loginHref) + '" style="display:inline-flex;align-items:center;gap:6px;padding:10px 18px;background:#0f4c5c;color:#ffffff;text-decoration:none;border-radius:9px;font-weight:700;font-size:13.5px;">🔑 Masuk via Portal SSO</a>',
       '    <a href="' + escHtml(cfg.jdihIndexUrl) + '" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;background:#f1f5f9;color:#1e293b;text-decoration:none;border-radius:9px;font-weight:700;font-size:13.5px;border:1px solid #cbd5e1;">📚 Katalog JDIH Publik</a>',
@@ -186,14 +207,18 @@
       '<div id="pkmGenRibbonActions" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">',
       '  <a href="' + escHtml(cfg.klasUrl) + '" target="_blank" style="color:' + color + ';font-weight:700;text-decoration:none;padding:4px 9px;border-radius:7px;background:rgba(255,255,255,0.75);border:1px solid rgba(0,0,0,0.14);">📑 Kode Surat</a>',
       '  <a href="' + escHtml(cfg.portalUrl) + '" style="color:' + color + ';font-weight:700;text-decoration:none;padding:4px 9px;border-radius:7px;background:rgba(255,255,255,0.75);border:1px solid rgba(0,0,0,0.14);">🏠 Portal SSO</a>',
+      '  <button type="button" id="btnPkmGenLogout" style="color:#991b1b;font-weight:700;padding:4px 9px;border-radius:7px;background:#fee2e2;border:1px solid #fca5a5;cursor:pointer;font-size:12px;">🚪 Keluar</button>',
       '</div>'
     ].join('');
 
     document.body.insertBefore(bar, document.body.firstChild);
+    const outBtn = bar.querySelector('#btnPkmGenLogout');
+    if (outBtn) outBtn.addEventListener('click', logout);
+
     if (!document.getElementById('pkmGenPrintHideStyle')) {
       const st = document.createElement('style');
       st.id = 'pkmGenPrintHideStyle';
-      st.textContent = '@media print { #pkmGenEcoRibbon, #pkmStPickerModal, #pkmGaDrawerBackdrop, #pkmGaDrawer { display: none !important; } }';
+      st.textContent = '@media print { #pkmGenEcoRibbon, #pkmStPickerModal, #pkmGaDrawerBackdrop, #pkmGaDrawer, #pkmAuthCheckCurtain { display: none !important; } }';
       document.head.appendChild(st);
     }
   }
@@ -515,14 +540,21 @@
         try { sessionStorage.setItem(ctxKey, JSON.stringify({ ts: Date.now(), data: ctxData })); } catch (e) {}
       } catch (err) {
         if (cfg.requireLogin) {
-          localStorage.removeItem(SSO_KEY);
+          try { localStorage.removeItem(SSO_KEY); } catch (e) {}
           renderLoginGate(cfg, 'Sesi login Anda berakhir atau tidak valid (' + err.message + '). Silakan login ulang melalui Portal SSO.');
           return { authenticated: false, error: err.message };
         }
       }
     }
 
+    if (cfg.requireLogin && !ctxData) {
+      renderLoginGate(cfg, 'Gagal memverifikasi sesi login. Silakan masuk kembali melalui Portal SSO.');
+      return { authenticated: false, context: null, smarttools: null, klasifikasi: null };
+    }
+
+    // HANYA buka kunci halaman setelah autentikasi 100% terverifikasi
     bridgeState.context = ctxData;
+    unlockFailClosedPage();
     mountStatusRibbon(cfg, ctxData);
 
     const tasks = [];
@@ -553,6 +585,12 @@
     };
 
     try { global.dispatchEvent(new CustomEvent('pkm-generator-ready', { detail: out })); } catch (e) {}
+
+    // Pastikan layout & panah SVG SOP dirender ulang setelah #pkmFailClosedStyle dibuka
+    requestAnimationFrame(function () {
+      if (typeof global.updatePreview === 'function') global.updatePreview();
+    });
+
     return out;
   }
 
@@ -560,10 +598,11 @@
     try { localStorage.removeItem(SSO_KEY); } catch (e) {}
     try {
       Object.keys(sessionStorage).forEach(function (k) {
-        if (k.indexOf(CTX_CACHE_PREFIX) === 0) sessionStorage.removeItem(k);
+        if (k.indexOf(CTX_CACHE_PREFIX) === 0 || k.indexOf('JDIH_') === 0) sessionStorage.removeItem(k);
       });
     } catch (e) {}
-    global.location.href = getConfig(bridgeState.options).portalUrl;
+    const cfg = getConfig(bridgeState.options);
+    renderLoginGate(cfg, 'Anda telah keluar dari sesi SSO. Silakan masuk kembali untuk menggunakan generator.');
   }
 
   const api = {
