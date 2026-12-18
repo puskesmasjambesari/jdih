@@ -9,8 +9,34 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <link rel="stylesheet" href="style.css?v=4.16">
     <style id="dynamicPagePrintStyle">@page { size: 210mm 297mm; margin: 0; }</style>
+    <!-- FAIL-CLOSED AUTH LOCK: Kunci seluruh halaman sebelum sesi SSO terverifikasi -->
+    <style id="pkmFailClosedStyle">
+        body > :not(#pkmAuthCheckCurtain):not(#pkmGenLoginGate) { display: none !important; }
+    </style>
 </head>
 <body>
+    <!-- Tirai Verifikasi SSO Instan (otomatis hilang setelah login sah) -->
+    <div id="pkmAuthCheckCurtain" class="no-print" style="position:fixed;inset:0;z-index:99995;background:linear-gradient(135deg,#0a2430 0%,#0f4c5c 100%);display:flex;align-items:center;justify-content:center;padding:18px;font-family:Inter,-apple-system,Segoe UI,sans-serif;">
+        <div style="background:#ffffff;max-width:420px;width:100%;border-radius:16px;padding:26px 22px;text-align:center;box-shadow:0 24px 48px rgba(0,0,0,0.32);">
+            <div style="font-size:36px;margin-bottom:8px;">🔐</div>
+            <h3 style="margin:0 0 6px 0;color:#0f4c5c;font-size:17px;">Memverifikasi Sesi Login SSO...</h3>
+            <p id="pkmAuthCheckMsg" style="margin:0;color:#64748b;font-size:13px;line-height:1.5;">Generator SOP AP memerlukan autentikasi Portal SSO UPTD Puskesmas Jambesari.</p>
+            <div id="pkmAuthFallbackBtns" style="display:none;margin-top:14px;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <a href="/jdih/portal.html" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:#0f4c5c;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;">🔑 Masuk via Portal SSO</a>
+                <a href="/jdih/index.html" style="display:inline-flex;align-items:center;gap:6px;padding:9px 14px;background:#f1f5f9;color:#1e293b;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;border:1px solid #cbd5e1;">📚 Katalog JDIH</a>
+            </div>
+        </div>
+    </div>
+    <script>
+        setTimeout(function () {
+            if (!window.__PKM_AUTH_RESOLVED) {
+                var msg = document.getElementById('pkmAuthCheckMsg');
+                var btns = document.getElementById('pkmAuthFallbackBtns');
+                if (msg) msg.textContent = 'Sesi login belum terdeteksi atau skrip SSO tertunda. Silakan masuk melalui Portal SSO.';
+                if (btns) btns.style.display = 'flex';
+            }
+        }, 5000);
+    </script>
 
     <header class="navbar no-print">
         <div class="brand">
@@ -119,7 +145,7 @@
                     <div class="form-group"><label>Nama / Judul SOP</label><input type="text" id="inpJudul" value="Pendaftaran Pasien Rawat Inap" oninput="updatePreview()"></div>
 
                     <!-- TABEL INPUT NOMOR SOP FLEKSIBEL (OTOMATIS + EDIT MANUAL) -->
-                    <div class="form-group">
+                    <div class="form-group" id="sopNomorGroup">
                         <label>Pengaturan Nomor SOP (Dapat Diubah Manual untuk Instansi Lain)</label>
                         <table class="nomor-input-table">
                             <thead>
@@ -203,12 +229,13 @@
                         </div>
                         <textarea id="InpPencatatan" rows="2" oninput="updatePreview()">Dicatat dalam buku register dan diinput ke dalam database SIMPUS.</textarea>
                     </div>
-                    
+
                     <hr class="divider">
                     <label class="section-label">7. Pelaksana / Subjek Terlibat (Aktor Internal)</label>
                     <div class="tag-list" id="listPelaksana"></div>
                     <div class="inline-add">
-                        <input type="text" id="inpNamaPelaksana" placeholder="Nama Pelaksana / Staf" onkeydown="if(event.key==='Enter'){event.preventDefault();addPelaksana();}">
+                        <input type="text" id="inpNamaPelaksana" list="sopPelaksanaSuggest" placeholder="Nama Pelaksana / Staf" onkeydown="if(event.key==='Enter'){event.preventDefault();addPelaksana();}">
+                        <datalist id="sopPelaksanaSuggest"></datalist>
                         <button type="button" class="btn btn-sm btn-primary" style="width:auto;" onclick="addPelaksana()"><i class="fa-solid fa-plus"></i></button>
                     </div>
 
@@ -221,7 +248,6 @@
                     <div id="stepsBuilderContainer"></div>
 
                     <hr class="divider">
-                    <!-- LEMBAR HISTORIS PERUBAHAN -->
                     <div class="form-group">
                         <label class="section-label">9. Lembar Historis Perubahan</label>
                         <div class="radio-group">
@@ -246,7 +272,6 @@
                     </div>
 
                     <hr class="divider">
-                    <!-- OPSI DAFTAR TILIK (OTOMATIS DARI LANGKAH SOP, TANPA TAMBAHAN UNSUR CSV) -->
                     <div class="form-group">
                         <label class="section-label">10. Tampilkan Daftar Tilik (Otomatis dari Langkah SOP)</label>
                         <div class="radio-group">
@@ -267,11 +292,8 @@
             </div>
         </aside>
 
-        <!-- CONTAINER MULTI HALAMAN PREVIEW DINAMIS (ANTI-CLIP LANDSCAPE + ZOOM) -->
         <section class="preview-area" id="previewViewport">
-            <div class="preview-pages-stage" id="previewAreaContainer">
-                <!-- Halaman dirender secara dinamis -->
-            </div>
+            <div class="preview-pages-stage" id="previewAreaContainer"></div>
         </section>
     </main>
 
@@ -290,7 +312,6 @@
             </div>
 
             <div class="ai-modal-body">
-                <!-- Pilihan Mode AI -->
                 <div class="ai-mode-tabs">
                     <button type="button" class="ai-mode-btn active" id="btnModeCreate" onclick="setAIMode('create')">
                         <i class="fa-solid fa-file-circle-plus"></i> Buat SOP Baru Lengkap
@@ -300,7 +321,8 @@
                     </button>
                 </div>
 
-                <!-- Upload File Referensi / SOP Format Lama -->
+                <div id="sopSmartToolsAiSlot"></div>
+
                 <div class="ai-upload-box">
                     <div class="ai-upload-header">
                         <div>
@@ -319,17 +341,13 @@
                     <input type="file" id="inpAIRefFiles" multiple accept=".pdf,.docx,.txt,.csv,.md,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/csv" style="display:none;" onchange="handleAIRefFiles(event)">
                     <div class="ai-file-list" id="aiRefFileList"></div>
                 </div>
-                
-                <!-- Input Permintaan / Feedback -->
+
                 <div class="form-group" style="margin-bottom: 8px;">
                     <label id="lblAIPrompt">Permintaan Pembuatan SOP Baru</label>
                     <textarea id="inpAIPrompt" rows="4" placeholder="Contoh: Buatkan SOP Pelayanan Pemeriksaan ANC Terpadu (10T) untuk Puskesmas sesuai ILP dengan pelaksana Bidan, Dokter, Petugas Laboratorium, dan Petugas Gizi, sertakan titik keputusan rujukan bila ditemukan faktor risiko tinggi."></textarea>
                 </div>
 
-                <!-- Contoh Cepat -->
                 <div class="ai-quick-chips" id="aiQuickChips"></div>
-
-                <!-- Kotak Status & Hasil -->
                 <div class="ai-status-box" id="aiStatusBox" style="display: none;"></div>
             </div>
 
@@ -348,5 +366,10 @@
     </div>
 
     <script src="script.js?v=4.16"></script>
+    <!-- INTEGRASI EKOSISTEM JDIH v4.6.2 (PATH ABSOLUT ANTI-404) -->
+    <script src="/jdih/js/config.js?v=4.6.2"></script>
+    <script src="/jdih/js/generator-bridge.js?v=4.6.2"></script>
+    <script src="/jdih/js/generator-auto-adapter.js?v=4.6.2" data-pkm-app="sop" data-pkm-name="Generator SOP AP (PermenPANRB 35/2012)" data-pkm-autofill="false"></script>
+    <script src="./sop-ecosystem-hook.js?v=4.6.2"></script>
 </body>
 </html>
