@@ -1,20 +1,8 @@
 /**
  * ============================================================================
- * FILE: js/generator-bridge.js (Versi Utuh v4.6 — Jembatan Universal Generator)
- * Dipasang pada 5 subfolder generator:
- *   jdih/sop/ | jdih/regulasi/ | jdih/kak/ | jdih/perencanaan/ | jdih/laporan/
- *
- * Cara pasang di index.html tiap subfolder (cukup 2 baris):
- *   <script src="../js/config.js"></script>
- *   <script src="../js/generator-bridge.js"></script>
- *
- * Fitur Terpadu:
- *   1. Gerbang Login Wajib SSO (PKM_ECOSYSTEM_SESSION, minimal akun TAMU)
- *   2. Bootstrap 3 Mode (INTERNAL_FULL | SURVEYOR_PREVIEW | TAMU_SANDBOX)
- *   3. Edge Cache L2 + localStorage Cache (30 mnt) untuk 12 CSV SmartTools
- *      dan Kode Klasifikasi Surat Permendagri (~100 ms, fallback GAS)
- *   4. Relational Join 4 Tabel SmartTools (Master + Mapping + Klaster + Bab)
- *      + buildCompactAiContext() hemat token + Modal Picker 63 Katalog
+ * FILE: js/generator-bridge.js (Versi Utuh v4.6.1 — Auto-Base URL & SmartTools)
+ * Bekerja identik baik di subfolder (jdih/sop/) maupun di repo saudara
+ * same-origin (puskesmasjambesari.github.io/sop/, /regulasi/, /laporan/, dll.)
  * ============================================================================
  */
 
@@ -25,11 +13,21 @@
   const CTX_CACHE_PREFIX = 'PKM_GEN_CTX_V46::';
   const ST_CACHE_KEY = 'PKM_SMARTTOOLS_L2_V46';
   const KLAS_CACHE_KEY = 'PKM_KLAS_SURAT_L2_V46';
-  const CTX_TTL_MS = 300000;   // 5 menit di sessionStorage
-  const REF_TTL_MS = 1800000;  // 30 menit di localStorage
+  const CTX_TTL_MS = 300000;
+  const REF_TTL_MS = 1800000;
+
+  // Deteksi otomatis URL root /jdih/ dari lokasi file skrip ini
+  const DETECTED_JDIH_BASE = (function () {
+    try {
+      const src = (document.currentScript && document.currentScript.src) || '';
+      if (src) return src.replace(/\/js\/generator-bridge\.js(?:\?.*)?$/i, '/');
+    } catch (e) {}
+    return '/jdih/';
+  })();
 
   const bridgeState = {
     initialized: false,
+    jdihBase: DETECTED_JDIH_BASE,
     options: {},
     session: null,
     context: null,
@@ -38,21 +36,23 @@
     klasifikasi: null
   };
 
-  /* ==========================================================================
-   * 1. KONFIGURASI, SESI SSO & HELPER JARINGAN
-   * ========================================================================== */
-
   function getConfig(opts) {
     const cfg = (global.JDIH && global.JDIH.CONFIG) || {};
+    const base = String((opts && opts.jdihBase) || DETECTED_JDIH_BASE).replace(/\/+$/, '') + '/';
     return {
+      jdihBase: base,
       apiUrl: String((opts && opts.apiUrl) || cfg.API_URL || '').trim(),
       workerUrl: String((opts && opts.workerUrl) || cfg.AI_WORKER_URL || '').trim().replace(/\/+$/, ''),
-      portalUrl: String((opts && opts.portalUrl) || '../portal.html').trim(),
+      portalUrl: String((opts && opts.portalUrl) || (base + 'portal.html')).trim(),
+      jdihIndexUrl: String((opts && opts.jdihIndexUrl) || (base + 'index.html')).trim(),
+      klasUrl: String((opts && opts.klasUrl) || (base + 'klasifikasi-surat.html')).trim(),
+      adminUrl: String((opts && opts.adminUrl) || (base + 'admin.html')).trim(),
+      appCode: String((opts && opts.appCode) || 'generic').toLowerCase().trim(),
       appName: String((opts && opts.appName) || document.title || 'Generator Dokumen Puskesmas').trim(),
       mountRibbon: !opts || opts.mountRibbon !== false,
       requireLogin: !opts || opts.requireLogin !== false,
       loadSmartTools: !opts || opts.loadSmartTools !== false,
-      loadKlasifikasi: Boolean(opts && opts.loadKlasifikasi)
+      loadKlasifikasi: !opts || opts.loadKlasifikasi !== false
     };
   }
 
@@ -79,7 +79,7 @@
   }
 
   async function postGas(apiUrl, action, token, payload) {
-    if (!apiUrl) throw new Error('API_URL GAS belum dikonfigurasi (muat ../js/config.js).');
+    if (!apiUrl) throw new Error('API_URL GAS belum dikonfigurasi (muat /jdih/js/config.js).');
     const resp = await fetch(apiUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -150,7 +150,7 @@
       '  <p style="margin:0 0 14px 0;font-size:13.5px;color:#475569;line-height:1.55;">' + escHtml(reasonMsg || ('Untuk menggunakan ' + cfg.appName + ', silakan masuk terlebih dahulu melalui Portal SSO UPTD Puskesmas Jambesari (karyawan, surveyor, atau akun tamu).')) + '</p>',
       '  <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">',
       '    <a href="' + escHtml(loginHref) + '" style="display:inline-flex;align-items:center;gap:6px;padding:10px 18px;background:#0f4c5c;color:#ffffff;text-decoration:none;border-radius:9px;font-weight:700;font-size:13.5px;">🔑 Masuk via Portal SSO</a>',
-      '    <a href="../index.html" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;background:#f1f5f9;color:#1e293b;text-decoration:none;border-radius:9px;font-weight:700;font-size:13.5px;border:1px solid #cbd5e1;">📚 Katalog JDIH Publik</a>',
+      '    <a href="' + escHtml(cfg.jdihIndexUrl) + '" style="display:inline-flex;align-items:center;gap:6px;padding:10px 16px;background:#f1f5f9;color:#1e293b;text-decoration:none;border-radius:9px;font-weight:700;font-size:13.5px;border:1px solid #cbd5e1;">📚 Katalog JDIH Publik</a>',
       '  </div>',
       '</div>'
     ].join('');
@@ -175,17 +175,17 @@
     const bar = document.createElement('div');
     bar.id = 'pkmGenEcoRibbon';
     bar.className = 'no-print';
-    bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:7px 14px;background:' + bg + ';color:' + color + ';border-bottom:2px solid ' + border + ';font-family:Inter,-apple-system,Segoe UI,sans-serif;font-size:12px;line-height:1.4;z-index:900;';
+    bar.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:7px 14px;background:' + bg + ';color:' + color + ';border-bottom:2px solid ' + border + ';font-family:Inter,-apple-system,Segoe UI,sans-serif;font-size:12px;line-height:1.4;z-index:9000;position:relative;';
     bar.innerHTML = [
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">',
-      '  <strong style="padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.75);border:1px solid ' + border + ';">' + badge + '</strong>',
+      '  <strong style="padding:2px 8px;border-radius:999px;background:rgba(255,255,255,0.78);border:1px solid ' + border + ';">' + badge + '</strong>',
       '  <span><strong>' + escHtml(u.nama_lengkap || 'Pengguna') + '</strong> (' + escHtml(u.role || '') + ')</span>',
       '  <span>• Tahun: <strong>' + escHtml(ctx.tahun_aktif) + '</strong></span>',
-      (!isTamu ? '  <span>• Kode Surat: <strong>' + escHtml(kop.kode_instansi_surat || '430.9.3.15') + '</strong></span>' : '  <span>• <em>Data internal &amp; kop Puskesmas tidak dimuat (Sandbox)</em></span>'),
+      (!isTamu ? '  <span>• Kode Surat: <strong>' + escHtml(kop.kode_instansi_surat || '430.9.3.15') + '</strong></span>' : '  <span>• <em>Mode Sandbox tanpa data internal</em></span>'),
       '</div>',
-      '<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">',
-      '  <a href="../klasifikasi-surat.html" target="_blank" style="color:' + color + ';font-weight:700;text-decoration:none;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,0.7);border:1px solid rgba(0,0,0,0.12);">📑 Kode Surat</a>',
-      '  <a href="' + escHtml(cfg.portalUrl) + '" style="color:' + color + ';font-weight:700;text-decoration:none;padding:3px 8px;border-radius:6px;background:rgba(255,255,255,0.7);border:1px solid rgba(0,0,0,0.12);">🏠 Portal SSO</a>',
+      '<div id="pkmGenRibbonActions" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">',
+      '  <a href="' + escHtml(cfg.klasUrl) + '" target="_blank" style="color:' + color + ';font-weight:700;text-decoration:none;padding:4px 9px;border-radius:7px;background:rgba(255,255,255,0.75);border:1px solid rgba(0,0,0,0.14);">📑 Kode Surat</a>',
+      '  <a href="' + escHtml(cfg.portalUrl) + '" style="color:' + color + ';font-weight:700;text-decoration:none;padding:4px 9px;border-radius:7px;background:rgba(255,255,255,0.75);border:1px solid rgba(0,0,0,0.14);">🏠 Portal SSO</a>',
       '</div>'
     ].join('');
 
@@ -193,7 +193,7 @@
     if (!document.getElementById('pkmGenPrintHideStyle')) {
       const st = document.createElement('style');
       st.id = 'pkmGenPrintHideStyle';
-      st.textContent = '@media print { #pkmGenEcoRibbon, #pkmStPickerModal { display: none !important; } }';
+      st.textContent = '@media print { #pkmGenEcoRibbon, #pkmStPickerModal, #pkmGaDrawerBackdrop, #pkmGaDrawer { display: none !important; } }';
       document.head.appendChild(st);
     }
   }
@@ -303,10 +303,6 @@
     return out;
   }
 
-  /**
-   * Menyusun paket konteks AI ringkas (~600-900 token) agar hemat kuota Worker AI
-   * sekaligus 100% patuh mode TAMU_SANDBOX (tanpa data internal Puskesmas).
-   */
   function buildCompactAiContext(idKatalog, extraOpts) {
     const o = extraOpts || {};
     const ctx = bridgeState.context || {};
@@ -372,10 +368,6 @@
     return pack;
   }
 
-  /* ==========================================================================
-   * 4. HELPER AUTO-FILL FORM GENERATOR & MODAL PICKER 63 KATALOG SMARTTOOLS
-   * ========================================================================== */
-
   function formatNomorSurat(kodeKlas, noUrut, tahun) {
     const kop = (bridgeState.context && bridgeState.context.kop) || {};
     const fmt = kop.format_nomor_default || '{KODE_KLAS}/{NO_URUT}/{KODE_INSTANSI}/{TAHUN}';
@@ -392,29 +384,23 @@
     if (ctx.mode === 'TAMU_SANDBOX' && !overwriteExisting) return;
     const kop = ctx.kop;
     const mapKeys = {
-      pemda: kop.pemerintah_daerah,
-      dinas: kop.dinas_induk,
-      namaPkm: kop.nama_puskesmas,
-      alamat: kop.alamat_kantor,
-      kecamatanKab: kop.kecamatan_kab,
-      kodePos: kop.kode_pos,
-      telepon: kop.telepon,
-      email: kop.email_resmi,
-      website: kop.website_resmi,
-      kodeSurat: kop.kode_instansi_surat,
-      kepalaJabatan: kop.kepala_jabatan,
-      kepalaNama: kop.kepala_nama,
-      kepalaNip: kop.kepala_nip,
-      kepalaPangkat: kop.kepala_pangkat,
-      kasubagNama: kop.kasubag_tu_nama,
-      kasubagNip: kop.kasubag_tu_nip
+      pemda: kop.pemerintah_daerah, dinas: kop.dinas_induk, namaPkm: kop.nama_puskesmas,
+      alamat: kop.alamat_kantor, kecamatanKab: kop.kecamatan_kab, kodePos: kop.kode_pos,
+      telepon: kop.telepon, email: kop.email_resmi, website: kop.website_resmi,
+      kodeSurat: kop.kode_instansi_surat, kepalaJabatan: kop.kepala_jabatan,
+      kepalaNama: kop.kepala_nama, kepalaNip: kop.kepala_nip, kepalaPangkat: kop.kepala_pangkat,
+      kasubagNama: kop.kasubag_tu_nama, kasubagNip: kop.kasubag_tu_nip
     };
     Object.keys(fieldMap).forEach(function (k) {
       const sel = fieldMap[k];
       const val = mapKeys[k];
       if (!sel || val === undefined || val === null) return;
       const el = typeof sel === 'string' ? document.querySelector(sel) : sel;
-      if (el && (overwriteExisting || !String(el.value || '').trim())) el.value = String(val);
+      if (el && (overwriteExisting || !String(el.value || '').trim())) {
+        el.value = String(val);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     });
   }
 
@@ -497,10 +483,6 @@
     paint();
   }
 
-  /* ==========================================================================
-   * 5. INISIALISASI UTAMA BRIDGE
-   * ========================================================================== */
-
   async function init(options) {
     const cfg = getConfig(options);
     bridgeState.options = cfg;
@@ -512,7 +494,6 @@
       return { authenticated: false, context: null, smarttools: null, klasifikasi: null };
     }
 
-    // 1. Muat Bootstrap Generator (sessionStorage cache 5 menit per user_id)
     let ctxData = null;
     const uid = (sess && sess.user && sess.user.user_id) || 'ANON';
     const ctxKey = CTX_CACHE_PREFIX + uid;
@@ -544,7 +525,6 @@
     bridgeState.context = ctxData;
     mountStatusRibbon(cfg, ctxData);
 
-    // 2. Muat 12 CSV SmartTools & Klasifikasi Surat secara paralel lewat Edge Cache L2 (~100 ms)
     const tasks = [];
     if (cfg.loadSmartTools) {
       tasks.push(
@@ -566,14 +546,13 @@
     bridgeState.initialized = true;
     const out = {
       authenticated: Boolean(ctxData),
+      config: cfg,
       context: bridgeState.context,
       smarttools: bridgeState.smarttoolsIdx,
       klasifikasi: bridgeState.klasifikasi
     };
 
-    try {
-      global.dispatchEvent(new CustomEvent('pkm-generator-ready', { detail: out }));
-    } catch (e) {}
+    try { global.dispatchEvent(new CustomEvent('pkm-generator-ready', { detail: out })); } catch (e) {}
     return out;
   }
 
@@ -584,12 +563,13 @@
         if (k.indexOf(CTX_CACHE_PREFIX) === 0) sessionStorage.removeItem(k);
       });
     } catch (e) {}
-    const cfg = getConfig(bridgeState.options);
-    global.location.href = cfg.portalUrl;
+    global.location.href = getConfig(bridgeState.options).portalUrl;
   }
 
   const api = {
     init: init,
+    getJdihBase: function () { return bridgeState.jdihBase; },
+    getConfig: function () { return bridgeState.options; },
     getContext: function () { return bridgeState.context; },
     getKop: function () { return (bridgeState.context && bridgeState.context.kop) || null; },
     getPegawai: function () { return (bridgeState.context && bridgeState.context.pegawai) || []; },
