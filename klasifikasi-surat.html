@@ -41,9 +41,16 @@
       letter-spacing: 0.3px;
       word-break: break-all;
     }
-    .klas-lvl-1 { background: #f8fafc; font-weight: 800; }
-    .klas-lvl-2 td:nth-child(2) { padding-left: 18px; font-weight: 700; }
-    .klas-lvl-3 td:nth-child(2) { padding-left: 32px; }
+    .klas-lvl-1 { background: #f1f5f9; font-weight: 800; }
+    .klas-lvl-2 { background: #f8fafc; font-weight: 700; }
+    .klas-lvl-2 td:nth-child(2) { padding-left: 16px; }
+    .klas-lvl-3 td:nth-child(2) { padding-left: 28px; font-weight: 600; }
+    .klas-lvl-4 td:nth-child(2) { padding-left: 42px; }
+    .klas-lvl-5 td:nth-child(2) { padding-left: 56px; font-size: 12.5px; }
+    .lvl-tag {
+      display: inline-block; font-size: 10px; font-weight: 800; padding: 1px 6px;
+      border-radius: 999px; margin-left: 4px; background: #e2e8f0; color: #334155;
+    }
     .ai-rec-box {
       background: #fffbeb;
       border: 1.5px solid #fcd34d;
@@ -51,6 +58,12 @@
       padding: 12px 14px;
       margin-top: 12px;
     }
+    .pager-bar {
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px; flex-wrap: wrap; margin-top: 12px; padding-top: 10px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .pager-btns { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   </style>
 </head>
 <body>
@@ -76,7 +89,7 @@
       <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
         <div style="flex:1;min-width:260px;">
           <h1 id="klasMainTitle">Referensi Kode Klasifikasi Nomor Surat (Permendagri)</h1>
-          <p id="klasMainDesc">Panduan resmi kode klasifikasi arsip &amp; tata naskah dinas Puskesmas. Terbuka untuk publik, lintas sektor, serta terhubung langsung ke sistem JDIH dan seluruh Generator Dokumen.</p>
+          <p id="klasMainDesc">Panduan resmi kode klasifikasi arsip &amp; tata naskah dinas Puskesmas hingga Tingkat 5 (digit terakhir). Terbuka untuk publik, lintas sektor, serta terhubung langsung ke sistem JDIH dan seluruh Generator Dokumen.</p>
           <div class="klas-meta-pills" id="klasMetaPills">
             <span class="klas-meta-pill">⏳ Memuat versi regulasi aktif...</span>
           </div>
@@ -101,7 +114,7 @@
       <div class="form-grid-3" style="margin-bottom:10px;">
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label">Kode Klasifikasi</label>
-          <input type="text" id="bldKode" class="input" value="400.7.10" placeholder="400.7.10">
+          <input type="text" id="bldKode" class="input" value="400.7.10.1" placeholder="400.7.10.1">
         </div>
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label">Nomor Urut Agenda</label>
@@ -116,7 +129,7 @@
         </div>
       </div>
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-        <div class="builder-preview" id="bldPreview" style="flex:1;min-width:220px;">400.7.10/001/430.9.3.15/2026</div>
+        <div class="builder-preview" id="bldPreview" style="flex:1;min-width:220px;">400.7.10.1/001/430.9.3.15/2026</div>
         <button type="button" class="btn btn-primary" id="btnCopyFullNumber">📋 Salin Nomor Surat</button>
         <button type="button" class="btn btn-outline" id="btnCopyCodeOnly">📋 Salin Kode Saja</button>
       </div>
@@ -127,7 +140,7 @@
       <div class="card-header">
         <div>
           <h4 class="card-title">🤖 Asisten AI Pencari Kode Klasifikasi Surat</h4>
-          <div class="form-hint">Ketik perihal surat Anda (misal: <em>"SK Tim Pencegahan dan Pengendalian Infeksi"</em> atau <em>"Surat Tugas Posyandu ILP"</em>), AI akan merekomendasikan kode paling tepat dari daftar resmi.</div>
+          <div class="form-hint">Ketik perihal surat Anda (misal: <em>"SK Tim PPI &amp; ICRA"</em> atau <em>"Pergeseran DPA BLUD"</em>), AI akan memilih kode paling rinci dari ribuan kode resmi.</div>
         </div>
       </div>
       <div class="card-body">
@@ -139,25 +152,33 @@
       </div>
     </section>
 
-    <!-- FILTER & TABEL DAFTAR KODE KLASIFIKASI -->
+    <!-- FILTER, PAGINATION & TABEL DAFTAR KODE KLASIFIKASI (SIAP 5.000+ BARIS) -->
     <section class="card">
       <div class="card-header">
         <h4 class="card-title" id="klasTableHeading">📋 Daftar Kode Klasifikasi Aktif</h4>
         <div class="form-hint" id="klasSourceInfo"></div>
       </div>
       <div class="card-body">
-        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:8px;margin-bottom:12px;">
-          <input type="text" id="klasSearchInp" class="input" placeholder="Cari kode (400.7), uraian, atau contoh surat...">
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px;margin-bottom:12px;">
+          <input type="text" id="klasSearchInp" class="input" placeholder="Cari kode (400.7.10.2), uraian, contoh...">
           <select id="klasKatFilter" class="select">
             <option value="ALL">Semua Kategori Urusan</option>
             <option value="SUBSTANTIF">SUBSTANTIF (Pelayanan Kesehatan)</option>
             <option value="FASILITATIF">FASILITATIF (Umum, Hukum, SDM, Keuangan)</option>
           </select>
           <select id="klasLvlFilter" class="select">
-            <option value="ALL">Semua Tingkat Kode</option>
-            <option value="1">Tingkat 1 (Pokok Masalah)</option>
-            <option value="2">Tingkat 2 (Sub Masalah)</option>
-            <option value="3">Tingkat 3+ (Rincian Surat)</option>
+            <option value="ALL">Semua Tingkat (1 s.d. 5)</option>
+            <option value="1">Tingkat 1 (Pokok — 000, 400)</option>
+            <option value="2">Tingkat 2 (Sub Pokok — 400.7)</option>
+            <option value="3">Tingkat 3 (Sub-Sub — 400.7.10)</option>
+            <option value="4">Tingkat 4 (Rincian — 400.7.10.1)</option>
+            <option value="5">Tingkat 5+ (Digit Terakhir)</option>
+          </select>
+          <select id="klasPageSizeSel" class="select">
+            <option value="50">50 baris / halaman</option>
+            <option value="100" selected>100 baris / halaman</option>
+            <option value="250">250 baris / halaman</option>
+            <option value="500">500 baris / halaman</option>
           </select>
         </div>
 
@@ -165,17 +186,28 @@
           <table class="data-table">
             <thead>
               <tr>
-                <th style="width:120px;">Kode</th>
+                <th style="width:145px;">Kode &amp; Tingkat</th>
                 <th>Uraian Klasifikasi</th>
-                <th style="width:125px;">Kategori</th>
+                <th style="width:120px;">Kategori</th>
                 <th>Contoh Penggunaan di Puskesmas</th>
-                <th style="width:155px;">Aksi</th>
+                <th style="width:145px;">Aksi</th>
               </tr>
             </thead>
             <tbody id="klasTbody">
               <tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">⏳ Memuat referensi klasifikasi surat...</td></tr>
             </tbody>
           </table>
+        </div>
+
+        <div class="pager-bar" id="klasPagerBar">
+          <div class="form-hint" id="klasPagerInfo">Menampilkan 0 data</div>
+          <div class="pager-btns">
+            <button type="button" class="btn btn-outline btn-xs" id="btnPgFirst">« Awal</button>
+            <button type="button" class="btn btn-outline btn-xs" id="btnPgPrev">‹ Sebelumnya</button>
+            <span id="klasPgNum" style="font-size:12.5px;font-weight:700;padding:0 6px;">Halaman 1 / 1</span>
+            <button type="button" class="btn btn-outline btn-xs" id="btnPgNext">Berikutnya ›</button>
+            <button type="button" class="btn btn-outline btn-xs" id="btnPgLast">Akhir »</button>
+          </div>
         </div>
       </div>
     </section>
@@ -200,22 +232,24 @@
       const pageState = {
         data: null,
         items: [],
+        filtered: [],
         activeVersiId: '',
-        kopPublik: null
+        kopPublik: null,
+        page: 1,
+        pageSize: 100
       };
 
       function updateNumberPreview() {
-        const kode = (document.getElementById('bldKode').value || '').trim() || '400.7.1';
+        const kode = (document.getElementById('bldKode').value || '').trim() || '400.7.10.1';
         const urut = (document.getElementById('bldUrut').value || '').trim() || '001';
         const inst = (document.getElementById('bldInstansi').value || '').trim() || '430.9.3.15';
         const thn = (document.getElementById('bldTahun').value || '').trim() || String(new Date().getFullYear());
         const fmt = (pageState.kopPublik && pageState.kopPublik.format_nomor_default) || '{KODE_KLAS}/{NO_URUT}/{KODE_INSTANSI}/{TAHUN}';
-        const result = fmt
+        document.getElementById('bldPreview').textContent = fmt
           .replace(/\{KODE_KLAS\}/g, kode)
           .replace(/\{NO_URUT\}/g, urut)
           .replace(/\{KODE_INSTANSI\}/g, inst)
           .replace(/\{TAHUN\}/g, thn);
-        document.getElementById('bldPreview').textContent = result;
       }
 
       async function copyText(str, label) {
@@ -233,93 +267,110 @@
         }
       }
 
-      function paintTable() {
+      function applyFilterAndPaint(resetPage) {
+        if (resetPage) pageState.page = 1;
         const q = (document.getElementById('klasSearchInp').value || '').trim().toLowerCase();
         const kat = document.getElementById('klasKatFilter').value || 'ALL';
         const lvl = document.getElementById('klasLvlFilter').value || 'ALL';
+        pageState.pageSize = Math.max(20, Number(document.getElementById('klasPageSizeSel').value || 100));
 
-        const filtered = pageState.items.filter(function (it) {
+        const terms = q ? q.split(/\s+/).filter(Boolean) : [];
+
+        pageState.filtered = pageState.items.filter(function (it) {
           const kUrusan = String(it.kategori_urusan || '').toUpperCase();
-          const lv = Number(it.level || 3);
+          const lv = Number(it.level || 0) || String(it.kode || '').split('.').length;
           if (kat !== 'ALL' && kUrusan !== kat) return false;
           if (lvl === '1' && lv !== 1) return false;
           if (lvl === '2' && lv !== 2) return false;
-          if (lvl === '3' && lv < 3) return false;
-          if (q) {
-            const hay = [it.kode, it.uraian, it.keterangan_puskesmas, kUrusan].join(' ').toLowerCase();
-            if (hay.indexOf(q) === -1) return false;
+          if (lvl === '3' && lv !== 3) return false;
+          if (lvl === '4' && lv !== 4) return false;
+          if (lvl === '5' && lv < 5) return false;
+          if (terms.length > 0) {
+            const hay = it._hay || (it.kode + ' ' + it.uraian + ' ' + (it.keterangan_puskesmas || '') + ' ' + kUrusan).toLowerCase();
+            for (let i = 0; i < terms.length; i++) {
+              if (hay.indexOf(terms[i]) === -1) return false;
+            }
           }
           return true;
         });
 
-        document.getElementById('klasTableHeading').textContent = '📋 Daftar Kode Klasifikasi (' + filtered.length + ' dari ' + pageState.items.length + ' kode)';
-        const tbody = document.getElementById('klasTbody');
+        renderCurrentPage();
+      }
 
-        if (filtered.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ditemukan kode klasifikasi yang cocok dengan kata kunci pencarian.</td></tr>';
+      function renderCurrentPage() {
+        const total = pageState.filtered.length;
+        const totalPages = Math.max(1, Math.ceil(total / pageState.pageSize));
+        if (pageState.page > totalPages) pageState.page = totalPages;
+        if (pageState.page < 1) pageState.page = 1;
+
+        const startIdx = (pageState.page - 1) * pageState.pageSize;
+        const endIdx = Math.min(total, startIdx + pageState.pageSize);
+        const slice = pageState.filtered.slice(startIdx, endIdx);
+
+        document.getElementById('klasTableHeading').textContent =
+          '📋 Daftar Kode Klasifikasi (' + total.toLocaleString('id-ID') + ' cocok dari ' + pageState.items.length.toLocaleString('id-ID') + ' total kode)';
+
+        document.getElementById('klasPagerInfo').textContent = total > 0
+          ? 'Menampilkan baris ' + (startIdx + 1).toLocaleString('id-ID') + ' – ' + endIdx.toLocaleString('id-ID') + ' dari ' + total.toLocaleString('id-ID') + ' kode'
+          : 'Tidak ada data yang cocok.';
+        document.getElementById('klasPgNum').textContent = 'Halaman ' + pageState.page + ' / ' + totalPages;
+        document.getElementById('btnPgFirst').disabled = pageState.page <= 1;
+        document.getElementById('btnPgPrev').disabled = pageState.page <= 1;
+        document.getElementById('btnPgNext').disabled = pageState.page >= totalPages;
+        document.getElementById('btnPgLast').disabled = pageState.page >= totalPages;
+
+        const tbody = document.getElementById('klasTbody');
+        if (slice.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:var(--text-muted);">Tidak ditemukan kode klasifikasi yang cocok dengan filter pencarian.</td></tr>';
           return;
         }
 
-        tbody.innerHTML = filtered.map(function (it) {
-          const lv = Math.min(3, Math.max(1, Number(it.level || 3)));
+        const htmlParts = new Array(slice.length);
+        for (let i = 0; i < slice.length; i++) {
+          const it = slice[i];
+          const rawLv = Number(it.level || 0) || String(it.kode || '').split('.').length;
+          const lvCls = Math.min(5, Math.max(1, rawLv));
           const isSub = String(it.kategori_urusan || '').toUpperCase() === 'SUBSTANTIF';
-          return '<tr class="klas-lvl-' + lv + '">' +
-            '<td><code style="font-size:13px;font-weight:800;color:#0f4c5c;">' + U.escapeHtml(it.kode) + '</code></td>' +
+          const escKode = U.escapeHtml(it.kode);
+          htmlParts[i] = '<tr class="klas-lvl-' + lvCls + '">' +
+            '<td><code style="font-size:12.5px;font-weight:800;color:#0f4c5c;">' + escKode + '</code><span class="lvl-tag">L' + rawLv + '</span></td>' +
             '<td>' + U.escapeHtml(it.uraian) + '</td>' +
             '<td><span class="badge ' + (isSub ? 'badge-aktif' : 'badge-draf') + '">' + U.escapeHtml(it.kategori_urusan || 'FASILITATIF') + '</span></td>' +
-            '<td style="font-size:12.5px;color:#475569;">' + U.escapeHtml(it.keterangan_puskesmas || '-') + '</td>' +
+            '<td style="font-size:12px;color:#475569;">' + U.escapeHtml(it.keterangan_puskesmas || '-') + '</td>' +
             '<td><div style="display:flex;gap:4px;flex-wrap:wrap;">' +
-            '  <button type="button" class="btn btn-primary btn-xs" data-use-kode="' + U.escapeHtml(it.kode) + '">✅ Pakai</button>' +
-            '  <button type="button" class="btn btn-outline btn-xs" data-copy-kode="' + U.escapeHtml(it.kode) + '">📋 Salin</button>' +
-            '</div></td>' +
-            '</tr>';
-        }).join('');
-
-        tbody.querySelectorAll('button[data-use-kode]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            document.getElementById('bldKode').value = btn.dataset.useKode;
-            updateNumberPreview();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-            U.showToast('Kode ' + btn.dataset.useKode + ' dipasang pada penyusun nomor surat.', 'success');
-          });
-        });
-
-        tbody.querySelectorAll('button[data-copy-kode]').forEach(function (btn) {
-          btn.addEventListener('click', function () {
-            copyText(btn.dataset.copyKode, 'Kode klasifikasi');
-          });
-        });
+            '<button type="button" class="btn btn-primary btn-xs" data-use-kode="' + escKode + '">✅ Pakai</button>' +
+            '<button type="button" class="btn btn-outline btn-xs" data-copy-kode="' + escKode + '">📋 Salin</button>' +
+            '</div></td></tr>';
+        }
+        tbody.innerHTML = htmlParts.join('');
       }
 
       function exportActiveCsv() {
-        if (!pageState.items || pageState.items.length === 0) {
+        const list = pageState.filtered.length > 0 ? pageState.filtered : pageState.items;
+        if (!list || list.length === 0) {
           U.showToast('Belum ada data klasifikasi untuk diekspor.', 'warning');
           return;
         }
         const escCsv = function (v) {
-          const s = String(v === undefined || v === null ? '' : v).replace(/"/g, '""');
-          return '"' + s + '"';
+          return '"' + String(v === undefined || v === null ? '' : v).replace(/"/g, '""') + '"';
         };
         const lines = ['kode;parent_kode;level;uraian;kategori_urusan;keterangan_puskesmas'];
-        pageState.items.forEach(function (it) {
+        for (let i = 0; i < list.length; i++) {
+          const it = list[i];
           lines.push([
-            escCsv(it.kode),
-            escCsv(it.parent_kode || ''),
-            escCsv(it.level || 3),
-            escCsv(it.uraian),
-            escCsv(it.kategori_urusan || ''),
-            escCsv(it.keterangan_puskesmas || '')
+            escCsv(it.kode), escCsv(it.parent_kode || ''), escCsv(it.level || 3),
+            escCsv(it.uraian), escCsv(it.kategori_urusan || ''), escCsv(it.keterangan_puskesmas || '')
           ].join(';'));
-        });
+        }
         const verId = (pageState.data && pageState.data.version && pageState.data.version.versi_id) || 'KLASIFIKASI';
         const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
         const a = document.createElement('a');
         a.href = URL.createObjectURL(blob);
-        a.download = 'Klasifikasi_Nomor_Surat_' + verId + '.csv';
+        a.download = 'Klasifikasi_Nomor_Surat_' + verId + '_' + list.length + 'kode.csv';
         document.body.appendChild(a);
         a.click();
         a.remove();
-        U.showToast('File CSV klasifikasi berhasil diunduh.', 'success');
+        U.showToast('File CSV (' + list.length + ' kode) berhasil diunduh.', 'success');
       }
 
       async function loadKlasifikasi(versiId, forceFresh) {
@@ -332,7 +383,12 @@
 
           const data = await JDIH.API.call('get_public_klasifikasi_surat', payload, { forceFresh: Boolean(forceFresh) });
           pageState.data = data;
-          pageState.items = Array.isArray(data.items) ? data.items : [];
+          const rawItems = Array.isArray(data.items) ? data.items : [];
+          // Pra-komputasi indeks pencarian lowercase sekali saja agar filter 5.000+ baris < 10 ms
+          pageState.items = rawItems.map(function (it) {
+            it._hay = (it.kode + ' ' + it.uraian + ' ' + (it.keterangan_puskesmas || '') + ' ' + (it.kategori_urusan || '')).toLowerCase();
+            return it;
+          });
           pageState.kopPublik = data.kop_publik || null;
           const ver = data.version || {};
           pageState.activeVersiId = ver.versi_id || '';
@@ -349,11 +405,17 @@
             document.getElementById('builderKopHint').textContent = (kop.alamat_kantor || '') + (kop.email_resmi ? ' • ' + kop.email_resmi : '');
           }
 
+          let maxLvl = 1;
+          for (let i = 0; i < pageState.items.length; i++) {
+            const lv = Number(pageState.items[i].level || 1);
+            if (lv > maxLvl) maxLvl = lv;
+          }
+
           document.getElementById('klasMetaPills').innerHTML = [
             '<span class="klas-meta-pill">📜 ' + U.escapeHtml(ver.nomor_peraturan || 'Permendagri 83/2022') + '</span>',
             '<span class="klas-meta-pill">🏷️ Status: ' + U.escapeHtml(ver.status || 'AKTIF') + '</span>',
-            '<span class="klas-meta-pill">🏢 Kode Instansi Aktif: ' + U.escapeHtml(kodeInst) + '</span>',
-            '<span class="klas-meta-pill">📊 Total: ' + pageState.items.length + ' Kode</span>'
+            '<span class="klas-meta-pill">🏢 Kode Instansi: ' + U.escapeHtml(kodeInst) + '</span>',
+            '<span class="klas-meta-pill">📊 Total: ' + pageState.items.length.toLocaleString('id-ID') + ' Kode (s.d. Tingkat ' + maxLvl + ')</span>'
           ].join('');
 
           const verSel = document.getElementById('klasVersionSelect');
@@ -365,7 +427,7 @@
           }).join('');
 
           updateNumberPreview();
-          paintTable();
+          applyFilterAndPaint(true);
         } catch (err) {
           document.getElementById('klasTbody').innerHTML = '<tr><td colspan="5" style="text-align:center;padding:24px;color:#b91c1c;">⛔ ' + U.escapeHtml(err.message) + '</td></tr>';
         }
@@ -374,10 +436,7 @@
       async function handleAiRecommend(e) {
         e.preventDefault();
         const q = (document.getElementById('klasAiQuery').value || '').trim();
-        if (!q) {
-          U.showToast('Ketikkan perihal surat terlebih dahulu.', 'warning');
-          return;
-        }
+        if (!q) { U.showToast('Ketikkan perihal surat terlebih dahulu.', 'warning'); return; }
         const workerUrl = String((JDIH.CONFIG && JDIH.CONFIG.AI_WORKER_URL) || '').trim().replace(/\/+$/, '');
         if (!workerUrl || workerUrl.indexOf('PASTE_URL') !== -1) {
           U.showToast('URL Cloudflare Worker AI belum diatur pada js/config.js.', 'warning');
@@ -386,15 +445,22 @@
 
         const resBox = document.getElementById('klasAiResult');
         resBox.classList.remove('hidden');
-        resBox.innerHTML = '<div class="ai-rec-box">⏳ Asisten AI sedang menganalisis perihal surat terhadap daftar kode ' + U.escapeHtml((pageState.data && pageState.data.version && pageState.data.version.nomor_peraturan) || 'Permendagri') + '...</div>';
+        resBox.innerHTML = '<div class="ai-rec-box">⏳ Asisten AI sedang menyaring kandidat paling rinci dari ' + pageState.items.length.toLocaleString('id-ID') + ' kode resmi...</div>';
 
         const qTokens = q.toLowerCase().split(/\s+/).filter(function (w) { return w.length >= 2; });
-        const scored = pageState.items.map(function (it) {
-          const hay = (it.kode + ' ' + it.uraian + ' ' + (it.keterangan_puskesmas || '')).toLowerCase();
-          let score = Number(it.level || 3) >= 3 ? 2 : 0;
-          qTokens.forEach(function (t) { if (hay.indexOf(t) !== -1) score += 5; });
-          return { it: it, score: score };
-        }).sort(function (a, b) { return b.score - a.score; });
+        const scored = [];
+        for (let i = 0; i < pageState.items.length; i++) {
+          const it = pageState.items[i];
+          const lv = Number(it.level || 3);
+          let score = lv >= 4 ? 3 : (lv === 3 ? 2 : 0);
+          const hay = it._hay || '';
+          let hits = 0;
+          for (let j = 0; j < qTokens.length; j++) {
+            if (hay.indexOf(qTokens[j]) !== -1) { score += 6; hits++; }
+          }
+          if (hits > 0 || scored.length < 45) scored.push({ it: it, score: score });
+        }
+        scored.sort(function (a, b) { return b.score - a.score; });
 
         const candidates = scored.slice(0, 45).map(function (x) {
           return {
@@ -417,9 +483,8 @@
             })
           });
           const json = await resp.json();
-          if (!resp.ok || !json.ok || !json.data) {
-            throw new Error((json && json.message) || 'Asisten AI sedang sibuk.');
-          }
+          if (!resp.ok || !json.ok || !json.data) throw new Error((json && json.message) || 'Asisten AI sedang sibuk.');
+
           const recCodes = Array.isArray(json.data.recommended_doc_ids) ? json.data.recommended_doc_ids : [];
           const recItems = recCodes.map(function (code) {
             return pageState.items.find(function (x) { return String(x.kode) === String(code); });
@@ -462,6 +527,20 @@
           JDIH.Ecosystem.mountAppSwitcher(document.getElementById('klasTopbarActions'));
         }
 
+        // Event delegation tunggal pada tbody (tahan 5.000+ baris tanpa lag)
+        document.getElementById('klasTbody').addEventListener('click', function (e) {
+          const useBtn = e.target.closest('button[data-use-kode]');
+          if (useBtn) {
+            document.getElementById('bldKode').value = useBtn.dataset.useKode;
+            updateNumberPreview();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+            U.showToast('Kode ' + useBtn.dataset.useKode + ' dipasang pada penyusun nomor surat.', 'success');
+            return;
+          }
+          const copyBtn = e.target.closest('button[data-copy-kode]');
+          if (copyBtn) copyText(copyBtn.dataset.copyKode, 'Kode klasifikasi');
+        });
+
         ['bldKode', 'bldUrut', 'bldTahun'].forEach(function (id) {
           document.getElementById(id).addEventListener('input', updateNumberPreview);
         });
@@ -471,9 +550,24 @@
         document.getElementById('btnCopyCodeOnly').addEventListener('click', function () {
           copyText((document.getElementById('bldKode').value || '').trim(), 'Kode klasifikasi');
         });
-        document.getElementById('klasSearchInp').addEventListener('input', paintTable);
-        document.getElementById('klasKatFilter').addEventListener('change', paintTable);
-        document.getElementById('klasLvlFilter').addEventListener('change', paintTable);
+
+        let searchTimer = null;
+        document.getElementById('klasSearchInp').addEventListener('input', function () {
+          clearTimeout(searchTimer);
+          searchTimer = setTimeout(function () { applyFilterAndPaint(true); }, 180);
+        });
+        document.getElementById('klasKatFilter').addEventListener('change', function () { applyFilterAndPaint(true); });
+        document.getElementById('klasLvlFilter').addEventListener('change', function () { applyFilterAndPaint(true); });
+        document.getElementById('klasPageSizeSel').addEventListener('change', function () { applyFilterAndPaint(true); });
+
+        document.getElementById('btnPgFirst').addEventListener('click', function () { pageState.page = 1; renderCurrentPage(); });
+        document.getElementById('btnPgPrev').addEventListener('click', function () { pageState.page--; renderCurrentPage(); });
+        document.getElementById('btnPgNext').addEventListener('click', function () { pageState.page++; renderCurrentPage(); });
+        document.getElementById('btnPgLast').addEventListener('click', function () {
+          pageState.page = Math.max(1, Math.ceil(pageState.filtered.length / pageState.pageSize));
+          renderCurrentPage();
+        });
+
         document.getElementById('btnExportKlasCsv').addEventListener('click', exportActiveCsv);
         document.getElementById('btnReloadKlas').addEventListener('click', function () {
           loadKlasifikasi(pageState.activeVersiId, true);
