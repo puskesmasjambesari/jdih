@@ -1,22 +1,15 @@
 /**
  * ============================================================================
- * FILE: js/sso-bridge.js (Versi Utuh v4.4 — 5 Role x 4 Flag & Kecepatan 4 Lapis)
+ * FILE: js/sso-bridge.js (Versi Utuh v4.5 — 5 Role x 4 Flag + Kinerja & Keuangan)
  * Standar Baku Seluruh Halaman Eksisting & Pengembangan Fitur Berikutnya:
  *   1. Global Style Injection (Stats Horizontal, Form Grid, Upload Modal 3 Kartu,
- *      Pita Highlight Mode Surveyor & Mode Tamu)
- *   2. SSO Same-Origin (PKM_ECOSYSTEM_SESSION) + 5 Role x 4 Flag Granular:
- *      - Role: TAMU, KARYAWAN, SURVEYOR, ADMIN, SUPER_ADMIN
- *      - Flag: flag_verifikator_sdm, flag_brankas_statis,
- *              flag_editor_data_dasar, flag_keuangan_anggaran
- *   3. Pita Highlight Persisten & Auto-Lock Read-Only UI untuk SURVEYOR:
- *      - Membuka seluruh tab Panel Pengelola agar Surveyor bisa menelusuri semua fitur
- *      - Otomatis menonaktifkan seluruh tombol ubah/simpan/hapus/impor/rollover
- *      - Menolak panggilan tulis di sisi klien (lapis ganda dengan Hard-Lock Code.gs)
- *      - Menambahkan Watermark "TELUSUR SURVEYOR" pada pratinjau PDF terkendali
- *   4. Universal L1 Browser SWR Cache + L2 Cloudflare Edge Direct Read:
- *      - /public-data-dasar & /public-klasifikasi-surat (~100 ms tanpa GAS)
- *      - Auto-Invalidation saat aksi tulis + pembersihan total saat Logout (UU PDP)
- *   5. Laci "⊞ Ekosistem" (+ tautan langsung Klasifikasi Nomor Surat Permendagri)
+ *      Pita Highlight Mode Surveyor & Mode Tamu, Pita Sub-Modul Data Dasar)
+ *   2. SSO Same-Origin (PKM_ECOSYSTEM_SESSION) + 5 Role x 4 Flag Granular
+ *   3. Pita Highlight Persisten & Auto-Lock Read-Only UI untuk SURVEYOR
+ *   4. Universal L1 Browser SWR Cache + L2 Edge Direct Read + Auto-Invalidation
+ *      (termasuk domain kinerja & keuangan v4.5)
+ *   5. Helper OCR Hibrida (callHybridOcrKinerja, callHybridOcrKeuangan,
+ *      callVisionOcrAbsensi) + Laci "⊞ Ekosistem" + Viewer PDF Privat WM+QR
  * ============================================================================
  */
 
@@ -36,7 +29,7 @@
   const L1_MAX_ITEM_CHARS = 420000;
 
   /* ==========================================================================
-   * 0. INJEKSI CSS GLOBAL v4.4
+   * 0. INJEKSI CSS GLOBAL v4.5
    * ========================================================================== */
   (function injectV4GlobalStyles() {
     if (document.getElementById('jdihV4GlobalStyles')) return;
@@ -72,6 +65,7 @@
       '.gov-role-banner.is-surveyor { background: linear-gradient(90deg, #fef3c7 0%, #fde68a 50%, #fef3c7 100%); color: #78350f; border-bottom-color: #d97706; }',
       '.gov-role-banner.is-tamu { background: linear-gradient(90deg, #e0f2fe 0%, #bae6fd 100%); color: #0c4a6e; border-bottom-color: #0284c7; }',
       '.surveyor-locked-btn { opacity: 0.45 !important; pointer-events: none !important; filter: grayscale(60%); cursor: not-allowed !important; }',
+      '.dd-submod-strip { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 14px; margin: 0 0 14px 0; background: linear-gradient(90deg, #f0f9ff 0%, #f0fdf4 100%); border: 1.5px solid #bae6fd; border-radius: 12px; }',
       '@media (max-width: 820px) { .upload-grid { grid-template-columns: 1fr; } }',
       '@media (max-width: 720px) { .stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .form-grid-2, .form-grid-3 { grid-template-columns: 1fr; } }'
     ].join('\n');
@@ -108,7 +102,7 @@
         user: user || (prev ? prev.user : null),
         expires_at: expiresInSec ? (Date.now() + ttlMs) : (prev ? prev.expires_at : (Date.now() + ttlMs)),
         updated_at: Date.now(),
-        origin: 'JDIH_PUSKESMAS_V44'
+        origin: 'JDIH_PUSKESMAS_V45'
       };
       localStorage.setItem(SSO_KEY, JSON.stringify(payload));
     } catch (e) {}
@@ -119,7 +113,7 @@
   }
 
   /* ==========================================================================
-   * 2. MESIN UNIVERSAL L1 BROWSER SWR CACHE & L2 EDGE DIRECT READ (v4.4)
+   * 2. MESIN UNIVERSAL L1 BROWSER SWR CACHE & L2 EDGE DIRECT READ (v4.5)
    * ========================================================================== */
 
   const inFlightRevalidations = new Set();
@@ -240,11 +234,21 @@
       return;
     }
 
-    const yr = (payload && (payload.tahun || payload.tahun_dokumen)) || (JDIH.State && JDIH.State.activeYear) || '';
+    const yr = (payload && (payload.tahun || payload.tahun_dokumen || payload.tahun_data || payload.tahun_anggaran)) || (JDIH.State && JDIH.State.activeYear) || '';
 
     if (act === 'rollover_kop_instansi' || act === 'rollover_klasifikasi_surat') {
       clearL1Caches(null);
       purgeWorkerEdgeCacheSilent(yr, 'all');
+      return;
+    }
+
+    if (act.indexOf('kinerja') !== -1) {
+      clearL1Caches(/::(list_kinerja_hierarki|get_data_dasar|get_ecosystem_context)::/i);
+      return;
+    }
+
+    if (act.indexOf('keuangan') !== -1) {
+      clearL1Caches(/::(list_keuangan_bundle|get_keuangan_doc_detail)::/i);
       return;
     }
 
@@ -286,15 +290,9 @@
     try {
       const resp = await fetch(url, { method: 'GET', signal: controller.signal });
       const json = await resp.json();
-      if (resp.ok && json && json.ok && json.data && Array.isArray(json.data.identitas_list)) {
-        return json.data;
-      }
+      if (resp.ok && json && json.ok && json.data && Array.isArray(json.data.identitas_list)) return json.data;
       return null;
-    } catch (e) {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
+    } catch (e) { return null; } finally { clearTimeout(timer); }
   }
 
   async function fetchPublicKlasifikasiEdge(forceFresh) {
@@ -306,33 +304,23 @@
     try {
       const resp = await fetch(url, { method: 'GET', signal: controller.signal });
       const json = await resp.json();
-      if (resp.ok && json && json.ok && json.data && Array.isArray(json.data.items)) {
-        return json.data;
-      }
+      if (resp.ok && json && json.ok && json.data && Array.isArray(json.data.items)) return json.data;
       return null;
-    } catch (e) {
-      return null;
-    } finally {
-      clearTimeout(timer);
-    }
+    } catch (e) { return null; } finally { clearTimeout(timer); }
   }
 
   async function callSWR(action, payload, opts) {
     const o = opts || {};
     const key = buildL1Key(action, payload);
     const hit = !o.forceFresh ? readL1Cache(key, o.ttlMs || L1_TTL_MS) : null;
-    if (hit && typeof o.onData === 'function') {
-      o.onData(hit.data, true);
-    }
+    if (hit && typeof o.onData === 'function') o.onData(hit.data, true);
     const fresh = await JDIH.API.call(action, payload, { forceFresh: true, timeoutMs: o.timeoutMs });
-    if (typeof o.onData === 'function') {
-      o.onData(fresh, false);
-    }
+    if (typeof o.onData === 'function') o.onData(fresh, false);
     return fresh;
   }
 
   /* ==========================================================================
-   * 3. PATCH NON-DESTRUKTIF PADA JDIH.Auth (5 ROLE x 4 FLAG GRANULAR) & JDIH.API
+   * 3. PATCH NON-DESTRUKTIF PADA JDIH.Auth & JDIH.API
    * ========================================================================== */
 
   if (JDIH.Auth && !JDIH.Auth._v4SsoPatched) {
@@ -352,9 +340,7 @@
     JDIH.Auth.getUser = function () {
       const u = typeof origGetUser === 'function' ? origGetUser() : null;
       const sso = readSsoSession();
-      if (u && sso && sso.user && u.user_id === sso.user.user_id) {
-        return Object.assign({}, sso.user, u);
-      }
+      if (u && sso && sso.user && u.user_id === sso.user.user_id) return Object.assign({}, sso.user, u);
       return u || (sso ? sso.user : null);
     };
 
@@ -363,6 +349,7 @@
       const tok = JDIH.Auth.getToken();
       if (tok && user) writeSsoSession(tok, user, null);
       mountGovernanceRoleBannerAndLocks();
+      mountDataDasarSubmoduleStrip();
     };
 
     JDIH.Auth.clearLocalSession = function () {
@@ -386,7 +373,6 @@
     JDIH.Auth.isSurveyor = function () { return JDIH.Auth.getRole() === 'SURVEYOR'; };
     JDIH.Auth.isStrictSuperAdmin = function () { return JDIH.Auth.getRole() === 'SUPER_ADMIN'; };
 
-    // SURVEYOR dibuka visibilitas seluruh tab di admin.html (100% dikunci Read-Only oleh Guard Frontend & Backend)
     JDIH.Auth.isSuperAdmin = function () {
       const r = JDIH.Auth.getRole();
       return r === 'SUPER_ADMIN' || r === 'SURVEYOR';
@@ -427,6 +413,22 @@
       if (r === 'TAMU') return false;
       return String(u.flag_keuangan_anggaran || 'TIDAK').toUpperCase() === 'YA';
     };
+    JDIH.Auth.canWriteKeuangan = function () {
+      const u = JDIH.Auth.getUser();
+      if (!u) return false;
+      const r = String(u.role || '').toUpperCase();
+      if (r === 'SUPER_ADMIN') return true;
+      if (r === 'TAMU' || r === 'SURVEYOR') return false;
+      return String(u.flag_keuangan_anggaran || 'TIDAK').toUpperCase() === 'YA';
+    };
+    JDIH.Auth.canWriteKinerja = function () {
+      const u = JDIH.Auth.getUser();
+      if (!u) return false;
+      const r = String(u.role || '').toUpperCase();
+      if (r === 'SUPER_ADMIN') return true;
+      if (r === 'TAMU' || r === 'SURVEYOR') return false;
+      return String(u.flag_editor_data_dasar || 'TIDAK').toUpperCase() === 'YA';
+    };
     JDIH.Auth.canOpenAdminPanel = function () {
       if (JDIH.Auth.isTamu()) return false;
       return (
@@ -444,8 +446,9 @@
   const RETRYABLE_COLDSTART_ACTIONS = new Set([
     'quick_change_status', 'init_workspace', 'bootstrap', 'list_documents',
     'get_document_detail', 'stream_file', 'stream_hr_file', 'stream_vault_document',
-    'stream_aset_file', 'stream_cuti_file', 'stream_absensi_file',
-    'get_data_dasar', 'list_users', 'get_system_health', 'get_audit_logs',
+    'stream_aset_file', 'stream_cuti_file', 'stream_absensi_file', 'stream_keuangan_pdf',
+    'get_data_dasar', 'list_kinerja_hierarki', 'list_keuangan_bundle', 'get_keuangan_doc_detail',
+    'list_users', 'get_system_health', 'get_audit_logs',
     'list_hr_files', 'list_hr_profiles', 'list_vault_documents',
     'list_absensi_files', 'get_absensi_rekap', 'list_cuti', 'list_aset_pegawai',
     'get_read_compliance_matrix', 'list_org_structures', 'get_org_structure_admin',
@@ -467,7 +470,6 @@
     async function executeWithRetry(action, payload, options) {
       let attempt = 0;
       const canRetry = RETRYABLE_COLDSTART_ACTIONS.has(String(action || ''));
-
       while (true) {
         try {
           return await origCall(action, payload, options);
@@ -488,7 +490,6 @@
       const act = String(action || '');
       const opts = options || {};
 
-      // Guard Sisi Klien untuk Role SURVEYOR (lapis ganda dengan Hard-Lock Backend)
       if (JDIH.Auth && JDIH.Auth.isSurveyor && JDIH.Auth.isSurveyor() && !isReadOnlyAllowedForSurveyor(act)) {
         throw new Error('MODE TELUSUR SURVEYOR (READ-ONLY): Aksi ubah/simpan/hapus dinonaktifkan sesuai wewenang Surveyor.');
       }
@@ -498,7 +499,6 @@
       const l1Key = cacheable ? buildL1Key(act, payload) : '';
       const ttl = act === 'me' ? L1_ME_TTL_MS : L1_TTL_MS;
 
-      // 1. Cek Lapis 1 (Browser SWR Cache ~0 ms)
       if (cacheable && !forceFresh) {
         const hit = readL1Cache(l1Key, ttl);
         if (hit) {
@@ -523,7 +523,6 @@
         }
       }
 
-      // 2. Jalur Cepat Lapis 2 (Cloudflare Edge + Drive Public JSON ~100 ms tanpa GAS)
       const isPublicDataDasar = act === 'get_data_dasar' && (!JDIH.Auth.getToken() || (payload && payload.public_only));
       if (isPublicDataDasar) {
         const edgeData = await fetchPublicDataDasarEdge(forceFresh);
@@ -542,7 +541,6 @@
         }
       }
 
-      // 3. Jalur Standar GAS (Lapis 3A -> Lapis 3B -> Lapis 4)
       const res = await executeWithRetry(act, payload, opts);
 
       if (act === 'login' && res && res.token) {
@@ -565,7 +563,7 @@
   }
 
   /* ==========================================================================
-   * 4. PITA HIGHLIGHT & AUTO-LOCK UI READ-ONLY UNTUK ROLE SURVEYOR / TAMU
+   * 4. PITA HIGHLIGHT & AUTO-LOCK UI READ-ONLY + PITA SUB-MODUL DATA DASAR
    * ========================================================================== */
 
   let surveyorObserver = null;
@@ -576,16 +574,11 @@
     const id = String(el.id || '').toLowerCase();
     const cls = String(el.className || '').toLowerCase();
     const txt = String(el.textContent || '').trim().toLowerCase();
-
-    if (/logout|keluar|close|cancel|batal|tutup|zoom|print|cetak|export|ekspor|unduh|download|reload|segarkan|refresh|copy|salin|search|cari|filter|expand|collapse|buka semua|tutup semua|auditglobal|auditdoc|ai/.test(id + ' ' + txt)) {
+    if (/logout|keluar|close|cancel|batal|tutup|zoom|print|cetak|export|ekspor|unduh|download|reload|segarkan|refresh|copy|salin|search|cari|filter|expand|collapse|buka semua|tutup semua|auditglobal|auditdoc|ai|detail|lihat|rincian|pdf/.test(id + ' ' + txt)) {
       return true;
     }
-    if (cls.indexOf('tab-btn') !== -1 || cls.indexOf('modal-close') !== -1 || el.hasAttribute('data-tab') || el.hasAttribute('data-subtab')) {
-      return true;
-    }
-    if (el.hasAttribute('data-tr-view') || el.hasAttribute('data-tr-det') || el.hasAttribute('data-dd-print-sec')) {
-      return true;
-    }
+    if (cls.indexOf('tab-btn') !== -1 || cls.indexOf('modal-close') !== -1 || el.hasAttribute('data-tab') || el.hasAttribute('data-subtab')) return true;
+    if (el.hasAttribute('data-tr-view') || el.hasAttribute('data-tr-det') || el.hasAttribute('data-dd-print-sec')) return true;
     return false;
   }
 
@@ -593,18 +586,12 @@
     if (!el || isSafeReadOnlyControl(el)) return false;
     const tag = el.tagName;
     if (tag !== 'BUTTON' && !(tag === 'INPUT' && el.type === 'submit')) return false;
-
     const id = String(el.id || '').toLowerCase();
     const txt = String(el.textContent || el.value || '').trim().toLowerCase();
     const attrs = Array.from(el.attributes || []).map(function (a) { return a.name + '=' + a.value; }).join(' ').toLowerCase();
-
     if (el.type === 'submit') return true;
-    if (/(tambah|edit|hapus|simpan|verifikasi|reset sandi|rollover|impor|nonaktifkan|aktifkan|bangun ulang|bersihkan cache|uji kirim|tes akses|unggah|buat |tarik|alihkan|revisi|sinkron|kunci|pulihkan|konfirmasi baca|kirim)/.test(txt)) {
-      return true;
-    }
-    if (/(add|edit|del|delete|save|create|update|import|rollover|rebuild|clear|test|upload|verify|remap|lock|restore|uact|dd-add|dd-edit|dd-del|org-edit|org-del|ref-edit|ref-tog|tr-upload)/.test(id + ' ' + attrs)) {
-      return true;
-    }
+    if (/(tambah|edit|hapus|simpan|verifikasi|reset sandi|rollover|impor|nonaktifkan|aktifkan|bangun ulang|bersihkan cache|uji kirim|tes akses|unggah|buat |tarik|alihkan|revisi|sinkron|kunci|pulihkan|konfirmasi baca|kirim|ocr|perbaiki)/.test(txt)) return true;
+    if (/(add|edit|del|delete|save|create|update|import|rollover|rebuild|clear|test|upload|verify|remap|lock|restore|uact|dd-add|dd-edit|dd-del|org-edit|org-del|ref-edit|ref-tog|tr-upload|ocr)/.test(id + ' ' + attrs)) return true;
     return false;
   }
 
@@ -619,6 +606,28 @@
     });
   }
 
+  function mountDataDasarSubmoduleStrip() {
+    const pathLower = String(global.location.pathname || '').toLowerCase();
+    if (pathLower.indexOf('data-dasar.html') === -1) return;
+    if (document.getElementById('ddSubmoduleNavStrip')) return;
+    const mainEl = document.querySelector('main');
+    if (!mainEl) return;
+
+    const canKeu = JDIH.Auth && JDIH.Auth.hasKeuanganAnggaran && JDIH.Auth.hasKeuanganAnggaran();
+    const strip = document.createElement('div');
+    strip.id = 'ddSubmoduleNavStrip';
+    strip.className = 'dd-submod-strip';
+    strip.innerHTML = [
+      '<strong style="color:#0f4c5c;font-size:13px;">🏥 Sub-Modul Data Dasar v4.5:</strong>',
+      '<a href="./data-dasar.html" class="btn btn-primary btn-xs">📋 Profil, Wilayah, Layanan &amp; Sarpras</a>',
+      '<a href="./kinerja-keuangan.html?tab=kinerja" class="btn btn-outline btn-xs">📊 Penilaian Kinerja (PKP, SPM, INM, IMPP, IMPEL, IKM + OCR)</a>',
+      (canKeu
+        ? '<a href="./kinerja-keuangan.html?tab=keuangan" class="btn btn-accent btn-xs">💰 Keuangan &amp; Anggaran (DPA, Pergeseran, PAK, LRA + OCR)</a>'
+        : '')
+    ].join('');
+    mainEl.insertBefore(strip, mainEl.firstChild);
+  }
+
   function mountGovernanceRoleBannerAndLocks() {
     if (!document.body || !JDIH.Auth || !JDIH.Auth.isLoggedIn || !JDIH.Auth.isLoggedIn()) return;
     const isSurv = JDIH.Auth.isSurveyor && JDIH.Auth.isSurveyor();
@@ -627,7 +636,6 @@
 
     const old = document.getElementById('govRoleHighlightBanner');
     if (old) old.remove();
-
     if (!isSurv && !isTamu) return;
 
     const expInfo = u.berlaku_sd ? ' • Masa berlaku akun s.d. <strong>' + JDIH.Utils.escapeHtml(u.berlaku_sd) + '</strong>' : '';
@@ -638,18 +646,17 @@
     if (isSurv) {
       banner.innerHTML =
         '<div>🔎 <strong>MODE TELUSUR SURVEYOR (READ-ONLY)</strong> — Anda masuk sebagai <strong>' + JDIH.Utils.escapeHtml(u.nama_lengkap || 'Surveyor') + '</strong>' + expInfo +
-        '. Seluruh menu tata kelola &amp; pengelola ditampilkan agar Anda dapat meninjau fitur aplikasi secara utuh; seluruh fungsi ubah/simpan/hapus dinonaktifkan, serta dokumen berklasifikasi <strong>Rahasia/Sangat Rahasia</strong> dan data pribadi sensitif (UU PDP) disembunyikan.</div>' +
+        '. Seluruh menu tata kelola ditampilkan untuk telusur akreditasi; seluruh fungsi ubah/simpan/hapus dinonaktifkan, serta dokumen <strong>Rahasia/Sangat Rahasia</strong> dan data pribadi sensitif (UU PDP) disembunyikan.</div>' +
         '<span class="badge badge-warning" style="white-space:nowrap;">👁️ Hanya Lihat (Telusur)</span>';
     } else {
       banner.innerHTML =
         '<div>👤 <strong>MODE AKUN TAMU (SANDBOX)</strong> — Anda masuk sebagai <strong>' + JDIH.Utils.escapeHtml(u.nama_lengkap || 'Tamu') + '</strong>' + expInfo +
-        '. Akses data internal Puskesmas (pegawai, KTP, NIP, kop surat instansi &amp; dokumen internal) dikunci sesuai UU PDP; Anda dapat menggunakan katalog publik, referensi klasifikasi surat, serta Generator dalam mode generik.</div>' +
+        '. Akses data internal Puskesmas (pegawai, KTP, NIP, kop surat, kinerja &amp; keuangan internal) dikunci sesuai UU PDP; Anda dapat menggunakan katalog publik, referensi klasifikasi surat, serta Generator dalam mode generik.</div>' +
         '<span class="badge badge-draf" style="white-space:nowrap;">🛡️ Mode Tamu</span>';
     }
 
     document.body.insertBefore(banner, document.body.firstChild);
 
-    // Peringatan khusus bila TAMU atau SURVEYOR membuka halaman kepegawaian pribadi
     const pathLower = String(global.location.pathname || '').toLowerCase();
     if (pathLower.indexOf('kepegawaian.html') !== -1) {
       const mainEl = document.querySelector('main');
@@ -659,7 +666,7 @@
         notice.className = 'detect-status detect-dup';
         notice.style.margin = '16px';
         notice.innerHTML = isSurv
-          ? '🔎 <strong>Info Mode Surveyor:</strong> Halaman <em>Kepegawaian Saya</em> khusus untuk unggah berkas pribadi masing-masing karyawan. Untuk menelusuri kepatuhan DUK, Kompetensi, Absensi, Cuti &amp; Aset Puskesmas secara read-only, silakan buka <strong><a href="./admin.html">Panel Pengelola → Tab SDM</a></strong>.'
+          ? '🔎 <strong>Info Mode Surveyor:</strong> Halaman <em>Kepegawaian Saya</em> khusus untuk unggah berkas pribadi karyawan. Untuk menelusuri DUK, Kompetensi, Absensi, Cuti &amp; Aset Puskesmas, silakan buka <strong><a href="./admin.html">Panel Pengelola → Tab SDM</a></strong>.'
           : '⛔ <strong>Akses Dibatasi (Role Tamu):</strong> Ruang berkas kepegawaian internal hanya tersedia untuk karyawan UPTD Puskesmas Jambesari.';
         mainEl.prepend(notice);
       }
@@ -678,23 +685,26 @@
           if (/search|ai|filter|klasai/.test(formId)) return;
           e.preventDefault();
           e.stopPropagation();
-          if (JDIH.Utils && JDIH.Utils.showToast) {
-            JDIH.Utils.showToast('Mode Telusur Surveyor: Aksi simpan/ubah dinonaktifkan.', 'warning');
-          }
+          if (JDIH.Utils && JDIH.Utils.showToast) JDIH.Utils.showToast('Mode Telusur Surveyor: Aksi simpan/ubah dinonaktifkan.', 'warning');
         }, true);
         document._surveyorSubmitBlocked = true;
       }
     }
   }
 
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', mountGovernanceRoleBannerAndLocks);
-  } else {
+  function onReadyBootstrap() {
     mountGovernanceRoleBannerAndLocks();
+    mountDataDasarSubmoduleStrip();
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', onReadyBootstrap);
+  } else {
+    onReadyBootstrap();
   }
 
   /* ==========================================================================
-   * 5. LACI NAVIGASI "⊞ EKOSISTEM" (TERMASUK KLASIFIKASI NOMOR SURAT)
+   * 5. LACI NAVIGASI "⊞ EKOSISTEM" (TERMASUK KLASIFIKASI, KINERJA & KEUANGAN)
    * ========================================================================== */
 
   function getEcosystemApps() {
@@ -703,9 +713,7 @@
       .filter(function (a) {
         return String(a.aktif || 'YA').toUpperCase() === 'YA' && /^https?:\/\//i.test(String(a.keterangan || '').trim());
       })
-      .map(function (a) {
-        return { kode: a.kode, nama: a.nilai, url: String(a.keterangan).trim() };
-      });
+      .map(function (a) { return { kode: a.kode, nama: a.nilai, url: String(a.keterangan).trim() }; });
 
     if (active.length > 0) return active;
     return [
@@ -733,7 +741,7 @@
       drawer = document.createElement('div');
       drawer.id = 'ecoAppDrawerGlobal';
       drawer.className = 'hidden';
-      drawer.style.cssText = 'position:fixed;width:300px;max-width:calc(100vw - 20px);max-height:75vh;overflow-y:auto;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 14px 32px rgba(15,23,42,0.22);z-index:2500;padding:10px;';
+      drawer.style.cssText = 'position:fixed;width:310px;max-width:calc(100vw - 20px);max-height:78vh;overflow-y:auto;background:#ffffff;color:#0f172a;border:1px solid #cbd5e1;border-radius:12px;box-shadow:0 14px 32px rgba(15,23,42,0.22);z-index:2500;padding:10px;';
       document.body.appendChild(drawer);
     }
 
@@ -741,6 +749,9 @@
 
     function positionAndOpen() {
       const apps = getEcosystemApps();
+      const canKeu = JDIH.Auth && JDIH.Auth.hasKeuanganAnggaran && JDIH.Auth.hasKeuanganAnggaran();
+      const isTamu = JDIH.Auth && JDIH.Auth.isTamu && JDIH.Auth.isTamu();
+
       drawer.innerHTML = [
         '<div style="font-size:12px;font-weight:800;color:#0f4c5c;padding:2px 6px 8px 6px;border-bottom:1px solid #e2e8f0;margin-bottom:7px;display:flex;justify-content:space-between;align-items:center;">',
         '  <span>⊞ Ekosistem Digital (1 Akun SSO)</span>',
@@ -749,18 +760,22 @@
         '<div style="display:flex;flex-direction:column;gap:5px;">',
         '  <a href="./klasifikasi-surat.html" style="display:block;padding:8px 10px;border-radius:8px;text-decoration:none;color:#0f172a;font-size:12.5px;font-weight:700;background:#eff6ff;border:1px solid #bfdbfe;">📑 Klasifikasi Nomor Surat (Permendagri)</a>',
         '  <a href="./data-dasar.html" style="display:block;padding:8px 10px;border-radius:8px;text-decoration:none;color:#0f172a;font-size:12.5px;font-weight:700;background:#f0fdf4;border:1px solid #bbf7d0;">🏥 Data Dasar &amp; Profil Puskesmas</a>',
+        (!isTamu
+          ? '  <a href="./kinerja-keuangan.html?tab=kinerja" style="display:block;padding:8px 10px;border-radius:8px;text-decoration:none;color:#0f172a;font-size:12.5px;font-weight:700;background:#f0f9ff;border:1px solid #bae6fd;">📊 Data Kinerja (PKP, SPM, INM, IMPP, IMPEL, IKM)</a>'
+          : ''),
+        (canKeu
+          ? '  <a href="./kinerja-keuangan.html?tab=keuangan" style="display:block;padding:8px 10px;border-radius:8px;text-decoration:none;color:#78350f;font-size:12.5px;font-weight:700;background:#fffbeb;border:1px solid #fcd34d;">💰 Keuangan &amp; Anggaran (DPA, Pergeseran, LRA)</a>'
+          : ''),
         apps.map(function (a) {
           return '<a href="' + U.escapeHtml(a.url) + '" target="_blank" rel="noopener noreferrer" style="display:block;padding:8px 10px;border-radius:8px;text-decoration:none;color:#334155;font-size:12.5px;font-weight:600;background:#f8fafc;border:1px solid #e2e8f0;">🔗 ' + U.escapeHtml(a.nama) + '</a>';
         }).join(''),
         '</div>'
       ].join('');
 
-      drawer.querySelector('#ecoDrawerCloseX').addEventListener('click', function () {
-        drawer.classList.add('hidden');
-      });
+      drawer.querySelector('#ecoDrawerCloseX').addEventListener('click', function () { drawer.classList.add('hidden'); });
 
       const rect = btn.getBoundingClientRect();
-      const drawerW = Math.min(300, window.innerWidth - 20);
+      const drawerW = Math.min(310, window.innerWidth - 20);
       const topPos = Math.min(window.innerHeight - 120, rect.bottom + 8);
       const leftPos = Math.max(10, Math.min(rect.left, window.innerWidth - drawerW - 10));
 
@@ -775,13 +790,9 @@
       if (drawer.classList.contains('hidden')) positionAndOpen();
       else drawer.classList.add('hidden');
     });
-
     document.addEventListener('click', function (e) {
-      if (!wrap.contains(e.target) && !drawer.contains(e.target)) {
-        drawer.classList.add('hidden');
-      }
+      if (!wrap.contains(e.target) && !drawer.contains(e.target)) drawer.classList.add('hidden');
     });
-
     window.addEventListener('resize', function () {
       if (!drawer.classList.contains('hidden')) positionAndOpen();
     });
@@ -817,7 +828,6 @@
         img.src = url;
       });
     };
-
     const primary = JDIH.Utils.buildQrImageUrl(verifyUrl);
     return tryOne(primary).then(function (img1) {
       return img1 || tryOne('https://quickchart.io/qr?size=200&margin=1&text=' + encodeURIComponent(verifyUrl));
@@ -833,7 +843,7 @@
     const actorStr = user ? (user.nama_lengkap + ' (' + user.username_nip + ')') : 'Internal';
     const stFile = String((meta && meta.status_file) || 'AKTIF').toUpperCase();
     const stVerif = String((meta && meta.status_verifikasi) || '').toUpperCase();
-    const labelKat = String((meta && meta.label_kategori) || 'DOKUMEN STATIS').toUpperCase();
+    const labelKat = String((meta && meta.label_kategori) || 'DOKUMEN TERKENDALI').toUpperCase();
 
     let diagText = '';
     if (stFile === 'INAKTIF') diagText = 'ARSIP INAKTIF — TIDAK BERLAKU';
@@ -1088,14 +1098,17 @@
     }
   }
 
-  async function callVisionOcrAbsensi(payload) {
+  /* ==========================================================================
+   * 7. HELPER WORKER OCR HIBRIDA (ABSENSI, KINERJA & KEUANGAN v4.5)
+   * ========================================================================== */
+
+  async function callWorkerPostJson(endpointPath, payload, timeoutMs) {
     const base = getWorkerBaseUrl();
     if (!base) throw new Error('URL Cloudflare Worker belum diisi pada js/config.js.');
-
     const controller = new AbortController();
-    const timer = setTimeout(function () { controller.abort(); }, 85000);
+    const timer = setTimeout(function () { controller.abort(); }, timeoutMs || 85000);
     try {
-      const resp = await fetch(base + '/ocr-absensi-vision', {
+      const resp = await fetch(base + endpointPath, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -1103,15 +1116,27 @@
       });
       const json = await resp.json();
       if (!resp.ok || !json.ok) {
-        throw new Error((json && json.message) || ('Vision OCR gagal (HTTP ' + resp.status + ')'));
+        throw new Error((json && json.message) || ('Permintaan Worker gagal (HTTP ' + resp.status + ')'));
       }
       return json;
     } catch (err) {
-      if (err.name === 'AbortError') throw new Error('Waktu tunggu Vision OCR habis (>85 detik).');
+      if (err.name === 'AbortError') throw new Error('Waktu tunggu Worker habis (>' + Math.round((timeoutMs || 85000) / 1000) + ' detik).');
       throw err;
     } finally {
       clearTimeout(timer);
     }
+  }
+
+  function callVisionOcrAbsensi(payload) {
+    return callWorkerPostJson('/ocr-absensi-vision', payload, 85000);
+  }
+
+  function callHybridOcrKinerja(payload) {
+    return callWorkerPostJson('/ocr-kinerja', payload, 85000);
+  }
+
+  function callHybridOcrKeuangan(payload) {
+    return callWorkerPostJson('/ocr-keuangan', payload, 85000);
   }
 
   JDIH.Ecosystem = {
@@ -1123,11 +1148,14 @@
     openPrivatePdfViewer: openPrivatePdfViewer,
     downloadOriginalPdf: downloadOriginalPdf,
     callVisionOcrAbsensi: callVisionOcrAbsensi,
+    callHybridOcrKinerja: callHybridOcrKinerja,
+    callHybridOcrKeuangan: callHybridOcrKeuangan,
     callSWR: callSWR,
     clearL1Caches: clearL1Caches,
     fetchPublicDataDasarEdge: fetchPublicDataDasarEdge,
     fetchPublicKlasifikasiEdge: fetchPublicKlasifikasiEdge,
     purgeWorkerEdgeCacheSilent: purgeWorkerEdgeCacheSilent,
-    mountGovernanceRoleBannerAndLocks: mountGovernanceRoleBannerAndLocks
+    mountGovernanceRoleBannerAndLocks: mountGovernanceRoleBannerAndLocks,
+    mountDataDasarSubmoduleStrip: mountDataDasarSubmoduleStrip
   };
 })(window);
