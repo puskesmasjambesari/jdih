@@ -1,15 +1,16 @@
 /**
  * ============================================================================
- * FILE: js/admin-super.js (Versi Utuh v4.6 — 5 Role x 4 Flag + Rollover + 12 SmartTools)
+ * FILE: js/admin-super.js (Versi Utuh v4.6.4 — 13 Slot SmartTools + Rollover)
  *   1. Manajemen Pengguna: 5 Role x 4 Flag Granular + berlaku_sd + Asset Clearance
  *   2. Struktur Organisasi: list_org_structures, get_org_structure_admin, CRUD
  *   3. Referensi Master: list_referensi, upsert_referensi
  *   4. Audit Log: get_audit_logs (Global & Dokumen per Tahun)
- *   5. Pengaturan & Pusat Rollover v4.6:
+ *   5. Pengaturan & Pusat Rollover v4.6.4:
  *      - Kop Surat, Alamat, Email/Web, Kode 430.9.3.15 & Pejabat Default
+ *      - Pusat 13 File CSV SmartTools (Slot #01-#12 Relasional + Slot #13 Matriks
+ *        Dokumen Akreditasi ILP x SDCA-PDCA, Multi-File Auto-Deteksi + Auto-Unwrap)
  *      - Klasifikasi Nomor Surat Permendagri (Chunked 800 baris, siap 5.000+ kode)
- *      - Pusat 12 File CSV SmartTools (Multi-File Auto-Deteksi Slot 1-12 + RFC-4180 CSV)
- *      - Notifikasi Proaktif, Rebuild 7 Snapshot JSON v4.6 & Multi-Drive Shards
+ *      - Notifikasi Proaktif, Rebuild 7 Snapshot JSON & Multi-Drive Shards
  * ============================================================================
  */
 
@@ -30,7 +31,8 @@
     { slot: 9, id: 'ST_09', file: 'b2-bab2-ukm-ckg.csv', title: 'Bab II — UKM & CKG', kat: 'DETAIL_BAB_AKREDITASI', kb: 'Bab II' },
     { slot: 10, id: 'ST_10', file: 'b3-bab3-ukp-lab-farmasi.csv', title: 'Bab III — UKP, Lab & Farmasi', kat: 'DETAIL_BAB_AKREDITASI', kb: 'Bab III' },
     { slot: 11, id: 'ST_11', file: 'b4-bab4-ppn.csv', title: 'Bab IV — PPN', kat: 'DETAIL_BAB_AKREDITASI', kb: 'Bab IV' },
-    { slot: 12, id: 'ST_12', file: 'b5-bab5-pmp-mutu.csv', title: 'Bab V — PMP & Mutu', kat: 'DETAIL_BAB_AKREDITASI', kb: 'Bab V' }
+    { slot: 12, id: 'ST_12', file: 'b5-bab5-pmp-mutu.csv', title: 'Bab V — PMP & Mutu', kat: 'DETAIL_BAB_AKREDITASI', kb: 'Bab V' },
+    { slot: 13, id: 'ST_13', file: '13-matriks-terpadu-akreditasi-ilp-sdca-pdca.csv', title: 'Matriks Dokumen Akreditasi ILP × SDCA-PDCA (20 Kelompok)', kat: 'MATRIKS_DOKUMEN_AKREDITASI', kb: 'SEMUA_KLASTER_BAB' }
   ];
 
   const state = {
@@ -83,29 +85,26 @@
       (expired ? '⏰ Kedaluwarsa: ' : '📅 Berlaku s.d. ') + JDIH.Utils.escapeHtml(s) + '</span></div>';
   }
 
-  /**
-   * Parser CSV RFC-4180 (tahan koma dalam tanda kutip & multi-baris di dalam sel)
-   */
-  function parseCsvObjects(rawText) {
-    const text = String(rawText || '').replace(/^\uFEFF/, '');
-    const firstLine = (text.split(/\r?\n/)[0] || '');
-    const sep = firstLine.split(';').length > firstLine.split(',').length ? ';' : ',';
+  function parseCsvMatrixRaw(text, forcedSep) {
+    const clean = String(text || '').replace(/^\uFEFF/, '');
+    const firstLine = (clean.split(/\r?\n/)[0] || '');
+    const sep = forcedSep || (firstLine.split(';').length > firstLine.split(',').length ? ';' : ',');
     const matrix = [];
     let row = [];
     let cur = '';
     let inQ = false;
 
-    for (let i = 0; i < text.length; i++) {
-      const ch = text[i];
+    for (let i = 0; i < clean.length; i++) {
+      const ch = clean[i];
       if (inQ) {
-        if (ch === '"' && text[i + 1] === '"') { cur += '"'; i++; }
+        if (ch === '"' && clean[i + 1] === '"') { cur += '"'; i++; }
         else if (ch === '"') inQ = false;
         else cur += ch;
       } else {
         if (ch === '"') inQ = true;
         else if (ch === sep) { row.push(cur.trim()); cur = ''; }
         else if (ch === '\r' || ch === '\n') {
-          if (ch === '\r' && text[i + 1] === '\n') i++;
+          if (ch === '\r' && clean[i + 1] === '\n') i++;
           row.push(cur.trim());
           if (row.some(function (c) { return c !== ''; })) matrix.push(row);
           row = []; cur = '';
@@ -116,7 +115,19 @@
       row.push(cur.trim());
       if (row.some(function (c) { return c !== ''; })) matrix.push(row);
     }
+    return matrix;
+  }
 
+  /**
+   * Parser CSV RFC-4180 + Auto-Unwrap jika seluruh baris terbungkus kutip ganda luar
+   */
+  function parseCsvObjects(rawText) {
+    let matrix = parseCsvMatrixRaw(rawText, '');
+    if (matrix.length >= 2 && matrix[0].length === 1 && /[,;]/.test(matrix[0][0])) {
+      const unwrappedText = matrix.map(function (r) { return r.join(','); }).join('\n');
+      const inner = parseCsvMatrixRaw(unwrappedText, '');
+      if (inner.length >= 2 && inner[0].length > 1) matrix = inner;
+    }
     if (matrix.length < 2) return { headers: [], rows: [] };
     const headers = matrix[0].map(function (h) { return h.trim(); });
     const rows = [];
@@ -144,6 +155,7 @@
     if (/b3[-_]|bab3/.test(fn)) return SMARTTOOLS_SLOTS[9];
     if (/b4[-_]|bab4/.test(fn)) return SMARTTOOLS_SLOTS[10];
     if (/b5[-_]|bab5/.test(fn)) return SMARTTOOLS_SLOTS[11];
+    if (/13[-_]?matriks|matriks[-_]?terpadu|sdca|pdca/.test(fn)) return SMARTTOOLS_SLOTS[12];
     return null;
   }
 
@@ -610,7 +622,7 @@
   }
 
   /* ==========================================================================
-   * 3. PENGATURAN, ROLLOVER KOP, KLASIFIKASI & PUSAT 12 CSV SMARTTOOLS (v4.6)
+   * 3. PENGATURAN, ROLLOVER KOP, KLASIFIKASI & PUSAT 13 CSV SMARTTOOLS (v4.6.4)
    * ========================================================================== */
   function downloadKlasifikasiCsvTemplate() {
     const csv = [
@@ -628,7 +640,7 @@
     const box = document.getElementById('adminSettingsContainer');
     if (!box) return;
     const U = JDIH.Utils;
-    box.innerHTML = '<div class="empty-state">⏳ Memuat kesehatan sistem, Pusat Rollover &amp; 12 Slot SmartTools v4.6...</div>';
+    box.innerHTML = '<div class="empty-state">⏳ Memuat kesehatan sistem, Pusat Rollover &amp; 13 Slot SmartTools v4.6.4...</div>';
 
     try {
       const [h, kopRes, klasRes, stRes] = await Promise.all([
@@ -660,11 +672,11 @@
       box.innerHTML = [
         yearGuardBanner,
         '<div class="stats-row">',
-        '  <div class="stat-card stat-blue"><div class="stat-num">v' + U.escapeHtml(h.app_version || '4.6') + '</div><div class="stat-lbl">Versi Sistem Aktif</div></div>',
+        '  <div class="stat-card stat-blue"><div class="stat-num">v' + U.escapeHtml(h.app_version || '4.6.4') + '</div><div class="stat-lbl">Versi Sistem Aktif</div></div>',
         '  <div class="stat-card ' + (dq.critical ? 'stat-red' : (dq.warning ? 'stat-amber' : 'stat-green')) + '"><div class="stat-num">' + dq.used_gb + ' / ' + dq.limit_gb + ' GB</div><div class="stat-lbl">Kuota Drive (' + dq.percent_used + '%)</div></div>',
         '  <div class="stat-card"><div class="stat-num">' + U.escapeHtml(ak.kode_instansi_surat || '430.9.3.15') + '</div><div class="stat-lbl">Kode Surat Aktif</div></div>',
         '  <div class="stat-card"><div class="stat-num">' + Number(klasRes.total || 0).toLocaleString('id-ID') + '</div><div class="stat-lbl">Kode Klasifikasi Surat</div></div>',
-        '  <div class="stat-card ' + ((stRes.total_active || 0) >= 12 ? 'stat-green' : 'stat-amber') + '"><div class="stat-num">' + (stRes.total_active || 0) + ' / 12</div><div class="stat-lbl">CSV SmartTools Aktif</div></div>',
+        '  <div class="stat-card ' + ((stRes.total_active || 0) >= 13 ? 'stat-green' : 'stat-amber') + '"><div class="stat-num">' + (stRes.total_active || 0) + ' / 13</div><div class="stat-lbl">CSV SmartTools Aktif</div></div>',
         '</div>',
 
         /* KARTU 1: PUSAT ROLLOVER KOP SURAT */
@@ -705,20 +717,20 @@
         '  </form>' + (kopVersions.length ? '<div class="table-wrap" style="margin-top:10px;"><table class="data-table"><thead><tr><th>Versi</th><th>Status</th><th>Berlaku</th><th>Kode Surat</th><th>Kepala</th></tr></thead><tbody>' + kopVersions.map(function (v) { return '<tr><td><code>' + U.escapeHtml(v.versi_id) + '</code></td><td><span class="badge ' + (v.status === 'AKTIF' ? 'badge-aktif' : 'badge-inaktif') + '">' + U.escapeHtml(v.status) + '</span></td><td style="font-size:12px;">' + U.escapeHtml(v.berlaku_mulai || '-') + '</td><td><code>' + U.escapeHtml(v.kode_instansi_surat || '-') + '</code></td><td>' + U.escapeHtml(v.kepala_nama || '-') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') + '</div>',
         '</div>',
 
-        /* KARTU 2: PUSAT 12 FILE CSV SMARTTOOLS (BARU v4.6 — MULTI-FILE UPLOAD) */
+        /* KARTU 2: PUSAT 13 FILE CSV SMARTTOOLS (v4.6.4 — TERMASUK SLOT #13 MATRIKS DOKUMEN) */
         '<div class="card" style="margin-bottom:14px;">',
         '  <div class="card-header">',
-        '    <div><h4 class="card-title">🧩 Pusat 12 File CSV SmartTools (Relasional ILP × Akreditasi — Lapis 2 Edge Cache)</h4>',
-        '    <div class="form-hint">Blok <strong>semua 12 file CSV sekaligus</strong> (<code>00-master-relasional.csv</code> s.d. <code>b5-bab5-pmp-mutu.csv</code>). Sistem otomatis mengenali Slot #1–#12, mengompilasi <code>public_smarttools_index.json</code> (~383 KB), dan menyalurkannya ke seluruh 5 Subfolder Generator dalam ~100 ms.</div></div>',
-        '    <span class="badge ' + ((stRes.total_active || 0) >= 12 ? 'badge-aktif' : 'badge-warning') + '">' + (stRes.total_active || 0) + ' / 12 Slot Terisi</span>',
+        '    <div><h4 class="card-title">🧩 Pusat 13 File CSV SmartTools (Relasional ILP × Akreditasi + Matriks Dokumen SDCA/PDCA)</h4>',
+        '    <div class="form-hint">Pilih 1 atau seluruh <strong>13 file CSV sekaligus</strong> (<code>00-master-relasional.csv</code> s.d. <code>13-matriks-terpadu-akreditasi-ilp-sdca-pdca.csv</code>). Slot #1–#13 terdeteksi otomatis &amp; dipublikasikan ke Edge Cache Lapis 2 (~426 KB).</div></div>',
+        '    <span class="badge ' + ((stRes.total_active || 0) >= 13 ? 'badge-aktif' : 'badge-warning') + '">' + (stRes.total_active || 0) + ' / 13 Slot Terisi</span>',
         '  </div>',
         '  <div class="card-body">',
         '    <div style="padding:12px 14px;background:#f0fdf4;border:1.5px dashed #16a34a;border-radius:10px;margin-bottom:12px;">',
         '      <div class="form-grid-2" style="align-items:end;">',
-        '        <div class="form-group" style="margin-bottom:0;"><label class="form-label">Pilih 1 s.d. 12 File CSV SmartTools Sekaligus *</label><input type="file" id="stMultiFileInp" class="input" accept=".csv,text/csv" multiple></div>',
-        '        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-primary" id="btnStUploadBatch">📤 Unggah Semua Terpilih &amp; Publikasikan L2</button><button type="button" class="btn btn-outline btn-sm" id="btnStCheckEdge">🔌 Uji Endpoint L2</button></div>',
+        '        <div class="form-group" style="margin-bottom:0;"><label class="form-label">Pilih 1 s.d. 13 File CSV SmartTools Sekaligus *</label><input type="file" id="stMultiFileInp" class="input" accept=".csv,text/csv" multiple></div>',
+        '        <div style="display:flex;gap:8px;flex-wrap:wrap;"><button type="button" class="btn btn-primary" id="btnStUploadBatch">📤 Unggah Terpilih &amp; Publikasikan L2</button><button type="button" class="btn btn-outline btn-sm" id="btnStCheckEdge">🔌 Uji Endpoint L2</button></div>',
         '      </div>',
-        '      <div class="form-hint" id="stBatchPreview" style="margin-top:8px;">Belum ada file dipilih. Anda dapat memilih sebagian atau seluruh 12 file CSV sekaligus.</div>',
+        '      <div class="form-hint" id="stBatchPreview" style="margin-top:8px;">Belum ada file dipilih. Slot #13 menerima file <code>13-matriks-terpadu-akreditasi-ilp-sdca-pdca.csv</code> maupun <code>matriks_terpadu_akreditasi_puskesmas_ilp_sdca_pdca.csv</code>.</div>',
         '    </div>',
         '    <div class="table-wrap"><table class="data-table">',
         '      <thead><tr><th style="width:65px;">Slot</th><th>File Baku &amp; Judul Modul</th><th>Kategori</th><th style="width:90px;">Baris</th><th>Status &amp; Terakhir Diperbarui</th><th style="width:85px;">Aksi</th></tr></thead>',
@@ -727,7 +739,7 @@
           const cur = stBySlot[s.slot];
           return '<tr><td><code>#' + String(s.slot).padStart(2, '0') + '</code></td>' +
             '<td><strong>' + U.escapeHtml(s.title) + '</strong><div class="form-hint"><code>' + U.escapeHtml(cur ? cur.nama_file : s.file) + '</code></div></td>' +
-            '<td><span class="badge badge-draf">' + U.escapeHtml(s.kb) + '</span></td>' +
+            '<td><span class="badge ' + (s.slot === 13 ? 'badge-warning' : 'badge-draf') + '">' + U.escapeHtml(s.kb) + '</span></td>' +
             '<td><strong>' + (cur ? Number(cur.jumlah_baris || 0) : 0) + '</strong></td>' +
             '<td>' + (cur ? '<span class="badge badge-aktif">AKTIF</span><div class="form-hint">' + U.escapeHtml(String(cur.updated_at || '').slice(0, 16).replace('T', ' ')) + '</div>' : '<span class="badge badge-inaktif">Belum Diunggah</span>') + '</td>' +
             '<td>' + (cur ? '<button type="button" class="btn btn-danger btn-xs" data-st-del="' + U.escapeHtml(cur.tool_id) + '">🗑️</button>' : '-') + '</td></tr>';
@@ -756,7 +768,7 @@
 
         /* KARTU 4: NOTIFIKASI & SNAPSHOT 4 LAPIS */
         '<div class="card" style="margin-bottom:14px;">',
-        '  <div class="card-header"><h4 class="card-title">🔔 Notifikasi Otomatis &amp; Sinkronisasi 7 Snapshot JSON (v4.6)</h4></div>',
+        '  <div class="card-header"><h4 class="card-title">🔔 Notifikasi Otomatis &amp; Sinkronisasi 7 Snapshot JSON (v4.6.4)</h4></div>',
         '  <div class="card-body"><form id="superNotifForm">',
         '    <div class="form-grid-3">',
         '      <div class="form-group"><label class="form-label">Status Notifikasi</label><select id="nfAktif" class="select"><option value="YA"' + (n.notif_aktif === 'YA' ? ' selected' : '') + '>YA</option><option value="TIDAK"' + (n.notif_aktif !== 'YA' ? ' selected' : '') + '>TIDAK</option></select></div>',
@@ -771,7 +783,7 @@
         '      <button type="submit" class="btn btn-primary">💾 Simpan Notifikasi</button>',
         '      <button type="button" class="btn btn-accent" id="btnTestNotif">📨 Uji Kirim Notifikasi</button>',
         '      <button type="button" class="btn btn-outline" id="btnClearServerCache">🧹 Bersihkan Cache</button>',
-        '      <button type="button" class="btn btn-outline" id="btnRebuildSnapshotsV43">⚡ Bangun Ulang 7 Snapshot (v4.6)</button>',
+        '      <button type="button" class="btn btn-outline" id="btnRebuildSnapshotsV43">⚡ Bangun Ulang 7 Snapshot</button>',
         '    </div>',
         '  </form></div>',
         '</div>',
@@ -822,7 +834,7 @@
       box.querySelector('#btnKopEditCurrent').addEventListener('click', function () { saveKop('EDIT_CURRENT'); });
       box.querySelector('#superKopForm').addEventListener('submit', function (e) { e.preventDefault(); saveKop('ROLLOVER'); });
 
-      /* ---- HANDLERS KARTU 2: 12 CSV SMARTTOOLS (MULTI-FILE AUTO-DETECT) ---- */
+      /* ---- HANDLERS KARTU 2: 13 CSV SMARTTOOLS ---- */
       box.querySelector('#stMultiFileInp').addEventListener('change', async function () {
         const files = Array.from(this.files || []);
         const prev = box.querySelector('#stBatchPreview');
@@ -839,15 +851,15 @@
           if (meta) {
             matched.push({ file: f, meta: meta, headers: parsed.headers, rows: parsed.rows });
           } else {
-            unmatched.push(f.name + ' (nama file tidak cocok pola 12 SmartTools)');
+            unmatched.push(f.name + ' (nama file tidak cocok pola 13 SmartTools)');
           }
         }
         matched.sort(function (a, b) { return a.meta.slot - b.meta.slot; });
         state.queuedSmartToolsFiles = matched;
 
         prev.innerHTML = (matched.length
-          ? '<strong style="color:#15803d;">✅ Terdeteksi ' + matched.length + ' file siap unggah:</strong> ' + matched.map(function (m) { return '<code>#' + String(m.meta.slot).padStart(2, '0') + ' ' + U.escapeHtml(m.file.name) + ' (' + m.rows.length + ' brs)</code>'; }).join(' ')
-          : '<strong style="color:#b91c1c;">⛔ Belum ada file yang cocok pola 12 SmartTools.</strong>') +
+          ? '<strong style="color:#15803d;">✅ Terdeteksi ' + matched.length + ' file siap unggah:</strong> ' + matched.map(function (m) { return '<code>#' + String(m.meta.slot).padStart(2, '0') + ' ' + U.escapeHtml(m.file.name) + ' (' + m.rows.length + ' brs, ' + m.headers.length + ' kol)</code>'; }).join(' ')
+          : '<strong style="color:#b91c1c;">⛔ Belum ada file yang cocok pola 13 SmartTools.</strong>') +
           (unmatched.length ? '<div style="color:#b45309;margin-top:4px;">⚠️ Dilewati: ' + U.escapeHtml(unmatched.join(', ')) + '</div>' : '');
       });
 
@@ -900,7 +912,7 @@
         b.addEventListener('click', async function () {
           if (!confirm('Hapus slot SmartTools ' + b.dataset.stDel + '?')) return;
           U.setLoading(true, 'Menghapus slot SmartTools...');
-          try { await JDIH.API.call('delete_smarttools_slot', { tool_id: b.dataset.stDel }); JDIH.API.clearAllBrowserCaches(); U.showToast('Slot dihapus.', 'success'); await loadSettings(); }
+          try { await JDIH.API.call('delete_smarttools_slot', { tool_id: b.dataset.stDel }); JDIH.API.clearAllBrowserCaches(); try { localStorage.removeItem('PKM_SMARTTOOLS_L2_V46'); } catch (e) {} U.showToast('Slot dihapus.', 'success'); await loadSettings(); }
           catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
         });
       });
@@ -954,6 +966,7 @@
             await JDIH.API.call('rollover_klasifikasi_surat', { chunk_mode: 'FINISH', versi_id: sRes.versi_id }, { timeoutMs: 90000 });
           }
           JDIH.API.clearAllBrowserCaches();
+          try { localStorage.removeItem('PKM_KLAS_SURAT_L2_V46'); } catch (e) {}
           U.showToast('Klasifikasi surat diperbarui!', 'success');
           await loadSettings();
         } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
@@ -972,11 +985,11 @@
       });
       box.querySelector('#btnClearServerCache').addEventListener('click', async function () {
         U.setLoading(true, 'Membersihkan cache...');
-        try { await JDIH.API.call('clear_cache', {}); JDIH.API.clearAllBrowserCaches(); if (JDIH.Ecosystem && JDIH.Ecosystem.purgeWorkerEdgeCacheSilent) JDIH.Ecosystem.purgeWorkerEdgeCacheSilent(JDIH.State.activeYear, 'all'); U.showToast('Cache dibersihkan!', 'success'); }
+        try { await JDIH.API.call('clear_cache', {}); JDIH.API.clearAllBrowserCaches(); try { localStorage.removeItem('PKM_SMARTTOOLS_L2_V46'); localStorage.removeItem('PKM_KLAS_SURAT_L2_V46'); } catch (e) {} if (JDIH.Ecosystem && JDIH.Ecosystem.purgeWorkerEdgeCacheSilent) JDIH.Ecosystem.purgeWorkerEdgeCacheSilent(JDIH.State.activeYear, 'all'); U.showToast('Cache dibersihkan!', 'success'); }
         catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
       box.querySelector('#btnRebuildSnapshotsV43').addEventListener('click', async function () {
-        U.setLoading(true, 'Membangun ulang 7 Snapshot JSON v4.6...');
+        U.setLoading(true, 'Membangun ulang 7 Snapshot JSON v4.6.4...');
         try { const w = String((JDIH.CONFIG && JDIH.CONFIG.AI_WORKER_URL) || '').trim().replace(/\/+$/, ''); const out = await JDIH.API.call('rebuild_snapshots', { worker_url: w }, { timeoutMs: 90000 }); JDIH.API.clearAllBrowserCaches(); U.showToast('7 Snapshot selesai dalam ' + (out.elapsed_ms || 0) + ' ms!', 'success'); await loadSettings(); }
         catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
