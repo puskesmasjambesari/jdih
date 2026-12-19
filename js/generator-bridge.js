@@ -1,11 +1,10 @@
 /**
  * ============================================================================
- * FILE: js/generator-bridge.js (Versi Utuh v4.6.4 — 13 SmartTools + Matriks 2 Arah)
- * Fitur Utama:
- *   1. Auto-detect GAS URL & Worker URL dari /jdih/js/config.js
- *   2. Fail-closed Auth Gate + Safe SSO Session + Tombol Logout
- *   3. Indeks Relasional 12 CSV (63 Katalog) + Slot #13 Matriks Dokumen
- *      Akreditasi ILP x SDCA-PDCA (20 Kelompok — Pencarian 2 Arah Klaster <-> Bab/EP)
+ * FILE: js/generator-bridge.js (Versi Utuh v4.6.5 — Auto-Refresh Slot #13 Matriks)
+ * Perbaikan v4.6.5:
+ *   1. Kunci cache baru PKM_SMARTTOOLS_L2_V465 (otomatis buang cache 12-modul lama)
+ *   2. Auto-retry ?fresh=1 otomatis bila Slot #13 (Matriks 20 Kelompok) belum ada
+ *   3. Deteksi kolom Matriks tahan BOM/huruf besar-kecil + helper refreshSmartTools()
  * ============================================================================
  */
 
@@ -14,8 +13,9 @@
 
   const SSO_KEY = 'PKM_ECOSYSTEM_SESSION';
   const CTX_CACHE_PREFIX = 'PKM_GEN_CTX_V46::';
-  const ST_CACHE_KEY = 'PKM_SMARTTOOLS_L2_V46';
-  const KLAS_CACHE_KEY = 'PKM_KLAS_SURAT_L2_V46';
+  const ST_CACHE_KEY = 'PKM_SMARTTOOLS_L2_V465';
+  const ST_OLD_CACHE_KEY = 'PKM_SMARTTOOLS_L2_V46';
+  const KLAS_CACHE_KEY = 'PKM_KLAS_SURAT_L2_V465';
   const CTX_TTL_MS = 300000;
   const REF_TTL_MS = 1800000;
 
@@ -179,7 +179,7 @@
 
     if (!data && cfg.apiUrl) {
       const sep = cfg.apiUrl.indexOf('?') === -1 ? '?' : '&';
-      const resp = await fetch(cfg.apiUrl + sep + 'action=' + encodeURIComponent(gasAction), { method: 'GET', redirect: 'follow' });
+      const resp = await fetch(cfg.apiUrl + sep + 'action=' + encodeURIComponent(gasAction) + (forceFresh ? '&fresh=1' : ''), { method: 'GET', redirect: 'follow' });
       const j = await resp.json();
       if (j && j.ok && j.data) data = j.data;
     }
@@ -281,6 +281,16 @@
    * 3. MESIN RELATIONAL JOIN 13 FILE CSV SMARTTOOLS (SLOT #01-#12 + #13 MATRIKS)
    * ========================================================================== */
 
+  function cleanRowKeys(rawObj) {
+    const out = {};
+    if (!rawObj || typeof rawObj !== 'object') return out;
+    Object.keys(rawObj).forEach(function (k) {
+      const cleanK = String(k).replace(/^\uFEFF/, '').replace(/^"+|"+$/g, '').trim();
+      out[cleanK] = rawObj[k];
+    });
+    return out;
+  }
+
   function buildSmartToolsRelationalIndex(rawIndex) {
     const idx = {
       totalModules: 0,
@@ -302,34 +312,42 @@
       const slotNo = Number(mod.slot_no || 0);
       idx.modulesBySlot[slotNo] = mod;
       const fname = String(mod.nama_file || '').toLowerCase();
-      const rows = Array.isArray(mod.rows) ? mod.rows : [];
+      const katMod = String(mod.kategori || '').toUpperCase();
+      const rows = Array.isArray(mod.rows) ? mod.rows.map(cleanRowKeys) : [];
+      const firstRow = rows[0] || {};
+      const isMatriks = slotNo === 13 ||
+        katMod === 'MATRIKS_DOKUMEN_AKREDITASI' ||
+        /matriks|sdca|pdca/.test(fname) ||
+        firstRow.SDCA_Regulasi_Internal_SK !== undefined ||
+        firstRow.SDCA_SOP_dan_Daftar_Tilik !== undefined ||
+        firstRow.Kelompok_Klaster_ILP !== undefined;
 
-      if (slotNo === 13 || /matriks|sdca|pdca/.test(fname) || (rows[0] && rows[0].SDCA_Regulasi_Internal_SK !== undefined)) {
+      if (isMatriks) {
         rows.forEach(function (r) {
-          if (!r || !r.Kode) return;
-          idx.matriksDokumenList.push(r);
-          idx.matriksByKode[String(r.Kode).trim()] = r;
+          const kodeVal = String(r.Kode || r.kode || '').trim();
+          if (!kodeVal) return;
+          const normRow = Object.assign({}, r, { Kode: kodeVal });
+          idx.matriksDokumenList.push(normRow);
+          idx.matriksByKode[kodeVal] = normRow;
         });
       } else if (fname.indexOf('00-master') !== -1 || slotNo === 1) {
         rows.forEach(function (r) {
-          if (!r || !r.id_katalog) return;
+          if (!r.id_katalog) return;
           idx.masterList.push(r);
           idx.byKatalog[String(r.id_katalog).toUpperCase()] = r;
         });
       } else if (fname.indexOf('01-mapping') !== -1 || slotNo === 2) {
         rows.forEach(function (r) {
-          if (!r || !r.id_katalog) return;
+          if (!r.id_katalog) return;
           idx.mappingByKatalog[String(r.id_katalog).toUpperCase()] = r;
         });
       } else if (/^k[1-5]-/.test(fname) || (slotNo >= 3 && slotNo <= 7)) {
         rows.forEach(function (r) {
-          if (!r) return;
           if (r.id_klaster_ref) idx.klasterByRef[String(r.id_klaster_ref).toUpperCase()] = r;
           if (r.id_katalog) idx.klasterByKatalog[String(r.id_katalog).toUpperCase()] = r;
         });
       } else if (/^b[1-5]-/.test(fname) || (slotNo >= 8 && slotNo <= 12)) {
         rows.forEach(function (r) {
-          if (!r) return;
           if (r.id_bab_ref) idx.babByRef[String(r.id_bab_ref).toUpperCase()] = r;
           if (r.id_katalog) idx.babByKatalog[String(r.id_katalog).toUpperCase()] = r;
         });
@@ -386,10 +404,6 @@
     return out;
   }
 
-  /**
-   * Pencarian 2 Arah Slot #13 (Matriks Dokumen Akreditasi ILP x SDCA-PDCA):
-   * Klaster ILP -> Dokumen Wajib | Bab/EP Akreditasi -> Klaster & Dokumen Wajib
-   */
   function searchMatriksDokumen(filter) {
     const idx = bridgeState.smarttoolsIdx;
     if (!idx || !Array.isArray(idx.matriksDokumenList) || !idx.matriksDokumenList.length) return [];
@@ -580,7 +594,19 @@
     paint();
   }
 
+  async function refreshSmartTools() {
+    const cfg = getConfig(bridgeState.options);
+    try { localStorage.removeItem(ST_CACHE_KEY); localStorage.removeItem(ST_OLD_CACHE_KEY); } catch (e) {}
+    const freshSt = await fetchEdgeOrGas(cfg, '/public-smarttools-index', 'get_public_smarttools_index', ST_CACHE_KEY, true);
+    if (freshSt) {
+      bridgeState.smarttoolsRaw = freshSt;
+      bridgeState.smarttoolsIdx = buildSmartToolsRelationalIndex(freshSt);
+    }
+    return bridgeState.smarttoolsIdx;
+  }
+
   async function init(options) {
+    try { localStorage.removeItem(ST_OLD_CACHE_KEY); } catch (e) {}
     const cfg = getConfig(options);
     bridgeState.options = cfg;
     const sess = readSsoSession();
@@ -637,9 +663,18 @@
     if (cfg.loadSmartTools) {
       tasks.push(
         fetchEdgeOrGas(cfg, '/public-smarttools-index', 'get_public_smarttools_index', ST_CACHE_KEY, Boolean(options && options.forceFresh))
-          .then(function (rawSt) {
+          .then(async function (rawSt) {
+            let idx = buildSmartToolsRelationalIndex(rawSt);
+            // Auto-bypass Edge Cache jika Slot #13 (20 Matriks) belum muncul pada respons cache biasa
+            if ((!idx.matriksDokumenList || idx.matriksDokumenList.length === 0) && !(options && options.forceFresh)) {
+              const freshSt = await fetchEdgeOrGas(cfg, '/public-smarttools-index', 'get_public_smarttools_index', ST_CACHE_KEY, true);
+              if (freshSt) {
+                rawSt = freshSt;
+                idx = buildSmartToolsRelationalIndex(freshSt);
+              }
+            }
             bridgeState.smarttoolsRaw = rawSt;
-            bridgeState.smarttoolsIdx = buildSmartToolsRelationalIndex(rawSt);
+            bridgeState.smarttoolsIdx = idx;
           }).catch(function () {})
       );
     }
@@ -677,6 +712,7 @@
 
   const api = {
     init: init,
+    refreshSmartTools: refreshSmartTools,
     getJdihBase: function () { return bridgeState.jdihBase; },
     getConfig: function () { return bridgeState.options; },
     getContext: function () { return bridgeState.context; },
