@@ -1,12 +1,11 @@
 /**
  * ============================================================================
- * FILE: js/generator-bridge.js (Versi Utuh v4.6.3 — Auto-Detect GAS URL & Safe SSO)
- * Perbaikan v4.6.3:
- *   1. Auto-detect URL GAS dari semua kemungkinan kunci di JDIH.CONFIG
- *      (GAS_API_URL, API_URL, GAS_URL, WEB_APP_URL, API_ENDPOINT, dll.)
- *      + pemindaian pola https://script.google.com/macros/s/.../exec
- *   2. Tidak menghapus token SSO saat error jaringan/konfigurasi; hanya hapus
- *      saat server benar-benar mengembalikan 401/403 atau sesi berakhir.
+ * FILE: js/generator-bridge.js (Versi Utuh v4.6.4 — 13 SmartTools + Matriks 2 Arah)
+ * Fitur Utama:
+ *   1. Auto-detect GAS URL & Worker URL dari /jdih/js/config.js
+ *   2. Fail-closed Auth Gate + Safe SSO Session + Tombol Logout
+ *   3. Indeks Relasional 12 CSV (63 Katalog) + Slot #13 Matriks Dokumen
+ *      Akreditasi ILP x SDCA-PDCA (20 Kelompok — Pencarian 2 Arah Klaster <-> Bab/EP)
  * ============================================================================
  */
 
@@ -42,23 +41,14 @@
   function resolveGasApiUrl(opts, cfg) {
     const c = cfg || {};
     const directCandidates = [
-      opts && opts.apiUrl,
-      c.GAS_API_URL,
-      c.API_URL,
-      c.GAS_URL,
-      c.WEB_APP_URL,
-      c.GAS_WEB_APP_URL,
-      c.GAS_EXEC_URL,
-      c.API_ENDPOINT,
-      c.BACKEND_URL,
-      c.SCRIPT_URL
+      opts && opts.apiUrl, c.GAS_API_URL, c.API_URL, c.GAS_URL,
+      c.WEB_APP_URL, c.GAS_WEB_APP_URL, c.GAS_EXEC_URL,
+      c.API_ENDPOINT, c.BACKEND_URL, c.SCRIPT_URL
     ];
     for (let i = 0; i < directCandidates.length; i++) {
       const v = String(directCandidates[i] || '').trim();
       if (/^https?:\/\//i.test(v) && v.indexOf('PASTE_') === -1) return v;
     }
-
-    // Fallback pemindaian otomatis seluruh properti JDIH.CONFIG untuk URL Google Apps Script /exec
     const keys = Object.keys(c);
     for (let j = 0; j < keys.length; j++) {
       const val = c[keys[j]];
@@ -121,6 +111,13 @@
       .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
+  function matchBabExact(text, babFilter) {
+    const f = String(babFilter || '').trim().toLowerCase();
+    if (!f || f === 'all') return true;
+    const escaped = f.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    return new RegExp('\\b' + escaped + '(?![ivx])', 'i').test(String(text || ''));
+  }
+
   function unlockFailClosedPage() {
     const lockStyle = document.getElementById('pkmFailClosedStyle');
     if (lockStyle) lockStyle.remove();
@@ -155,8 +152,7 @@
   function isRealAuthError(err) {
     if (!err || err.isConfigError) return false;
     if (err.status === 401 || err.status === 403) return true;
-    const msg = String(err.message || '').toLowerCase();
-    return /(sesi|token|unauthorized|expired|kedaluwarsa|berakhir|tidak valid|login ulang|autentikasi)/.test(msg);
+    return /(sesi|token|unauthorized|expired|kedaluwarsa|berakhir|tidak valid|login ulang|autentikasi)/.test(String(err.message || '').toLowerCase());
   }
 
   async function fetchEdgeOrGas(cfg, edgePath, gasAction, cacheKey, forceFresh) {
@@ -282,7 +278,7 @@
   }
 
   /* ==========================================================================
-   * 3. MESIN RELATIONAL JOIN 12 FILE CSV SMARTTOOLS (O(1) LOOKUP)
+   * 3. MESIN RELATIONAL JOIN 13 FILE CSV SMARTTOOLS (SLOT #01-#12 + #13 MATRIKS)
    * ========================================================================== */
 
   function buildSmartToolsRelationalIndex(rawIndex) {
@@ -295,34 +291,43 @@
       klasterByKatalog: {},
       babByRef: {},
       babByKatalog: {},
+      matriksDokumenList: [],
+      matriksByKode: {},
       modulesBySlot: {}
     };
     if (!rawIndex || !Array.isArray(rawIndex.modules)) return idx;
     idx.totalModules = rawIndex.modules.length;
 
     rawIndex.modules.forEach(function (mod) {
-      idx.modulesBySlot[Number(mod.slot_no || 0)] = mod;
+      const slotNo = Number(mod.slot_no || 0);
+      idx.modulesBySlot[slotNo] = mod;
       const fname = String(mod.nama_file || '').toLowerCase();
       const rows = Array.isArray(mod.rows) ? mod.rows : [];
 
-      if (fname.indexOf('00-master') !== -1 || Number(mod.slot_no) === 1) {
+      if (slotNo === 13 || /matriks|sdca|pdca/.test(fname) || (rows[0] && rows[0].SDCA_Regulasi_Internal_SK !== undefined)) {
+        rows.forEach(function (r) {
+          if (!r || !r.Kode) return;
+          idx.matriksDokumenList.push(r);
+          idx.matriksByKode[String(r.Kode).trim()] = r;
+        });
+      } else if (fname.indexOf('00-master') !== -1 || slotNo === 1) {
         rows.forEach(function (r) {
           if (!r || !r.id_katalog) return;
           idx.masterList.push(r);
           idx.byKatalog[String(r.id_katalog).toUpperCase()] = r;
         });
-      } else if (fname.indexOf('01-mapping') !== -1 || Number(mod.slot_no) === 2) {
+      } else if (fname.indexOf('01-mapping') !== -1 || slotNo === 2) {
         rows.forEach(function (r) {
           if (!r || !r.id_katalog) return;
           idx.mappingByKatalog[String(r.id_katalog).toUpperCase()] = r;
         });
-      } else if (/^k[1-5]-/.test(fname) || (Number(mod.slot_no) >= 3 && Number(mod.slot_no) <= 7)) {
+      } else if (/^k[1-5]-/.test(fname) || (slotNo >= 3 && slotNo <= 7)) {
         rows.forEach(function (r) {
           if (!r) return;
           if (r.id_klaster_ref) idx.klasterByRef[String(r.id_klaster_ref).toUpperCase()] = r;
           if (r.id_katalog) idx.klasterByKatalog[String(r.id_katalog).toUpperCase()] = r;
         });
-      } else if (/^b[1-5]-/.test(fname) || (Number(mod.slot_no) >= 8 && Number(mod.slot_no) <= 12)) {
+      } else if (/^b[1-5]-/.test(fname) || (slotNo >= 8 && slotNo <= 12)) {
         rows.forEach(function (r) {
           if (!r) return;
           if (r.id_bab_ref) idx.babByRef[String(r.id_bab_ref).toUpperCase()] = r;
@@ -362,7 +367,7 @@
     for (let i = 0; i < idx.masterList.length; i++) {
       const m = idx.masterList[i];
       if (fKlaster && fKlaster !== 'all' && String(m.klaster_ilp || '').toLowerCase() !== fKlaster) continue;
-      if (fBab && fBab !== 'all' && String(m.bab || '').toLowerCase().indexOf(fBab) === -1) continue;
+      if (fBab && fBab !== 'all' && !matchBabExact(m.bab, fBab)) continue;
       if (fMode && fMode !== 'all' && String(m.mode_laporan || '').toLowerCase() !== fMode) continue;
       if (fTool && fTool !== 'ALL') {
         const t1 = String(m.id_tool_utama || '').toUpperCase();
@@ -370,20 +375,49 @@
         if (t1.indexOf(fTool) === -1 && t2.indexOf(fTool) === -1) continue;
       }
       if (qTerms.length > 0) {
-        const hay = [
-          m.id_katalog, m.nama_laporan, m.bab, m.ep_kode, m.label_klaster,
-          m.unit_tim, m.id_tool_utama, m.regulasi_inti, m.kata_kunci_cari
-        ].join(' ').toLowerCase();
+        const hay = [m.id_katalog, m.nama_laporan, m.bab, m.ep_kode, m.label_klaster, m.unit_tim, m.id_tool_utama, m.regulasi_inti, m.kata_kunci_cari].join(' ').toLowerCase();
         let ok = true;
-        for (let j = 0; j < qTerms.length; j++) {
-          if (hay.indexOf(qTerms[j]) === -1) { ok = false; break; }
-        }
+        for (let j = 0; j < qTerms.length; j++) { if (hay.indexOf(qTerms[j]) === -1) { ok = false; break; } }
         if (!ok) continue;
       }
       out.push(m);
       if (out.length >= limit) break;
     }
     return out;
+  }
+
+  /**
+   * Pencarian 2 Arah Slot #13 (Matriks Dokumen Akreditasi ILP x SDCA-PDCA):
+   * Klaster ILP -> Dokumen Wajib | Bab/EP Akreditasi -> Klaster & Dokumen Wajib
+   */
+  function searchMatriksDokumen(filter) {
+    const idx = bridgeState.smarttoolsIdx;
+    if (!idx || !Array.isArray(idx.matriksDokumenList) || !idx.matriksDokumenList.length) return [];
+    const f = filter || {};
+    const fKlaster = String(f.klaster || 'all').toLowerCase().trim();
+    const fBab = String(f.bab || 'all').toLowerCase().trim();
+    const q = String(f.query || '').trim().toLowerCase();
+    const qTerms = q ? q.split(/\s+/).filter(Boolean) : [];
+
+    return idx.matriksDokumenList.filter(function (row) {
+      const klTxt = String(row.Kelompok_Klaster_ILP || '').toLowerCase();
+      if (fKlaster && fKlaster !== 'all') {
+        if (fKlaster === 'klaster1_manajemen' && !(klTxt.indexOf('klaster 1') !== -1 && klTxt.indexOf('sub-klaster mutu') === -1)) return false;
+        else if (fKlaster === 'klaster1_mutu' && klTxt.indexOf('sub-klaster mutu') === -1) return false;
+        else if (fKlaster === 'klaster2' && klTxt.indexOf('klaster 2') === -1) return false;
+        else if (fKlaster === 'klaster3' && klTxt.indexOf('klaster 3') === -1) return false;
+        else if (fKlaster === 'klaster4' && klTxt.indexOf('klaster 4') === -1) return false;
+        else if (fKlaster === 'lintas' && klTxt.indexOf('lintas klaster') === -1) return false;
+      }
+      if (fBab && fBab !== 'all' && !matchBabExact(row.Cakupan_Bab_Akreditasi, fBab)) return false;
+      if (qTerms.length > 0) {
+        const hay = Object.keys(row).map(function (k) { return row[k]; }).join(' ').toLowerCase();
+        for (let j = 0; j < qTerms.length; j++) {
+          if (hay.indexOf(qTerms[j]) === -1) return false;
+        }
+      }
+      return true;
+    });
   }
 
   function buildCompactAiContext(idKatalog, extraOpts) {
@@ -404,29 +438,21 @@
     };
 
     if (joined) {
-      const m = joined.master || {};
-      const mp = joined.mapping || {};
-      const k = joined.klaster || {};
-      const b = joined.bab || {};
+      const m = joined.master || {}, mp = joined.mapping || {}, k = joined.klaster || {}, b = joined.bab || {};
       pack.smarttools_ref = {
-        id_katalog: m.id_katalog,
-        nama_laporan: m.nama_laporan,
-        klaster: m.label_klaster,
-        unit_tim: m.unit_tim,
-        bab_ep: m.bab + ' — ' + m.ep_kode + ' (' + m.kode_rdows + ')',
-        tool_utama: m.id_tool_utama,
-        regulasi_inti: b.regulasi_lengkap || m.regulasi_inti || '',
-        pokok_pikiran: b.pokok_pikiran_kunci || '',
-        bukti_d_wajib: b.bukti_d_wajib || '',
-        jebakan_surveior: b.jebakan_surveior || '',
-        standar_operasional: k.standar_ideal_operasional || '',
-        tahapan_ideal: k.tahapan_pelaksanaan_ideal || '',
+        id_katalog: m.id_katalog, nama_laporan: m.nama_laporan, klaster: m.label_klaster, unit_tim: m.unit_tim,
+        bab_ep: m.bab + ' — ' + m.ep_kode + ' (' + m.kode_rdows + ')', tool_utama: m.id_tool_utama,
+        regulasi_inti: b.regulasi_lengkap || m.regulasi_inti || '', pokok_pikiran: b.pokok_pikiran_kunci || '',
+        bukti_d_wajib: b.bukti_d_wajib || '', jebakan_surveior: b.jebakan_surveior || '',
+        standar_operasional: k.standar_ideal_operasional || '', tahapan_ideal: k.tahapan_pelaksanaan_ideal || '',
         tabel_utama: k.tabel_utama_judul ? (k.tabel_utama_judul + ': [' + k.tabel_utama_kolom + ']') : '',
-        cara_hitung: k.cara_isi_dan_hitung || '',
-        lintas_program: mp.klaster_pendukung_lp || '',
-        lintas_sektor: mp.mitra_lintas_sektor_ls || '',
-        bab_ep_terkait: mp.bab_ep_pendukung || ''
+        cara_hitung: k.cara_isi_dan_hitung || '', lintas_program: mp.klaster_pendukung_lp || '',
+        lintas_sektor: mp.mitra_lintas_sektor_ls || '', bab_ep_terkait: mp.bab_ep_pendukung || ''
       };
+    }
+
+    if (o.matriksKode && bridgeState.smarttoolsIdx && bridgeState.smarttoolsIdx.matriksByKode[String(o.matriksKode)]) {
+      pack.matriks_dokumen_sdca_pdca = bridgeState.smarttoolsIdx.matriksByKode[String(o.matriksKode)];
     }
 
     if (!isTamu && o.includeJdihLimit && Array.isArray(ctx.jdih_docs_ringkas)) {
@@ -475,8 +501,7 @@
       kasubagNama: kop.kasubag_tu_nama, kasubagNip: kop.kasubag_tu_nip
     };
     Object.keys(fieldMap).forEach(function (k) {
-      const sel = fieldMap[k];
-      const val = mapKeys[k];
+      const sel = fieldMap[k], val = mapKeys[k];
       if (!sel || val === undefined || val === null) return;
       const el = typeof sel === 'string' ? document.querySelector(sel) : sel;
       if (el && (overwriteExisting || !String(el.value || '').trim())) {
@@ -499,7 +524,7 @@
   function openSmartToolsPickerModal(onPick) {
     const idx = bridgeState.smarttoolsIdx;
     if (!idx || !idx.masterList.length) {
-      alert('Indeks 12 CSV SmartTools belum dimuat atau belum diunggah di Panel Pengelola -> Pengaturan.');
+      alert('Indeks CSV SmartTools belum dimuat atau belum diunggah di Panel Pengelola -> Pengaturan.');
       return;
     }
     let modal = document.getElementById('pkmStPickerModal');
@@ -530,27 +555,16 @@
     modal.querySelector('#stPkClose').addEventListener('click', closeModal);
 
     function paint() {
-      const list = searchSmartTools({
-        query: modal.querySelector('#stPkQ').value,
-        klaster: modal.querySelector('#stPkKl').value,
-        bab: modal.querySelector('#stPkBab').value
-      });
+      const list = searchSmartTools({ query: modal.querySelector('#stPkQ').value, klaster: modal.querySelector('#stPkKl').value, bab: modal.querySelector('#stPkBab').value });
       const box = modal.querySelector('#stPkList');
-      if (!list.length) {
-        box.innerHTML = '<div style="text-align:center;padding:24px;color:#64748b;">Tidak ada katalog yang cocok.</div>';
-        return;
-      }
+      if (!list.length) { box.innerHTML = '<div style="text-align:center;padding:24px;color:#64748b;">Tidak ada katalog yang cocok.</div>'; return; }
       box.innerHTML = list.map(function (m) {
         return '<div style="border:1px solid #cbd5e1;border-radius:10px;padding:10px 12px;display:flex;justify-content:space-between;align-items:center;gap:10px;background:#ffffff;">' +
-          '<div>' +
-          '  <div style="font-size:11.5px;color:#0f4c5c;font-weight:800;"><code>' + escHtml(m.id_katalog) + '</code> • ' + escHtml(m.bab) + ' (' + escHtml(m.ep_kode) + ') • ' + escHtml(m.label_klaster) + '</div>' +
-          '  <div style="font-size:13.5px;font-weight:700;color:#0f172a;margin:2px 0;">' + escHtml(m.nama_laporan) + '</div>' +
-          '  <div style="font-size:11.5px;color:#64748b;">Tool: <code>' + escHtml(m.id_tool_utama) + '</code> • RDOWS: ' + escHtml(m.kode_rdows) + '</div>' +
-          '</div>' +
-          '<button type="button" data-st-pick="' + escHtml(m.id_katalog) + '" style="padding:7px 12px;background:#0f4c5c;color:#ffffff;border:none;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;">✅ Pilih</button>' +
-          '</div>';
+          '<div><div style="font-size:11.5px;color:#0f4c5c;font-weight:800;"><code>' + escHtml(m.id_katalog) + '</code> • ' + escHtml(m.bab) + ' (' + escHtml(m.ep_kode) + ') • ' + escHtml(m.label_klaster) + '</div>' +
+          '<div style="font-size:13.5px;font-weight:700;color:#0f172a;margin:2px 0;">' + escHtml(m.nama_laporan) + '</div>' +
+          '<div style="font-size:11.5px;color:#64748b;">Tool: <code>' + escHtml(m.id_tool_utama) + '</code> • RDOWS: ' + escHtml(m.kode_rdows) + '</div></div>' +
+          '<button type="button" data-st-pick="' + escHtml(m.id_katalog) + '" style="padding:7px 12px;background:#0f4c5c;color:#ffffff;border:none;border-radius:8px;font-weight:700;font-size:12px;cursor:pointer;white-space:nowrap;">✅ Pilih</button></div>';
       }).join('');
-
       box.querySelectorAll('button[data-st-pick]').forEach(function (b) {
         b.addEventListener('click', function () {
           const joined = resolveKatalog(b.dataset.stPick);
@@ -585,9 +599,7 @@
         const raw = sessionStorage.getItem(ctxKey);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && parsed.ts && (Date.now() - Number(parsed.ts)) < CTX_TTL_MS && parsed.data) {
-            ctxData = parsed.data;
-          }
+          if (parsed && parsed.ts && (Date.now() - Number(parsed.ts)) < CTX_TTL_MS && parsed.data) ctxData = parsed.data;
         }
       } catch (e) {}
     }
@@ -599,9 +611,7 @@
       } catch (err) {
         if (cfg.requireLogin) {
           const authFailed = isRealAuthError(err);
-          if (authFailed) {
-            try { localStorage.removeItem(SSO_KEY); } catch (e) {}
-          }
+          if (authFailed) { try { localStorage.removeItem(SSO_KEY); } catch (e) {} }
           renderLoginGate(
             cfg,
             authFailed
@@ -651,11 +661,7 @@
     };
 
     try { global.dispatchEvent(new CustomEvent('pkm-generator-ready', { detail: out })); } catch (e) {}
-
-    requestAnimationFrame(function () {
-      if (typeof global.updatePreview === 'function') global.updatePreview();
-    });
-
+    requestAnimationFrame(function () { if (typeof global.updatePreview === 'function') global.updatePreview(); });
     return out;
   }
 
@@ -666,8 +672,7 @@
         if (k.indexOf(CTX_CACHE_PREFIX) === 0 || k.indexOf('JDIH_') === 0) sessionStorage.removeItem(k);
       });
     } catch (e) {}
-    const cfg = getConfig(bridgeState.options);
-    renderLoginGate(cfg, 'Anda telah keluar dari sesi SSO. Silakan masuk kembali untuk menggunakan generator.', false);
+    renderLoginGate(getConfig(bridgeState.options), 'Anda telah keluar dari sesi SSO. Silakan masuk kembali untuk menggunakan generator.', false);
   }
 
   const api = {
@@ -678,9 +683,11 @@
     getKop: function () { return (bridgeState.context && bridgeState.context.kop) || null; },
     getPegawai: function () { return (bridgeState.context && bridgeState.context.pegawai) || []; },
     getSmartToolsIndex: function () { return bridgeState.smarttoolsIdx; },
+    getMatriksDokumen: function () { return (bridgeState.smarttoolsIdx && bridgeState.smarttoolsIdx.matriksDokumenList) || []; },
     getKlasifikasiSurat: function () { return bridgeState.klasifikasi; },
     resolveKatalog: resolveKatalog,
     searchSmartTools: searchSmartTools,
+    searchMatriksDokumen: searchMatriksDokumen,
     buildCompactAiContext: buildCompactAiContext,
     formatNomorSurat: formatNomorSurat,
     populateKopFields: populateKopFields,
