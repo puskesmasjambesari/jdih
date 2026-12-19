@@ -1,18 +1,17 @@
 /**
  * ============================================================================
- * FILE: js/generator-auto-adapter.js (Versi Utuh v4.6 — Plugin 5 Generator)
- * Pasang di 5 Generator (SOP, Regulasi, KAP/KAK, Perencanaan TQM, Laporan)
- * dengan hanya menambahkan atribut data-pkm-app pada tag <script>.
+ * FILE: js/generator-auto-adapter.js (Versi Utuh v4.6.4 — 13 SmartTools + Matriks 2 Arah)
+ * Plugin Universal Non-Destruktif untuk 5 Subfolder Generator:
+ *   jdih/sop/ | jdih/regulasi/ | jdih/kak/ | jdih/perencanaan/ | jdih/laporan/
  *
- * Fitur Non-Destruktif (Tidak Merusak CSS/Layout Cetak Generator Eksisting):
- *   1. Auto-init PKMGeneratorBridge (Gerbang Login SSO + Pita Status Role)
- *   2. Tombol "⚡ Panel Ekosistem & SmartTools" di pita atas yang membuka
- *      laci samping berisi 4 tab siap pakai:
- *      - 🧩 SmartTools (63 Katalog ILP × Akreditasi + 4-Tabel Join + Salin Prompt AI)
- *      - 🏢 Kop, Pimpinan & Pegawai (Auto-Fill Heuristik + Salin Cepat)
- *      - 📑 Nomor Surat Permendagri (Cari 168+ Kode + Susun Nomor 430.9.3.15)
- *      - 📊 Kinerja Merah & 💰 Pagu DPA/LRA (Sesuai Role & flag_keuangan_anggaran)
- *   3. Hook API: window.PKMGeneratorAdapter.onSmartToolSelected(cb)
+ * 5 Tab Terpadu di Laci Samping:
+ *   1. 🧩 SmartTools (63)     : 12 CSV Relasional (Master + Mapping + Klaster + Bab)
+ *   2. 📋 Matriks Dokumen (20): Slot #13 Pencarian 2 Arah Klaster ILP <-> Bab Akreditasi
+ *                               lengkap SDCA (Eksternal, SK, Pedoman, Panduan, SOP)
+ *                               & PDCA (Analisis Masalah, RUK/RPK, KAP, KAK, Laporan)
+ *   3. 🏢 Kop & Pegawai       : Identitas Kop Aktif + Auto-Fill + Direktori Pegawai
+ *   4. 📑 Kode Surat          : 168+ Kode Permendagri 83/2022 + Penyusun Nomor Surat
+ *   5. 📊 Kinerja & Anggaran  : Indikator Kinerja Merah, JDIH Aktif & Ringkasan DPA/LRA
  * ============================================================================
  */
 
@@ -28,7 +27,10 @@
     boot: null,
     activeDrawerTab: 'smarttools',
     selectedKatalog: null,
-    listeners: []
+    selectedMatriksKode: '',
+    matriksFilter: { klaster: 'all', bab: 'all', fokus: 'ALL', query: '' },
+    listeners: [],
+    matriksListeners: []
   };
 
   function esc(s) {
@@ -55,7 +57,10 @@
     el.style.opacity = '1';
     el.style.display = 'block';
     clearTimeout(el._t);
-    el._t = setTimeout(function () { el.style.opacity = '0'; setTimeout(function () { el.style.display = 'none'; }, 220); }, 2600);
+    el._t = setTimeout(function () {
+      el.style.opacity = '0';
+      setTimeout(function () { el.style.display = 'none'; }, 220);
+    }, 2600);
   }
 
   async function copyClip(text, label) {
@@ -73,10 +78,16 @@
     }
   }
 
+  function formatLinesHtml(text) {
+    const lines = String(text || '').split(/\r?\n/).map(function (l) { return l.trim(); }).filter(Boolean);
+    if (!lines.length) return '<span style="color:#94a3b8;">-</span>';
+    return '<ul style="margin:3px 0 0 0;padding-left:16px;line-height:1.45;">' + lines.map(function (l) {
+      return '<li>' + esc(l.replace(/^[-•*]\s*/, '')) + '</li>';
+    }).join('') + '</ul>';
+  }
+
   /* ==========================================================================
    * 1. AUTO-FILL HEURISTIK AMAN UNTUK FIELD KOP & PIMPINAN
-   *    (Hanya mengisi input teks yang masih kosong / default generik,
-   *     dan TIDAK berjalan pada mode TAMU_SANDBOX)
    * ========================================================================== */
 
   function runSafeHeuristicKopFill(ctx, forceOverwrite) {
@@ -121,7 +132,7 @@
   }
 
   /* ==========================================================================
-   * 2. LACI SAMPING TERPADU (SMARTTOOLS, KOP/PEGAWAI, PERMENDAGRI, KINERJA/KEU)
+   * 2. LACI SAMPING TERPADU (5 TAB: SMARTTOOLS, MATRIKS 2 ARAH, KOP, SURAT, DATA)
    * ========================================================================== */
 
   function injectAdapterStyles() {
@@ -130,18 +141,24 @@
     st.id = 'pkmGaStyles';
     st.textContent = [
       '#pkmGaDrawerBackdrop { position:fixed;inset:0;background:rgba(15,23,42,0.45);z-index:99980;display:none; }',
-      '#pkmGaDrawer { position:fixed;top:0;right:0;bottom:0;width:540px;max-width:96vw;background:#ffffff;z-index:99985;box-shadow:-12px 0 36px rgba(15,23,42,0.28);display:none;flex-direction:column;font-family:Inter,-apple-system,Segoe UI,sans-serif;color:#0f172a;font-size:13px; }',
+      '#pkmGaDrawer { position:fixed;top:0;right:0;bottom:0;width:580px;max-width:97vw;background:#ffffff;z-index:99985;box-shadow:-12px 0 36px rgba(15,23,42,0.28);display:none;flex-direction:column;font-family:Inter,-apple-system,Segoe UI,sans-serif;color:#0f172a;font-size:13px; }',
       '.pkmga-head { background:linear-gradient(135deg,#0a3642,#0f4c5c);color:#ffffff;padding:13px 16px;display:flex;align-items:center;justify-content:space-between;gap:8px; }',
       '.pkmga-tabs { display:flex;gap:4px;padding:8px 12px;background:#f8fafc;border-bottom:1px solid #e2e8f0;overflow-x:auto; }',
-      '.pkmga-tab { padding:6px 10px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#334155;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap; }',
+      '.pkmga-tab { padding:6px 10px;border-radius:7px;border:1px solid #cbd5e1;background:#ffffff;color:#334155;font-size:11.8px;font-weight:700;cursor:pointer;white-space:nowrap; }',
       '.pkmga-tab.active { background:#0f4c5c;color:#ffffff;border-color:#0f4c5c; }',
       '.pkmga-body { padding:14px;overflow-y:auto;flex:1; }',
       '.pkmga-box { border:1px solid #e2e8f0;border-radius:10px;padding:11px 12px;margin-bottom:10px;background:#ffffff; }',
-      '.pkmga-inp, .pkmga-sel { width:100%;padding:7px 9px;border:1.5px solid #cbd5e1;border-radius:7px;font-size:12.5px;font-family:inherit;box-sizing:border-box; }',
-      '.pkmga-btn { display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:7px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:12px;font-weight:700;cursor:pointer; }',
+      '.pkmga-inp, .pkmga-sel { width:100%;padding:7px 9px;border:1.5px solid #cbd5e1;border-radius:7px;font-size:12.5px;font-family:inherit;box-sizing:border-box;background:#ffffff; }',
+      '.pkmga-btn { display:inline-flex;align-items:center;gap:5px;padding:5px 9px;border-radius:7px;border:1px solid #cbd5e1;background:#f8fafc;color:#0f172a;font-size:11.8px;font-weight:700;cursor:pointer; }',
+      '.pkmga-btn:hover { background:#e2e8f0; }',
       '.pkmga-btn-primary { background:#0f4c5c;color:#ffffff;border-color:#0f4c5c; }',
+      '.pkmga-btn-primary:hover { background:#0a3642; }',
       '.pkmga-btn-amber { background:#f59e0b;color:#0f172a;border-color:#d97706; }',
-      '.pkmga-pill { display:inline-block;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#e0f2fe;color:#075985; }'
+      '.pkmga-pill { display:inline-block;padding:2px 7px;border-radius:999px;font-size:10.5px;font-weight:700;background:#e0f2fe;color:#075985; }',
+      '.pkmga-pill-green { background:#dcfce7;color:#166534; }',
+      '.pkmga-pill-amber { background:#fef3c7;color:#92400e; }',
+      '.pkmga-sec-hdr { display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 8px;border-radius:6px;font-size:11.5px;font-weight:800;margin-top:7px; }',
+      '@media print { #pkmGaToast, #pkmGaDrawerBackdrop, #pkmGaDrawer { display:none !important; } }'
     ].join('\n');
     document.head.appendChild(st);
   }
@@ -161,11 +178,12 @@
     dr.className = 'no-print';
     dr.innerHTML = [
       '<div class="pkmga-head">',
-      '  <div><strong style="font-size:14.5px;">⚡ Panel Ekosistem &amp; 12 CSV SmartTools</strong><div style="font-size:11px;color:#bae6fd;">' + esc(APP_NAME) + '</div></div>',
+      '  <div><strong style="font-size:14.5px;">⚡ Panel Ekosistem &amp; 13 CSV SmartTools</strong><div style="font-size:11px;color:#bae6fd;">' + esc(APP_NAME) + '</div></div>',
       '  <button type="button" id="pkmGaCloseBtn" style="background:none;border:none;color:#ffffff;font-size:24px;cursor:pointer;line-height:1;">&times;</button>',
       '</div>',
       '<div class="pkmga-tabs" id="pkmGaTabs">',
       '  <button type="button" class="pkmga-tab active" data-gatab="smarttools">🧩 SmartTools (63)</button>',
+      '  <button type="button" class="pkmga-tab" data-gatab="matriks">📋 Matriks Dokumen (20)</button>',
       '  <button type="button" class="pkmga-tab" data-gatab="kop">🏢 Kop &amp; Pegawai</button>',
       '  <button type="button" class="pkmga-tab" data-gatab="surat">📑 Kode Surat</button>',
       '  <button type="button" class="pkmga-tab" data-gatab="data">📊 Kinerja &amp; Anggaran</button>',
@@ -212,20 +230,25 @@
     const tab = adapterState.activeDrawerTab;
 
     if (tab === 'smarttools') { renderTabSmartTools(body, B, ctx); return; }
+    if (tab === 'matriks') { renderTabMatriksDokumen(body, B, ctx); return; }
     if (tab === 'kop') { renderTabKopPegawai(body, B, ctx); return; }
     if (tab === 'surat') { renderTabKodeSurat(body, B, ctx); return; }
     if (tab === 'data') { renderTabKinerjaKeuangan(body, B, ctx); return; }
   }
 
+  /* ==========================================================================
+   * TAB 1: 63 KATALOG SMARTTOOLS RELASIONAL (SLOT #01-#12)
+   * ========================================================================== */
+
   function renderTabSmartTools(body, B, ctx) {
     const stIdx = B.getSmartToolsIndex();
     if (!stIdx || !stIdx.masterList || !stIdx.masterList.length) {
-      body.innerHTML = '<div class="pkmga-box" style="background:#fffbeb;border-color:#fcd34d;">⚠️ Indeks 12 CSV SmartTools belum dimuat. Pastikan 12 CSV telah diunggah di Panel Pengelola → Pengaturan.</div>';
+      body.innerHTML = '<div class="pkmga-box" style="background:#fffbeb;border-color:#fcd34d;">⚠️ Indeks CSV SmartTools belum dimuat. Pastikan 13 CSV telah diunggah di Panel Pengelola → Pengaturan.</div>';
       return;
     }
 
     const sel = adapterState.selectedKatalog;
-    const detailHtml = sel ? buildSmartToolDetailCard(sel, B, ctx) : '';
+    const detailHtml = sel ? buildSmartToolDetailCard(sel) : '';
 
     body.innerHTML = [
       detailHtml,
@@ -236,7 +259,7 @@
       '    <select id="gaStKl" class="pkmga-sel"><option value="all">Semua Klaster</option><option value="klaster1">Klaster 1</option><option value="klaster2">Klaster 2</option><option value="klaster3">Klaster 3</option><option value="klaster4">Klaster 4</option><option value="lintas">Lintas Klaster</option></select>',
       '    <select id="gaStBab" class="pkmga-sel"><option value="all">Semua Bab</option><option value="bab i">Bab I</option><option value="bab ii">Bab II</option><option value="bab iii">Bab III</option><option value="bab iv">Bab IV</option><option value="bab v">Bab V</option></select>',
       '  </div>',
-      '  <div id="gaStList" style="display:flex;flex-direction:column;gap:6px;max-height:52vh;overflow-y:auto;"></div>',
+      '  <div id="gaStList" style="display:flex;flex-direction:column;gap:6px;max-height:54vh;overflow-y:auto;"></div>',
       '</div>'
     ].join('');
 
@@ -257,8 +280,7 @@
 
       box.querySelectorAll('button[data-ga-openst]').forEach(function (btn) {
         btn.addEventListener('click', function () {
-          const joined = B.resolveKatalog(btn.dataset.gaOpenst);
-          selectSmartTool(joined);
+          selectSmartTool(B.resolveKatalog(btn.dataset.gaOpenst));
           renderDrawerTab();
         });
       });
@@ -273,7 +295,7 @@
             includeKinerjaMerah: APP_CODE === 'perencanaan' || APP_CODE === 'laporan',
             includeKeuangan: APP_CODE === 'perencanaan' || APP_CODE === 'laporan'
           });
-          copyClip(JSON.stringify(pack, null, 2), 'Konteks AI Hemat Token (' + sel.id_katalog + ')');
+          copyClip(JSON.stringify(pack, null, 2), 'Konteks AI (' + sel.id_katalog + ')');
         });
       }
       const btnCopyTxt = body.querySelector('#btnGaCopySummaryTxt');
@@ -329,27 +351,213 @@
     ].join('');
   }
 
-  function renderTabKopPegawai(body, B, ctx) {
-    const isTamu = ctx.mode === 'TAMU_SANDBOX';
-    const kop = ctx.kop || {};
-    const peg = ctx.pegawai || [];
+  /* ==========================================================================
+   * TAB 2 (BARU v4.6.4): MATRIKS DOKUMEN AKREDITASI 2 ARAH (SLOT #13)
+   *   Klaster ILP <-> Bab/EP Akreditasi <-> SDCA (Ekst/SK/Ped/Pand/SOP) & PDCA
+   * ========================================================================== */
 
-    if (isTamu) {
-      body.innerHTML = '<div class="pkmga-box" style="background:#e0f2fe;border-color:#0284c7;">🛡️ <strong>Mode Akun Tamu (Sandbox):</strong> Identitas Kop Surat, Kepala Puskesmas, NIP, dan Daftar Pegawai internal UPTD Puskesmas Jambesari tidak dimuat sesuai perlindungan UU PDP. Anda bebas mengisi kop instansi Anda sendiri secara manual pada form generator.</div>';
+  const MATRIKS_SECTIONS = [
+    { key: 'SDCA_Regulasi_Eksternal', group: 'SDCA', fokus: 'EKSTERNAL', label: '1. Regulasi Eksternal (UU / PP / PMK / KMK)', bg: '#eff6ff', col: '#1d4ed8' },
+    { key: 'SDCA_Regulasi_Internal_SK', group: 'SDCA', fokus: 'SK', label: '2. Regulasi Internal / SK Kepala Puskesmas', bg: '#f0fdf4', col: '#15803d' },
+    { key: 'SDCA_Pedoman', group: 'SDCA', fokus: 'PEDOMAN', label: '3. Pedoman (Tingkat Klaster / Unit)', bg: '#ecfeff', col: '#0e7490' },
+    { key: 'SDCA_Panduan', group: 'SDCA', fokus: 'PANDUAN', label: '4. Panduan (Per Kegiatan Utama)', bg: '#f0f9ff', col: '#0369a1' },
+    { key: 'SDCA_SOP_dan_Daftar_Tilik', group: 'SDCA', fokus: 'SOP', label: '5. SOP & Daftar Tilik (Per Aksi Mikro)', bg: '#eef2ff', col: '#4338ca' },
+    { key: 'PDCA_Analisis_Masalah_Input_Plan', group: 'PDCA', fokus: 'PLAN', label: '6. Analisis Masalah & Input Perencanaan', bg: '#fffbeb', col: '#b45309' },
+    { key: 'PDCA_RUK_dan_RPK', group: 'PDCA', fokus: 'PLAN', label: '7. RUK & RPK (Tahunan / Bulanan)', bg: '#fef3c7', col: '#92400e' },
+    { key: 'PDCA_KAP_Pasangan_Pedoman', group: 'PDCA', fokus: 'KAP_KAK', label: '8. KAP (Pasangan Pedoman)', bg: '#fdf4ff', col: '#86198f' },
+    { key: 'PDCA_KAK_Pasangan_Panduan', group: 'PDCA', fokus: 'KAP_KAK', label: '9. KAK (Pasangan Panduan)', bg: '#fae8ff', col: '#701a75' },
+    { key: 'PDCA_Laporan_Monev_dan_RTL', group: 'PDCA', fokus: 'LAPORAN', label: '10. Laporan Kegiatan, Monev & RTL', bg: '#fef2f2', col: '#b91c1c' }
+  ];
+
+  function buildMatriksChecklistText(row) {
+    const out = [
+      'MATRIKS DOKUMEN AKREDITASI ILP × SDCA-PDCA [' + row.Kode + ']',
+      'Klaster ILP : ' + row.Kelompok_Klaster_ILP,
+      'Cakupan Bab : ' + row.Cakupan_Bab_Akreditasi,
+      '------------------------------------------------------------'
+    ];
+    MATRIKS_SECTIONS.forEach(function (sec) {
+      out.push('\n[' + sec.group + '] ' + sec.label + ':\n' + (row[sec.key] || '-'));
+    });
+    return out.join('\n');
+  }
+
+  function renderTabMatriksDokumen(body, B) {
+    const allRows = (B && B.getMatriksDokumen && B.getMatriksDokumen()) || [];
+    if (!allRows.length) {
+      body.innerHTML = [
+        '<div class="pkmga-box" style="background:#fffbeb;border-color:#fcd34d;">',
+        '  <strong>⚠️ Slot #13 Matriks Dokumen Akreditasi belum terunggah.</strong>',
+        '  <div style="margin-top:6px;font-size:12px;color:#475569;">Unggah file <code>13-matriks-terpadu-akreditasi-ilp-sdca-pdca.csv</code> melalui <strong>Panel Pengelola → ⚙️ Pengaturan → Pusat 13 File CSV SmartTools</strong>, lalu muat ulang halaman ini.</div>',
+        '</div>'
+      ].join('');
       return;
     }
 
+    const mf = adapterState.matriksFilter;
+    body.innerHTML = [
+      '<div class="pkmga-box" style="background:#f0fdf4;border-color:#86efac;">',
+      '  <div style="font-weight:800;color:#166534;margin-bottom:4px;">📋 Pemetaan 2 Arah Dokumen Wajib Akreditasi (ILP × SDCA-PDCA)</div>',
+      '  <div style="font-size:11.5px;color:#334155;margin-bottom:8px;">Pilih <strong>Klaster ILP</strong> untuk melihat semua dokumen wajib klaster Anda, ATAU pilih <strong>Bab Akreditasi</strong> untuk melihat dokumen apa yang harus dibuat tiap klaster (Eksternal → SK → Pedoman → Panduan → SOP → KAP/KAK → Laporan).</div>',
+      '  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">',
+      '    <select id="gaMxKl" class="pkmga-sel">',
+      '      <option value="all"' + (mf.klaster === 'all' ? ' selected' : '') + '>Semua Klaster ILP (6 Kelompok)</option>',
+      '      <option value="klaster1_manajemen"' + (mf.klaster === 'klaster1_manajemen' ? ' selected' : '') + '>Klaster 1 — Manajemen Umum, SDM, MFK</option>',
+      '      <option value="klaster1_mutu"' + (mf.klaster === 'klaster1_mutu' ? ' selected' : '') + '>Klaster 1 — Sub-Klaster Mutu, KP, PPI</option>',
+      '      <option value="klaster2"' + (mf.klaster === 'klaster2' ? ' selected' : '') + '>Klaster 2 — Kesehatan Ibu &amp; Anak</option>',
+      '      <option value="klaster3"' + (mf.klaster === 'klaster3' ? ' selected' : '') + '>Klaster 3 — Usia Dewasa &amp; Lansia</option>',
+      '      <option value="klaster4"' + (mf.klaster === 'klaster4' ? ' selected' : '') + '>Klaster 4 — P2M &amp; Kesling</option>',
+      '      <option value="lintas"' + (mf.klaster === 'lintas' ? ' selected' : '') + '>Lintas Klaster — UKP, Lab, Farmasi</option>',
+      '    </select>',
+      '    <select id="gaMxBab" class="pkmga-sel">',
+      '      <option value="all"' + (mf.bab === 'all' ? ' selected' : '') + '>Semua Bab Akreditasi (I–V)</option>',
+      '      <option value="bab i"' + (mf.bab === 'bab i' ? ' selected' : '') + '>Bab I (KMP)</option>',
+      '      <option value="bab ii"' + (mf.bab === 'bab ii' ? ' selected' : '') + '>Bab II (UKM)</option>',
+      '      <option value="bab iii"' + (mf.bab === 'bab iii' ? ' selected' : '') + '>Bab III (UKPP)</option>',
+      '      <option value="bab iv"' + (mf.bab === 'bab iv' ? ' selected' : '') + '>Bab IV (PPN)</option>',
+      '      <option value="bab v"' + (mf.bab === 'bab v' ? ' selected' : '') + '>Bab V (PMP)</option>',
+      '    </select>',
+      '  </div>',
+      '  <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:6px;">',
+      '    <input type="text" id="gaMxQ" class="pkmga-inp" value="' + esc(mf.query) + '" placeholder="Cari kode 1.1–6.4, SK, SOP, Stunting, TBC, PPI...">',
+      '    <select id="gaMxFokus" class="pkmga-sel">',
+      '      <option value="ALL"' + (mf.fokus === 'ALL' ? ' selected' : '') + '>Tampilkan Semua (SDCA + PDCA)</option>',
+      '      <option value="SDCA"' + (mf.fokus === 'SDCA' ? ' selected' : '') + '>Hanya Rezim SDCA (Regulasi s.d. SOP)</option>',
+      '      <option value="PDCA"' + (mf.fokus === 'PDCA' ? ' selected' : '') + '>Hanya Rezim PDCA (Plan, KAP/KAK, Lap)</option>',
+      '      <option value="SK"' + (mf.fokus === 'SK' ? ' selected' : '') + '>Fokus: SK Kepala Puskesmas</option>',
+      '      <option value="PEDOMAN"' + (mf.fokus === 'PEDOMAN' ? ' selected' : '') + '>Fokus: Pedoman</option>',
+      '      <option value="PANDUAN"' + (mf.fokus === 'PANDUAN' ? ' selected' : '') + '>Fokus: Panduan</option>',
+      '      <option value="SOP"' + (mf.fokus === 'SOP' ? ' selected' : '') + '>Fokus: SOP &amp; Daftar Tilik</option>',
+      '      <option value="KAP_KAK"' + (mf.fokus === 'KAP_KAK' ? ' selected' : '') + '>Fokus: KAP &amp; KAK</option>',
+      '      <option value="LAPORAN"' + (mf.fokus === 'LAPORAN' ? ' selected' : '') + '>Fokus: Laporan &amp; Monev</option>',
+      '    </select>',
+      '  </div>',
+      '  <div id="gaMxCount" style="font-size:11.5px;color:#166534;font-weight:700;margin-top:6px;"></div>',
+      '</div>',
+      '<div id="gaMxResults" style="display:flex;flex-direction:column;gap:8px;"></div>'
+    ].join('');
+
+    function paintMatriks() {
+      mf.klaster = body.querySelector('#gaMxKl').value;
+      mf.bab = body.querySelector('#gaMxBab').value;
+      mf.fokus = body.querySelector('#gaMxFokus').value;
+      mf.query = body.querySelector('#gaMxQ').value;
+
+      const list = B.searchMatriksDokumen({ klaster: mf.klaster, bab: mf.bab, query: mf.query });
+      body.querySelector('#gaMxCount').textContent = 'Menampilkan ' + list.length + ' dari ' + allRows.length + ' kelompok pemetaan dokumen.';
+
+      const resBox = body.querySelector('#gaMxResults');
+      if (!list.length) {
+        resBox.innerHTML = '<div class="pkmga-box" style="text-align:center;color:#64748b;">Tidak ada kelompok matriks yang cocok dengan filter tersebut.</div>';
+        return;
+      }
+
+      const visibleSections = MATRIKS_SECTIONS.filter(function (s) {
+        if (mf.fokus === 'ALL') return true;
+        if (mf.fokus === 'SDCA' || mf.fokus === 'PDCA') return s.group === mf.fokus;
+        return s.fokus === mf.fokus;
+      });
+
+      resBox.innerHTML = list.map(function (r) {
+        const isOpen = adapterState.selectedMatriksKode === r.Kode || list.length <= 2;
+        const bodyDetail = isOpen
+          ? '<div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;">' +
+            visibleSections.map(function (sec) {
+              return '<div class="pkmga-sec-hdr" style="background:' + sec.bg + ';color:' + sec.col + ';">' +
+                '<span>' + esc(sec.label) + '</span>' +
+                '<button type="button" class="pkmga-btn" style="padding:2px 6px;font-size:10.5px;" data-mx-cpsec="' + esc(r.Kode) + '::' + esc(sec.key) + '">📋 Salin</button>' +
+                '</div>' +
+                '<div style="font-size:11.8px;color:#1e293b;padding:2px 4px 4px 4px;">' + formatLinesHtml(r[sec.key]) + '</div>';
+            }).join('') +
+            '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:10px;padding-top:8px;border-top:1px solid #e2e8f0;">' +
+            '  <button type="button" class="pkmga-btn pkmga-btn-primary" data-mx-cpall="' + esc(r.Kode) + '">📋 Salin Checklist Lengkap</button>' +
+            '  <button type="button" class="pkmga-btn pkmga-btn-amber" data-mx-cpai="' + esc(r.Kode) + '">🤖 Salin JSON Konteks AI</button>' +
+            '  <button type="button" class="pkmga-btn" data-mx-use="' + esc(r.Kode) + '">✨ Pilih sebagai Acuan Aktif</button>' +
+            '</div></div>'
+          : '';
+
+        return '<div class="pkmga-box" style="margin-bottom:0;border-color:' + (isOpen ? '#0f4c5c' : '#cbd5e1') + ';">' +
+          '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">' +
+          '  <div style="min-width:0;flex:1;">' +
+          '    <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center;">' +
+          '      <span class="pkmga-pill">Kode ' + esc(r.Kode) + '</span>' +
+          '      <span class="pkmga-pill pkmga-pill-amber">' + esc(r.Cakupan_Bab_Akreditasi) + '</span>' +
+          '    </div>' +
+          '    <div style="font-weight:800;font-size:12.8px;color:#0f4c5c;margin-top:4px;">' + esc(r.Kelompok_Klaster_ILP) + '</div>' +
+          '  </div>' +
+          '  <button type="button" class="pkmga-btn ' + (isOpen ? '' : 'pkmga-btn-primary') + '" data-mx-toggle="' + esc(r.Kode) + '">' + (isOpen ? '▲ Tutup' : '▼ Rincian Dokumen') + '</button>' +
+          '</div>' +
+          bodyDetail +
+          '</div>';
+      }).join('');
+
+      resBox.querySelectorAll('button[data-mx-toggle]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          adapterState.selectedMatriksKode = adapterState.selectedMatriksKode === b.dataset.mxToggle ? '' : b.dataset.mxToggle;
+          paintMatriks();
+        });
+      });
+
+      resBox.querySelectorAll('button[data-mx-cpsec]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const parts = b.dataset.mxCpsec.split('::');
+          const row = allRows.find(function (x) { return String(x.Kode) === parts[0]; });
+          const sec = MATRIKS_SECTIONS.find(function (s) { return s.key === parts[1]; });
+          if (row && sec) copyClip(row[sec.key] || '', sec.label);
+        });
+      });
+
+      resBox.querySelectorAll('button[data-mx-cpall]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const row = allRows.find(function (x) { return String(x.Kode) === b.dataset.mxCpall; });
+          if (row) copyClip(buildMatriksChecklistText(row), 'Checklist Matriks ' + row.Kode);
+        });
+      });
+
+      resBox.querySelectorAll('button[data-mx-cpai]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const pack = B.buildCompactAiContext(null, { matriksKode: b.dataset.mxCpai, includeJdihLimit: 8 });
+          copyClip(JSON.stringify(pack, null, 2), 'JSON Konteks Matriks ' + b.dataset.mxCpai);
+        });
+      });
+
+      resBox.querySelectorAll('button[data-mx-use]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          const row = allRows.find(function (x) { return String(x.Kode) === b.dataset.mxUse; });
+          if (!row) return;
+          global.PKM_ACTIVE_MATRIKS_CONTEXT = row;
+          adapterState.matriksListeners.forEach(function (fn) { try { fn(row); } catch (e) {} });
+          try { global.dispatchEvent(new CustomEvent('pkm-matriks-selected', { detail: row })); } catch (e) {}
+          const aiTa = document.getElementById('inpAIPrompt');
+          if (aiTa && !aiTa.value.trim()) aiTa.value = buildMatriksChecklistText(row);
+          toast('✅ Acuan Matriks [' + row.Kode + '] dipilih!');
+        });
+      });
+    }
+
+    body.querySelector('#gaMxKl').addEventListener('change', paintMatriks);
+    body.querySelector('#gaMxBab').addEventListener('change', paintMatriks);
+    body.querySelector('#gaMxFokus').addEventListener('change', paintMatriks);
+    body.querySelector('#gaMxQ').addEventListener('input', paintMatriks);
+    paintMatriks();
+  }
+
+  /* ==========================================================================
+   * TAB 3, 4, 5: KOP & PEGAWAI | KODE SURAT | KINERJA & ANGGARAN
+   * ========================================================================== */
+
+  function renderTabKopPegawai(body, B, ctx) {
+    if (ctx.mode === 'TAMU_SANDBOX') {
+      body.innerHTML = '<div class="pkmga-box" style="background:#e0f2fe;border-color:#0284c7;">🛡️ <strong>Mode Akun Tamu (Sandbox):</strong> Identitas Kop Surat, Kepala Puskesmas, NIP, dan Daftar Pegawai internal UPTD Puskesmas Jambesari tidak dimuat sesuai perlindungan UU PDP.</div>';
+      return;
+    }
+    const kop = ctx.kop || {}, peg = ctx.pegawai || [];
     const kopFields = [
-      ['Pemerintah Daerah', kop.pemerintah_daerah],
-      ['Dinas Induk', kop.dinas_induk],
-      ['Nama Puskesmas', kop.nama_puskesmas],
-      ['Alamat Kantor', kop.alamat_kantor],
-      ['Email Resmi', kop.email_resmi],
-      ['Website Resmi', kop.website_resmi],
-      ['Kode Instansi Surat', kop.kode_instansi_surat],
-      ['Kepala Puskesmas', kop.kepala_nama],
-      ['NIP Kepala', kop.kepala_nip || '(Disensor pada mode Surveyor)'],
-      ['Kasubag TU', kop.kasubag_tu_nama]
+      ['Pemerintah Daerah', kop.pemerintah_daerah], ['Dinas Induk', kop.dinas_induk],
+      ['Nama Puskesmas', kop.nama_puskesmas], ['Alamat Kantor', kop.alamat_kantor],
+      ['Email Resmi', kop.email_resmi], ['Website Resmi', kop.website_resmi],
+      ['Kode Instansi Surat', kop.kode_instansi_surat], ['Kepala Puskesmas', kop.kepala_nama],
+      ['NIP Kepala', kop.kepala_nip || '(Disensor pada mode Surveyor)'], ['Kasubag TU', kop.kasubag_tu_nama]
     ];
 
     body.innerHTML = [
@@ -373,7 +581,7 @@
 
     body.querySelector('#btnGaForceAutofill').addEventListener('click', function () {
       const n = runSafeHeuristicKopFill(ctx, true);
-      toast(n > 0 ? ('⚡ ' + n + ' kolom Kop/Pimpinan diisi otomatis!') : 'Tidak ada kolom input standar yang terdeteksi; gunakan tombol 📋 Salin di bawah.');
+      toast(n > 0 ? ('⚡ ' + n + ' kolom Kop/Pimpinan diisi otomatis!') : 'Gunakan tombol 📋 Salin di bawah untuk menyalin data Kop.');
     });
     body.querySelectorAll('button[data-ga-cp]').forEach(function (b) {
       b.addEventListener('click', function () { copyClip(b.dataset.gaCp, 'Data Kop'); });
@@ -453,7 +661,6 @@
       body.innerHTML = '<div class="pkmga-box" style="background:#e0f2fe;border-color:#0284c7;">🛡️ Data Kinerja, JDIH Internal &amp; Anggaran Puskesmas tidak tersedia pada Mode Akun Tamu (UU PDP).</div>';
       return;
     }
-
     const kin = ctx.kinerja_ringkas || { summary: {}, indikator_merah: [] };
     const keu = ctx.keuangan_ringkas;
     const jdih = ctx.jdih_docs_ringkas || [];
@@ -537,15 +744,23 @@
     adapterState.boot = boot;
     global.PKM_ECOSYSTEM_CONTEXT = boot.context;
 
-    // Tambahkan tombol buka laci Panel Ekosistem langsung di pita SSO atas
     const ribActions = document.getElementById('pkmGenRibbonActions');
     if (ribActions && !document.getElementById('btnPkmGaOpenDrawer')) {
+      const btnMatriks = document.createElement('button');
+      btnMatriks.type = 'button';
+      btnMatriks.id = 'btnPkmGaOpenMatriks';
+      btnMatriks.textContent = '📋 Matriks Dokumen';
+      btnMatriks.style.cssText = 'background:#15803d;color:#ffffff;border:none;padding:4px 10px;border-radius:7px;font-weight:800;font-size:12px;cursor:pointer;';
+      btnMatriks.addEventListener('click', function () { openDrawer('matriks'); });
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.id = 'btnPkmGaOpenDrawer';
       btn.textContent = '⚡ Panel SmartTools & Kop';
       btn.style.cssText = 'background:#0f4c5c;color:#ffffff;border:none;padding:4px 10px;border-radius:7px;font-weight:800;font-size:12px;cursor:pointer;';
       btn.addEventListener('click', function () { openDrawer('smarttools'); });
+
+      ribActions.insertBefore(btnMatriks, ribActions.firstChild);
       ribActions.insertBefore(btn, ribActions.firstChild);
     }
 
@@ -562,6 +777,7 @@
     closeDrawer: closeDrawer,
     getSelectedSmartTool: function () { return adapterState.selectedKatalog; },
     onSmartToolSelected: function (cb) { if (typeof cb === 'function') adapterState.listeners.push(cb); },
+    onMatriksSelected: function (cb) { if (typeof cb === 'function') adapterState.matriksListeners.push(cb); },
     autoFillKop: function (force) { return runSafeHeuristicKopFill(adapterState.boot && adapterState.boot.context, Boolean(force)); }
   };
 })(window);
