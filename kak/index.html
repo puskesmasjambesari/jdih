@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KAP &amp; KAK Akreditasi Puskesmas Builder Pro v1.2 by Anwar Hidayat</title>
+    <link rel="icon" type="image/x-icon" href="generator.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css?v=1.2">
+    <style id="dynamicPagePrintStyle">
+        @page { size: 210mm 297mm; margin: 0; }
+        @page portrait-page { size: 210mm 297mm; margin: 0; }
+        @page landscape-page { size: 297mm 210mm; margin: 0; }
+    </style>
+    <!-- STYLING TAMBAHAN NON-DESTRUKTIF: SIDEBAR COLLAPSIBLE & RESIZABLE + RIBBON SSO -->
+    <style id="kaSidebarResizeStyle">
+        :root { --ka-sidebar-w: 485px; }
+        #pkmGenEcoRibbon { flex-shrink: 0; }
+        body.is-resizing-sidebar { user-select: none; cursor: col-resize !important; }
+        body.is-resizing-sidebar * { cursor: col-resize !important; }
+
+        .btn-sidebar-toggle-nav {
+            width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+            background: #f8fafc; color: var(--primary); cursor: pointer;
+            display: inline-flex; align-items: center; justify-content: center;
+            font-size: 0.92rem; transition: all 0.15s ease; flex-shrink: 0;
+        }
+        .btn-sidebar-toggle-nav:hover { background: #eff6ff; border-color: #93c5fd; color: var(--brand); }
+        .btn-sidebar-toggle-nav.is-collapsed { background: var(--brand); border-color: var(--brand); color: #ffffff; }
+
+        .main-container {
+            grid-template-columns: var(--ka-sidebar-w) 14px minmax(0, 1fr);
+            gap: 0.35rem;
+        }
+        .main-container.sidebar-collapsed {
+            grid-template-columns: minmax(0, 1fr);
+        }
+        .main-container.sidebar-collapsed .sidebar,
+        .main-container.sidebar-collapsed .sidebar-resizer {
+            display: none;
+        }
+
+        .sidebar-top-bar {
+            display: flex; justify-content: space-between; align-items: center; gap: 8px;
+            background: #ffffff; border: 1px solid var(--border); border-radius: 9px;
+            padding: 0.5rem 0.85rem; font-size: 0.8rem; font-weight: 700;
+            color: var(--primary); flex-shrink: 0;
+        }
+        .sidebar-top-bar i { color: var(--brand); margin-right: 4px; }
+
+        .sidebar-resizer {
+            height: 100%; cursor: col-resize; display: flex; align-items: center;
+            justify-content: center; border-radius: 8px; transition: background 0.15s ease;
+            touch-action: none;
+        }
+        .sidebar-resizer:hover, .sidebar-resizer.is-dragging { background: rgba(37, 99, 235, 0.12); }
+        .resizer-grip {
+            width: 4px; height: 52px; border-radius: 99px; background: #cbd5e1;
+            transition: background 0.15s ease, height 0.15s ease;
+        }
+        .sidebar-resizer:hover .resizer-grip,
+        .sidebar-resizer.is-dragging .resizer-grip { background: var(--brand); height: 76px; }
+
+        .btn-sidebar-expand-float {
+            position: fixed; left: 14px; top: 112px; z-index: 95;
+            padding: 0.5rem 0.82rem; border-radius: 999px; border: 1px solid #bfdbfe;
+            background: #ffffff; color: var(--brand); font-size: 0.78rem; font-weight: 700;
+            cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+            box-shadow: 0 6px 18px rgba(15, 23, 42, 0.16); transition: all 0.15s ease;
+        }
+        .btn-sidebar-expand-float:hover { background: var(--brand); color: #ffffff; border-color: var(--brand); }
+
+        @media (max-width: 1100px) {
+            .main-container { grid-template-columns: 1fr !important; }
+            .sidebar-resizer, .btn-sidebar-expand-float { display: none !important; }
+        }
+        @media print {
+            .sidebar-resizer, .btn-sidebar-expand-float, .sidebar-top-bar { display: none !important; }
+        }
+    </style>
+    <!-- FAIL-CLOSED AUTH LOCK: Kunci seluruh halaman sebelum sesi SSO terverifikasi -->
+    <style id="pkmFailClosedStyle">
+        body > :not(#pkmAuthCheckCurtain):not(#pkmGenLoginGate) { display: none !important; }
+    </style>
+</head>
+<body>
+    <!-- Tirai Verifikasi SSO Instan (otomatis hilang setelah login sah) -->
+    <div id="pkmAuthCheckCurtain" class="no-print" style="position:fixed;inset:0;z-index:99995;background:linear-gradient(135deg,#0a2430 0%,#0f4c5c 100%);display:flex;align-items:center;justify-content:center;padding:18px;font-family:Inter,-apple-system,Segoe UI,sans-serif;">
+        <div style="background:#ffffff;max-width:420px;width:100%;border-radius:16px;padding:26px 22px;text-align:center;box-shadow:0 24px 48px rgba(0,0,0,0.32);">
+            <div style="font-size:36px;margin-bottom:8px;">🔐</div>
+            <h3 style="margin:0 0 6px 0;color:#0f4c5c;font-size:17px;">Memverifikasi Sesi Login SSO...</h3>
+            <p id="pkmAuthCheckMsg" style="margin:0;color:#64748b;font-size:13px;line-height:1.5;">Generator KAP &amp; KAK memerlukan autentikasi Portal SSO UPTD Puskesmas Jambesari.</p>
+            <div id="pkmAuthFallbackBtns" style="display:none;margin-top:14px;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <a href="/jdih/portal.html" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:#0f4c5c;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;">🔑 Masuk via Portal SSO</a>
+                <a href="/jdih/index.html" style="display:inline-flex;align-items:center;gap:6px;padding:9px 14px;background:#f1f5f9;color:#1e293b;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;border:1px solid #cbd5e1;">📚 Katalog JDIH</a>
+            </div>
+        </div>
+    </div>
+    <script>
+        setTimeout(function () {
+            if (!window.__PKM_AUTH_RESOLVED) {
+                var msg = document.getElementById('pkmAuthCheckMsg');
+                var btns = document.getElementById('pkmAuthFallbackBtns');
+                if (msg) msg.textContent = 'Sesi login belum terdeteksi atau skrip SSO tertunda. Silakan masuk melalui Portal SSO.';
+                if (btns) btns.style.display = 'flex';
+            }
+        }, 5000);
+    </script>
+
+    <header class="navbar no-print">
+        <div class="brand">
+            <button type="button" class="btn-sidebar-toggle-nav" id="btnToggleSidebarNav" onclick="toggleKaSidebarCollapse()" title="Sembunyikan / Tampilkan Sidebar Editor">
+                <i class="fa-solid fa-bars-staggered"></i>
+            </button>
+            <i class="fa-solid fa-clipboard-list"></i>
+            <div>
+                <span class="brand-title">KAP &amp; KAK Builder Pro v1.2 by Anwar Hidayat</span>
+                <span class="brand-sub">Generator Kerangka Acuan Program (KAP) &amp; Kegiatan (KAK) Akreditasi Puskesmas (Rezim PDCA/PDSA)</span>
+            </div>
+        </div>
+
+        <div class="navbar-controls">
+            <!-- SWITCHER 2 MODE DOKUMEN: KAP & KAK -->
+            <div class="paper-switcher doc-switcher" role="group" aria-label="Pilih Jenis Kerangka Acuan">
+                <span class="switcher-label"><i class="fa-solid fa-diagram-project"></i> Mode:</span>
+                <button type="button" class="doc-btn active" data-doc="kap" onclick="setDocMode('kap')">
+                    <i class="fa-solid fa-layer-group"></i> KAP (Program)
+                </button>
+                <button type="button" class="doc-btn" data-doc="kak" onclick="setDocMode('kak')">
+                    <i class="fa-solid fa-list-check"></i> KAK (Kegiatan)
+                </button>
+            </div>
+
+            <!-- SWITCHER UKURAN KERTAS -->
+            <div class="paper-switcher" role="group" aria-label="Pilih Ukuran Kertas">
+                <span class="switcher-label"><i class="fa-solid fa-file-lines"></i> Kertas:</span>
+                <button type="button" class="paper-btn active" data-size="a4" onclick="setPaperSize('a4')">A4</button>
+                <button type="button" class="paper-btn" data-size="f4" onclick="setPaperSize('f4')">F4</button>
+            </div>
+
+            <!-- SWITCHER FONT & UKURAN -->
+            <div class="paper-switcher" role="group" aria-label="Pilih Jenis dan Ukuran Huruf">
+                <span class="switcher-label"><i class="fa-solid fa-font"></i></span>
+                <select id="selFontFamily" class="nav-font-select" onchange="setFontFamily(this.value)" title="Jenis Huruf Dokumen">
+                    <option value="arial">Arial</option>
+                    <option value="calibri">Calibri</option>
+                    <option value="times">Times New Roman</option>
+                </select>
+                <button type="button" class="font-btn" data-font="10" onclick="setFontSize(10)">10</button>
+                <button type="button" class="font-btn active" data-font="11" onclick="setFontSize(11)">11</button>
+                <button type="button" class="font-btn" data-font="12" onclick="setFontSize(12)">12</button>
+            </div>
+
+            <!-- SWITCHER SPASI BARIS -->
+            <div class="paper-switcher" role="group" aria-label="Pilih Spasi Baris">
+                <span class="switcher-label"><i class="fa-solid fa-arrows-up-down"></i> Spasi:</span>
+                <button type="button" class="font-btn spacing-btn" data-spacing="1" onclick="setLineSpacing('1')">1</button>
+                <button type="button" class="font-btn spacing-btn active" data-spacing="1.15" onclick="setLineSpacing('1.15')">1,15</button>
+                <button type="button" class="font-btn spacing-btn" data-spacing="1.5" onclick="setLineSpacing('1.5')">1,5</button>
+            </div>
+
+            <!-- SWITCHER ZOOM PREVIEW -->
+            <div class="paper-switcher zoom-switcher" role="group" aria-label="Pilih Zoom Tampilan Preview">
+                <span class="switcher-label"><i class="fa-solid fa-magnifying-glass"></i> Zoom:</span>
+                <button type="button" class="font-btn zoom-btn" data-zoom="fit" onclick="setPreviewZoom('fit')" title="Sesuaikan otomatis dengan lebar layar preview">Fit Lebar</button>
+                <button type="button" class="font-btn zoom-btn" data-zoom="75" onclick="setPreviewZoom('75')">75%</button>
+                <button type="button" class="font-btn zoom-btn" data-zoom="85" onclick="setPreviewZoom('85')">85%</button>
+                <button type="button" class="font-btn zoom-btn active" data-zoom="100" onclick="setPreviewZoom('100')">100%</button>
+            </div>
+
+            <span class="badge" id="pageSummaryBadge">
+                <i class="fa-solid fa-layer-group"></i> 1 Hal.
+            </span>
+
+            <div class="nav-file-actions">
+                <button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV()" title="Simpan seluruh isian KAP/KAK aktif ke berkas CSV">
+                    <i class="fa-solid fa-floppy-disk"></i> Simpan CSV
+                </button>
+                <button type="button" class="btn btn-outline btn-nav-action" onclick="document.getElementById('inpUploadCSV').click()" title="Muat ulang isian KAP/KAK dari berkas CSV">
+                    <i class="fa-solid fa-upload"></i> Upload CSV
+                </button>
+                <input type="file" id="inpUploadCSV" accept=".csv,text/csv" style="display:none;" onchange="uploadFromCSV(event)">
+
+                <button type="button" class="btn btn-ai btn-nav-ai" onclick="openAiModal()" title="Susun atau revisi KAP/KAK otomatis dengan Gemini AI Assistant">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI Gemini
+                </button>
+
+                <button type="button" class="btn btn-success btn-nav-print" onclick="printDocument()">
+                    <i class="fa-solid fa-print"></i> Cetak / PDF
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="main-container" id="mainContainer">
+        <aside class="sidebar no-print" id="editorSidebar">
+            <div class="sidebar-top-bar">
+                <span><i class="fa-solid fa-sliders"></i> Panel Editor KAP / KAK</span>
+                <button type="button" class="btn btn-xs btn-ghost" onclick="toggleKaSidebarCollapse()" title="Ciutkan Sidebar agar Preview Lebih Luas">
+                    <i class="fa-solid fa-angles-left"></i> Ciutkan
+                </button>
+            </div>
+
+            <!-- KARTU SIMPAN / MUAT CSV CEPAT -->
+            <div class="card">
+                <div class="card-header"><i class="fa-solid fa-database"></i> Manajemen Berkas Draf (CSV)</div>
+                <div class="card-body" style="padding: 0.85rem 1.1rem;">
+                    <div class="form-row">
+                        <button type="button" class="btn btn-primary btn-sm" onclick="saveToCSV()">
+                            <i class="fa-solid fa-floppy-disk"></i> Simpan (CSV)
+                        </button>
+                        <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('inpUploadCSV').click()">
+                            <i class="fa-solid fa-upload"></i> Upload CSV
+                        </button>
+                    </div>
+                    <small class="help-text">Seluruh isian KAP maupun KAK (identitas, ringkasan 5W+1H PDCA/PDSA, sistematika bab/sub-bab, orientasi Portrait/Landscape per bagian, matriks jadwal, RAB, &amp; multi-lampiran) tersimpan utuh dan 100% kompatibel dengan CSV v1.0–v1.2.</small>
+                </div>
+            </div>
+
+            <!-- KARTU IDENTITAS INSTANSI & PIMPINAN -->
+            <div class="card" data-focus-group="identitas">
+                <div class="card-header"><i class="fa-solid fa-building-columns"></i> Identitas Instansi &amp; Pimpinan</div>
+                <div class="card-body">
+                    <div class="form-group">
+                        <label>Logo Daerah (Opsional Unggah Kustom)</label>
+                        <input type="file" id="inpLogoFile" accept="image/*" data-focus-target="kop-cover" onchange="handleLogoUpload(event)">
+                        <small class="help-text">Default memakai <code>Lambang_Bondowoso.jpg</code> di repositori.</small>
+                    </div>
+                    <div class="form-group"><label>Pemerintah Daerah</label><input type="text" id="cfgPemda" value="PEMERINTAH KABUPATEN BONDOWOSO" data-focus-target="kop-cover" oninput="updatePreview('kop-cover')"></div>
+                    <div class="form-group"><label>Dinas Kesehatan</label><input type="text" id="cfgDinas" value="DINAS KESEHATAN" data-focus-target="kop-cover" oninput="updatePreview('kop-cover')"></div>
+                    <div class="form-group"><label>Nama Puskesmas / Instansi</label><input type="text" id="cfgPuskesmas" value="UPTD PUSKESMAS JAMBESARI" data-focus-target="kop-cover" oninput="updatePreview('kop-cover')"></div>
+                    <div class="form-group"><label>Alamat Kop Surat (Baris 1)</label><input type="text" id="cfgAlamat1" value="Jl. KH. Abdurrahman Wahid, Jambesari Darussholah, Bondowoso, Jawa Timur 68263" data-focus-target="kop-naskah" oninput="updatePreview('kop-naskah')"></div>
+                    <div class="form-group"><label>Kontak Kop Surat (Baris 2 — Opsional)</label><input type="text" id="cfgAlamat2" value="Telepon (0332) 3525211, Laman pkm-jambesari.bondowosokab.go.id, Pos-el puskesmasjambesari@gmail.com" data-focus-target="kop-naskah" oninput="updatePreview('kop-naskah')"></div>
+                    <div class="form-group"><label>Tempat / Kota Penetapan</label><input type="text" id="cfgKota" value="Bondowoso" data-focus-target="pengesahan" oninput="updatePreview('pengesahan')"></div>
+
+                    <hr class="divider">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Nama Kepala Puskesmas</label>
+                            <input type="text" id="cfgKaPuskesmas" value="drg. Noeri Rustianti" data-focus-target="pengesahan" oninput="updatePreview('pengesahan')">
+                        </div>
+                        <div class="form-group">
+                            <label>NIP Kepala Puskesmas</label>
+                            <input type="text" id="cfgNipKa" value="19761018 200604 2 015" data-focus-target="pengesahan" oninput="updatePreview('pengesahan')">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- PANEL EDITOR UTAMA: KAP (PROGRAM) & KAK (KEGIATAN)           -->
+            <!-- ============================================================ -->
+            <div class="card" id="panelKA">
+                <div class="card-header" id="panelKAHeader">
+                    <i class="fa-solid fa-layer-group"></i> Konten Kerangka Acuan Program (KAP)
+                </div>
+                <div class="card-body">
+                    <div class="pdca-notice" id="kaPdcaNotice">
+                        <i class="fa-solid fa-arrows-spin"></i>
+                        <span><strong>Kaidah Rezim PDCA/PDSA:</strong> KAP &amp; KAK adalah dokumen perencanaan operasional terukur yang wajib menjawab secara tegas <strong>Mengapa (Why), Apa &amp; Output (What), Oleh Siapa (Who), Untuk Siapa &amp; Jumlah (Whom), Kapan &amp; Frekuensi (When), Dimana (Where), Bagaimana (How), serta Biaya/RAB (How Much)</strong>.</span>
+                    </div>
+
+                    <div class="preset-bar" id="kaPresetBar"></div>
+
+                    <div class="form-group">
+                        <label id="lblKAJudul">Judul Kerangka Acuan Program (KAP)</label>
+                        <textarea id="kaJudul" rows="2" data-focus-target="kop-cover" oninput="getActiveKA().judul=this.value; updatePreview('kop-cover')"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label id="lblKASubjudul">Klaster ILP / Unit Kerja / Program Induk</label>
+                        <input type="text" id="kaSubjudul" data-focus-target="kop-cover" oninput="getActiveKA().subjudul=this.value; updatePreview('kop-cover')" placeholder="Contoh: Klaster 1 Manajemen / Program Peningkatan Mutu &amp; Keselamatan Pasien">
+                    </div>
+
+                    <!-- NOMOR DOKUMEN -->
+                    <div class="form-group" id="kaNomorGroup">
+                        <label id="lblKANomor">Pengaturan Nomor Dokumen (Default: 400.7/{no}/430.9.3.15/2026)</label>
+                        <table class="nomor-input-table">
+                            <thead>
+                                <tr>
+                                    <th>Kode</th>
+                                    <th>No. Urut</th>
+                                    <th>Kode Unit</th>
+                                    <th>Tahun</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><input type="text" id="kaKodeDepan" data-focus-target="kop-cover" oninput="syncNomorKAFromParts()"></td>
+                                    <td><input type="text" id="kaNoUrut" data-focus-target="kop-cover" oninput="syncNomorKAFromParts()"></td>
+                                    <td><input type="text" id="kaKodeUnit" data-focus-target="kop-cover" oninput="syncNomorKAFromParts()"></td>
+                                    <td><input type="text" id="kaTahun" data-focus-target="kop-cover" oninput="syncNomorKAFromParts()"></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="nomor-final-wrap">
+                            <input type="text" id="kaNomorLengkap" data-focus-target="kop-cover" oninput="onManualNomorKAInput()" placeholder="Nomor lengkap KAP/KAK...">
+                            <button type="button" class="btn btn-sm btn-ghost" style="width:auto;" onclick="resetNomorKAAuto()" title="Susun ulang dari tabel">
+                                <i class="fa-solid fa-rotate-left"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Tahun Anggaran / Cover</label>
+                            <input type="text" id="kaTahunAnggaran" data-focus-target="kop-cover" oninput="getActiveKA().tahunAnggaran=this.value; updatePreview('kop-cover')">
+                        </div>
+                        <div class="form-group">
+                            <label>Tanggal Penetapan</label>
+                            <input type="date" id="kaTanggal" data-focus-target="pengesahan" oninput="getActiveKA().tanggal=this.value; updatePreview('pengesahan')">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Klaster / Unit Pelaksana</label>
+                            <input type="text" id="kaKlaster" list="kaKlasterSuggest" data-focus-target="pengesahan" oninput="getActiveKA().klaster=this.value; updatePreview('pengesahan')" placeholder="Contoh: Klaster 1 Manajemen">
+                            <datalist id="kaKlasterSuggest"></datalist>
+                        </div>
+                        <div class="form-group">
+                            <label>Sumber Pembiayaan Utama</label>
+                            <input type="text" id="kaSumberDana" data-focus-target="pengesahan" oninput="getActiveKA().sumberDana=this.value; updatePreview('pengesahan')" placeholder="Contoh: BOK / BLUD / APBD">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Tim Penyusun / Penanggung Jawab (Tampil di Cover &amp; Pengesahan)</label>
+                        <input type="text" id="kaPenyusun" data-focus-target="kop-cover" oninput="getActiveKA().penyusun=this.value; updatePreview('kop-cover')" placeholder="Contoh: Tim Mutu / PJ Klaster">
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Jabatan Penanggung Jawab (TTD)</label>
+                            <input type="text" id="kaJabatanPenyusun" data-focus-target="pengesahan" oninput="getActiveKA().jabatanPenyusun=this.value; updatePreview('pengesahan')">
+                        </div>
+                        <div class="form-group">
+                            <label>Nama Penanggung Jawab (TTD)</label>
+                            <input type="text" id="kaNamaPenyusun" list="kaPegawaiSuggest" data-focus-target="pengesahan" oninput="getActiveKA().namaPenyusun=this.value; updatePreview('pengesahan')">
+                            <datalist id="kaPegawaiSuggest"></datalist>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>NIP Penanggung Jawab (TTD)</label>
+                        <input type="text" id="kaNipPenyusun" data-focus-target="pengesahan" oninput="getActiveKA().nipPenyusun=this.value; updatePreview('pengesahan')">
+                    </div>
+
+                    <hr class="divider">
+
+                    <!-- 2. OPSI TATA LETAK & FORMAT PENOMORAN -->
+                    <label class="section-label">Opsi Tata Letak, Halaman Depan &amp; Sistematika</label>
+                    <div class="form-group">
+                        <label>Gaya Penomoran Sistematika Akreditasi</label>
+                        <select id="kaHeadingStyle" data-focus-target="sec-0" onchange="getActiveKA().headingStyle=this.value; renderKASectionsBuilder(); updatePreview('sec-0')">
+                            <option value="huruf">Huruf Kapital (A. PENDAHULUAN, B. LATAR BELAKANG, ... — Standar Kemenkes)</option>
+                            <option value="romawi">Angka Romawi (I. PENDAHULUAN, II. LATAR BELAKANG, ...)</option>
+                            <option value="bab">Format BAB (BAB I PENDAHULUAN, BAB II LATAR BELAKANG, ...)</option>
+                        </select>
+                    </div>
+                    <div class="checkbox-stack">
+                        <label class="check-option">
+                            <input type="checkbox" id="kaShowCover" checked onchange="getActiveKA().showCover=this.checked; updatePreview('cover-page')">
+                            <span>Tampilkan Halaman Cover Resmi</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="kaShowKop" checked onchange="getActiveKA().showKop=this.checked; updatePreview('kop-naskah')">
+                            <span>Tampilkan Kop Surat Resmi di Awal Naskah (Di atas Ringkasan Eksekutif / Pendahuluan)</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="kaShowPengesahan" checked onchange="getActiveKA().showPengesahan=this.checked; updatePreview('pengesahan')">
+                            <span>Tampilkan Lembar Pengesahan Terpisah (Halaman Depan)</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="kaShowDaftarIsi" checked onchange="getActiveKA().showDaftarIsi=this.checked; updatePreview('daftar-isi')">
+                            <span>Tampilkan Daftar Isi Otomatis (Multi-Halaman Anti-Terpotong)</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="kaShowRingkasan" checked onchange="getActiveKA().showRingkasan=this.checked; toggleKAExtraSections(); updatePreview('ringkasan-pdca')">
+                            <span>Tampilkan Ringkasan Eksekutif PDCA/PDSA (Section/Halaman Terpisah sebelum Pendahuluan)</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="kaShowTtdAkhir" checked onchange="getActiveKA().showTtdAkhir=this.checked; updatePreview('ttd-akhir')">
+                            <span>Tampilkan Blok Tanda Tangan Sejajar di Akhir Naskah (Mengetahui Kapus &amp; PJ)</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="kaBabNewPage" onchange="getActiveKA().babNewPage=this.checked; updatePreview('sec-0')">
+                            <span>Pindah Halaman/Section Otomatis Antar Bagian Utama</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="kaShowFooter" checked onchange="getActiveKA().showFooter=this.checked; updatePreview('sec-0')">
+                            <span>Tampilkan Judul, Nomor Dokumen &amp; Nomor Halaman di Footer</span>
+                        </label>
+                    </div>
+
+                    <!-- 3. RINGKASAN EKSEKUTIF PERENCANAAN PDCA/PDSA -->
+                    <div id="kaRingkasanWrap">
+                        <hr class="divider">
+                        <div class="section-head-inline">
+                            <label class="section-label"><i class="fa-solid fa-bullseye"></i> Ringkasan Eksekutif PDCA/PDSA (5W+1H+Biaya+Output)</label>
+                        </div>
+                        <small class="help-text" style="margin-bottom:8px;">Ditampilkan sebagai section/halaman tersendiri di bawah Kop Surat (bila Kop aktif), terpisah halaman sebelum Bagian PENDAHULUAN.</small>
+
+                        <div class="builder-item">
+                            <div class="form-group">
+                                <label>1. Mengapa (Why — Akar Masalah, Gap PKP &amp; Urgensi)</label>
+                                <textarea id="kaSumWhy" rows="2" data-focus-target="ringkasan-pdca" oninput="getActiveKA().ringkasan.why=this.value; updatePreview('ringkasan-pdca')"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>2. Apa &amp; Harus Menghasilkan Apa (What &amp; Output / Target Indikator)</label>
+                                <textarea id="kaSumWhatOutput" rows="2" data-focus-target="ringkasan-pdca" oninput="getActiveKA().ringkasan.whatOutput=this.value; updatePreview('ringkasan-pdca')"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>3. Oleh Siapa (Who — Penanggung Jawab, Pelaksana, Lintas Program &amp; Sektor)</label>
+                                <textarea id="kaSumWho" rows="2" data-focus-target="ringkasan-pdca" oninput="getActiveKA().ringkasan.who=this.value; updatePreview('ringkasan-pdca')"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>4. Untuk Siapa &amp; Berapa Banyak (Whom — Sasaran Spesifik &amp; Volume Sasaran)</label>
+                                <textarea id="kaSumWhom" rows="2" data-focus-target="ringkasan-pdca" oninput="getActiveKA().ringkasan.whom=this.value; updatePreview('ringkasan-pdca')"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>5. Kapan &amp; Berapa Kali (When — Periode Waktu &amp; Frekuensi Pelaksanaan)</label>
+                                <textarea id="kaSumWhen" rows="2" data-focus-target="ringkasan-pdca" oninput="getActiveKA().ringkasan.when=this.value; updatePreview('ringkasan-pdca')"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>6. Dimana (Where — Lokasi / Unit / Wilayah Pelaksanaan)</label>
+                                <textarea id="kaSumWhere" rows="2" data-focus-target="ringkasan-pdca" oninput="getActiveKA().ringkasan.where=this.value; updatePreview('ringkasan-pdca')"></textarea>
+                            </div>
+                            <div class="form-group">
+                                <label>7. Bagaimana (How — Metode Pelaksanaan &amp; Siklus Kontrol PDCA/PDSA)</label>
+                                <textarea id="kaSumHow" rows="2" data-focus-target="ringkasan-pdca" oninput="getActiveKA().ringkasan.how=this.value; updatePreview('ringkasan-pdca')"></textarea>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <div class="section-head-inline" style="margin-bottom:4px;">
+                                    <label style="margin-bottom:0;">8. Berapa Biaya &amp; Sumber Dana (How Much — Pagu RAB)</label>
+                                    <button type="button" class="btn btn-xs btn-outline" style="width:auto;" onclick="syncRabTotalToRingkasan()" title="Ambil otomatis dari Total Kalkulator RAB">
+                                        <i class="fa-solid fa-calculator"></i> Sinkron dari RAB
+                                    </button>
+                                </div>
+                                <textarea id="kaSumBudget" rows="2" data-focus-target="ringkasan-pdca" oninput="getActiveKA().ringkasan.budget=this.value; updatePreview('ringkasan-pdca')"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="divider">
+
+                    <!-- 4. SISTEMATIKA BAGIAN / BAB UTAMA AKREDITASI -->
+                    <div class="section-head-inline" style="margin-bottom:6px;">
+                        <label class="section-label"><i class="fa-solid fa-book-open"></i> Sistematika Isi KAP / KAK (Bagian &amp; Sub-Bagian)</label>
+                        <button type="button" class="btn btn-sm btn-primary" style="width:auto;" onclick="addKASection()">
+                            <i class="fa-solid fa-plus-circle"></i> Tambah Bagian
+                        </button>
+                    </div>
+                    <small class="help-text" style="margin-bottom:10px;">
+                        Orientasi (<strong>Portrait / Landscape</strong>) diatur per Bagian atau Sub-Bagian dan <strong>otomatis menyatu dengan seluruh tabelnya</strong> (termasuk Matriks Jadwal &amp; RAB).
+                    </small>
+                    <div id="kaSectionsContainer"></div>
+
+                    <hr class="divider">
+
+                    <!-- 5. MODUL TERSTRUKTUR 1: MATRIKS JADWAL PELAKSANAAN -->
+                    <div class="section-head-inline" style="margin-bottom:6px;">
+                        <label class="section-label"><i class="fa-solid fa-calendar-days"></i> Modul Matriks Jadwal Pelaksanaan</label>
+                    </div>
+                    <div class="checkbox-stack" style="margin-bottom:8px;">
+                        <label class="check-option">
+                            <input type="checkbox" id="kaUseJadwalModule" checked onchange="getActiveKA().jadwalModule.enabled=this.checked; toggleKAExtraSections(); updatePreview('modul-jadwal')">
+                            <span>Aktifkan Matriks Jadwal Terstruktur (Menyatu pada Bagian Jadwal)</span>
+                        </label>
+                    </div>
+                    <div id="kaJadwalModuleWrap">
+                        <div class="builder-item">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Tipe Matriks Jadwal</label>
+                                    <select id="kaJadwalMode" data-focus-target="modul-jadwal" onchange="setJadwalMode(this.value)">
+                                        <option value="gantt12">Gantt Chart 12 Bulan (Jan–Des — Ideal KAP)</option>
+                                        <option value="detail">Jadwal Operasional Detail (Tanggal/Jam/Tempat — Ideal KAK)</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Orientasi Bagian &amp; Tabel Jadwal</label>
+                                    <select id="kaJadwalOrient" data-focus-target="modul-jadwal" onchange="setJadwalOrientation(this.value)">
+                                        <option value="landscape">Landscape (Disarankan untuk 12 Bulan)</option>
+                                        <option value="portrait">Portrait</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <small class="help-text" style="margin-top:-4px; margin-bottom:7px;">Otomatis menyelaraskan orientasi judul Bagian Jadwal &amp; tabelnya agar menyatu di halaman yang sama.</small>
+                            <div class="form-group">
+                                <label>Judul Tabel Jadwal Pelaksanaan</label>
+                                <input type="text" id="kaJadwalJudul" data-focus-target="modul-jadwal" oninput="getActiveKA().jadwalModule.judul=this.value; updatePreview('modul-jadwal')">
+                            </div>
+                            <div id="kaJadwalRowsContainer"></div>
+                            <button type="button" class="btn btn-xs btn-primary" style="width:100%; margin-top:6px;" onclick="addJadwalRow()">
+                                <i class="fa-solid fa-plus"></i> Tambah Baris Jadwal Kegiatan
+                            </button>
+                        </div>
+                    </div>
+
+                    <hr class="divider">
+
+                    <!-- 6. MODUL TERSTRUKTUR 2: RENCANA ANGGARAN BIAYA (RAB) OTOMATIS -->
+                    <div class="section-head-inline" style="margin-bottom:6px;">
+                        <label class="section-label"><i class="fa-solid fa-coins"></i> Modul Rencana Anggaran Biaya (RAB) Otomatis</label>
+                    </div>
+                    <div class="checkbox-stack" style="margin-bottom:8px;">
+                        <label class="check-option">
+                            <input type="checkbox" id="kaUseRabModule" checked onchange="getActiveKA().rabModule.enabled=this.checked; toggleKAExtraSections(); updatePreview('modul-rab')">
+                            <span>Aktifkan Tabel RAB Otomatis (Menyatu pada Bagian Pembiayaan/Anggaran)</span>
+                        </label>
+                    </div>
+                    <div id="kaRabModuleWrap">
+                        <div class="builder-item">
+                            <div class="form-row">
+                                <div class="form-group">
+                                    <label>Orientasi Bagian &amp; Tabel RAB</label>
+                                    <select id="kaRabOrient" data-focus-target="modul-rab" onchange="setRabOrientation(this.value)">
+                                        <option value="landscape">Landscape</option>
+                                        <option value="portrait">Portrait</option>
+                                    </select>
+                                </div>
+                                <div class="form-group">
+                                    <label>Total Anggaran Terhitung</label>
+                                    <input type="text" id="kaRabGrandTotalDisplay" readonly style="background:#ecfdf5; color:#065f46; font-weight:700;">
+                                </div>
+                            </div>
+                            <small class="help-text" style="margin-top:-4px; margin-bottom:7px;">Otomatis menyelaraskan orientasi judul Bagian Pembiayaan/RAB &amp; tabelnya agar menyatu di halaman yang sama.</small>
+                            <div class="form-group">
+                                <label>Judul Tabel RAB</label>
+                                <input type="text" id="kaRabJudul" data-focus-target="modul-rab" oninput="getActiveKA().rabModule.judul=this.value; updatePreview('modul-rab')">
+                            </div>
+                            <div id="kaRabRowsContainer"></div>
+                            <button type="button" class="btn btn-xs btn-primary" style="width:100%; margin-top:6px;" onclick="addRabRow()">
+                                <i class="fa-solid fa-plus"></i> Tambah Komponen Biaya RAB
+                            </button>
+                            <div class="form-group" style="margin-top:8px; margin-bottom:0;">
+                                <label>Catatan Sumber Dana / Keterangan RAB (Opsional)</label>
+                                <textarea id="kaRabCatatan" rows="2" data-focus-target="modul-rab" oninput="getActiveKA().rabModule.catatan=this.value; updatePreview('modul-rab')"></textarea>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="divider">
+
+                    <!-- 7. MULTI-LAMPIRAN -->
+                    <div class="section-head-inline" style="margin-bottom:6px;">
+                        <label class="section-label"><i class="fa-solid fa-paperclip"></i> Lampiran Dokumen (Multi-Lampiran)</label>
+                        <button type="button" class="btn btn-sm btn-primary" style="width:auto;" onclick="addKALampiran()">
+                            <i class="fa-solid fa-plus-circle"></i> Tambah Lampiran
+                        </button>
+                    </div>
+                    <small class="help-text" style="margin-bottom:8px;">Secara default memuat lampiran wajib <strong>INDIKATOR KEBERHASILAN DAN INSTRUMEN MONITORING EVALUASI</strong> (target program pada KAP &amp; target kegiatan pada KAK).</small>
+                    <div id="kaLampiransContainer"></div>
+
+                    <button type="button" class="btn btn-success" onclick="printDocument()">
+                        <i class="fa-solid fa-print"></i> Cetak / Ekspor PDF
+                    </button>
+                </div>
+            </div>
+        </aside>
+
+        <!-- HANDLE GESER LEBAR SIDEBAR (KLIK GANDA UNTUK RESET KE 485px) -->
+        <div class="sidebar-resizer no-print" id="sidebarResizer" title="Tarik ke kiri/kanan untuk mengubah lebar sidebar (klik ganda untuk reset)">
+            <span class="resizer-grip"></span>
+        </div>
+
+        <!-- TOMBOL MELAYANG BUKA SIDEBAR SAAT COLLAPSED -->
+        <button type="button" class="btn-sidebar-expand-float no-print" id="btnExpandSidebarFloat" onclick="toggleKaSidebarCollapse()" style="display:none;" title="Tampilkan Sidebar Editor">
+            <i class="fa-solid fa-angles-right"></i> Editor
+        </button>
+
+        <!-- AREA PREVIEW MULTI-HALAMAN DINAMIS -->
+        <section class="preview-area" id="previewViewport">
+            <div class="preview-canvas" id="previewAreaContainer"></div>
+        </section>
+    </main>
+
+    <!-- ====================================================================== -->
+    <!-- MODAL AI GEMINI ASSISTANT (TERHUBUNG AMAN VIA CLOUDFLARE WORKERS)      -->
+    <!-- ====================================================================== -->
+    <div class="ai-modal-backdrop no-print" id="aiAssistantModal" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle" style="display:none;">
+        <div class="ai-modal-dialog">
+            <div class="ai-modal-header">
+                <div class="ai-modal-title-wrap">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <div>
+                        <h3 id="aiModalTitle">AI Gemini Assistant — Penyusun &amp; Revisi KAP / KAK</h3>
+                        <span class="ai-modal-sub" id="aiActiveModeSubtitle">Koneksi aman Cloudflare Workers (API Key terenkripsi di server) • Mode Aktif: KAP</span>
+                    </div>
+                </div>
+                <button type="button" class="ai-modal-close" onclick="closeAiModal()" aria-label="Tutup jendela AI">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="ai-modal-body">
+                <!-- PILIHAN AKSI AI: BUAT BARU ATAU REVISI DOKUMEN AKTIF -->
+                <div class="ai-mode-tabs" role="tablist">
+                    <button type="button" class="ai-mode-tab active" id="tabAiGenerate" data-ai-action="generate" onclick="setAiActionMode('generate')">
+                        <i class="fa-solid fa-file-circle-plus"></i>
+                        <span>
+                            <strong>Buat KAP / KAK Baru</strong>
+                            <small>Susun utuh dari nol berdasarkan narasi &amp; berkas acuan</small>
+                        </span>
+                    </button>
+                    <button type="button" class="ai-mode-tab" id="tabAiRevise" data-ai-action="revise" onclick="setAiActionMode('revise')">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span>
+                            <strong>Revisi Dokumen Aktif</strong>
+                            <small>Sempurnakan sebagian atau seluruh isi yang tampil di preview</small>
+                        </span>
+                    </button>
+                </div>
+
+                <!-- Slot Acuan 96 KAP/KAK Matriks Slot #13 & 63 SmartTools (diisi otomatis oleh kak-ecosystem-hook.js) -->
+                <div id="kaSmartToolsAiSlot" style="margin-bottom:10px;"></div>
+
+                <!-- OPSI CAKUPAN REVISI -->
+                <div class="form-group" id="aiReviseScopeWrap" style="display:none;">
+                    <label>Cakupan Revisi Dokumen Aktif</label>
+                    <select id="aiReviseScope">
+                        <option value="auto">Otomatis Sesuai Instruksi Narasi (Pertahankan bagian lain yang tidak diminta diubah)</option>
+                        <option value="all">Revisi Menyeluruh Seluruh Bagian, Jadwal, RAB &amp; Lampiran</option>
+                        <option value="ringkasan_tujuan">Hanya Ringkasan Eksekutif PDCA/PDSA, Pendahuluan, Latar Belakang &amp; Tujuan</option>
+                        <option value="kegiatan_jadwal_rab">Hanya Kegiatan Pokok, Cara Pelaksanaan, Matriks Jadwal &amp; RAB</option>
+                        <option value="lampiran_monev">Hanya Evaluasi, Pencatatan/Pelaporan &amp; Lampiran Indikator Monev</option>
+                    </select>
+                </div>
+
+                <!-- INPUT NARASI / INSTRUKSI USER -->
+                <div class="form-group">
+                    <div class="section-head-inline" style="margin-bottom:4px;">
+                        <label id="lblAiPrompt" style="margin-bottom:0;">Instruksi / Narasi Penyusunan Dokumen</label>
+                        <span class="ai-security-pill"><i class="fa-solid fa-shield-halved"></i> Terhubung Aman</span>
+                    </div>
+                    <textarea id="aiPromptInput" rows="5" placeholder="Jelaskan program/kegiatan, masalah PKP/gap, sasaran &amp; jumlah, lokasi, frekuensi, pagu/sumber dana (BOK/BLUD), atau bagian spesifik yang ingin direvisi..."></textarea>
+
+                    <div class="ai-quick-prompts" id="aiQuickPrompts"></div>
+                </div>
+
+                <!-- UNGGAH BERKAS ACUAN -->
+                <div class="form-group">
+                    <div class="section-head-inline" style="margin-bottom:5px;">
+                        <label style="margin-bottom:0;"><i class="fa-solid fa-paperclip"></i> Unggah File Acuan (Opsional — Maks. Total 4 MB)</label>
+                        <button type="button" class="btn btn-xs btn-ghost" id="btnResetAiFiles" style="width:auto;" onclick="resetAiReferenceFiles()" title="Hapus seluruh file acuan terpilih">
+                            <i class="fa-solid fa-rotate-left"></i> Reset File
+                        </button>
+                    </div>
+                    <div class="ai-upload-dropzone" id="aiDropzone" onclick="document.getElementById('aiRefFilesInput').click()">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <div>
+                            <strong>Klik untuk memilih berkas acuan</strong> atau seret ke area ini
+                            <small>Mendukung PDF, Word (.docx), Excel (.xlsx/.xls), CSV, TXT/MD, serta Gambar (JPG/PNG) seperti RPK, RAB/TOR, Data PKP, atau Draf Lama.</small>
+                        </div>
+                    </div>
+                    <input type="file" id="aiRefFilesInput" multiple accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleAiFilesSelected(event)">
+                    <div class="ai-file-list" id="aiFileListContainer"></div>
+                </div>
+
+                <!-- PENGATURAN PENGAMAN PENERAPAN AI -->
+                <div class="checkbox-stack" style="margin-bottom:0.75rem;">
+                    <label class="check-option">
+                        <input type="checkbox" id="aiKeepIdentity" checked>
+                        <span>Pertahankan Identitas Instansi, Nama Kepala Puskesmas &amp; Penanggung Jawab saat ini</span>
+                    </label>
+                    <label class="check-option">
+                        <input type="checkbox" id="aiAutoSyncRab" checked>
+                        <span>Otomatis sinkronkan Total RAB terhitung ke Ringkasan Eksekutif &amp; pertahankan tata letak halaman</span>
+                    </label>
+                </div>
+
+                <div class="ai-status-box" id="aiStatusBox" style="display:none;"></div>
+            </div>
+
+            <div class="ai-modal-footer">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnUndoAi" style="width:auto; display:none;" onclick="undoLastAiChange()" title="Kembalikan dokumen ke kondisi tepat sebelum proses AI terakhir">
+                    <i class="fa-solid fa-clock-rotate-left"></i> Batalkan Hasil AI Terakhir
+                </button>
+                <div class="ai-modal-footer-right">
+                    <button type="button" class="btn btn-outline btn-sm" style="width:auto;" onclick="closeAiModal()">Tutup</button>
+                    <button type="button" class="btn btn-ai" id="btnRunAiAssistant" style="width:auto;" onclick="runAiAssistant()">
+                        <i class="fa-solid fa-sparkles"></i> Proses dengan Gemini AI
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Pustaka Client-Side & 4 File JS Inti Asli v1.2 (TIDAK DIUBAH — 100% KOMPATIBEL CSV LAMA) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+    <script src="js-core-presets.js?v=1.2"></script>
+    <script src="js-builders.js?v=1.2"></script>
+    <script src="js-preview-pagination.js?v=1.2"></script>
+    <script src="js-csv-ai.js?v=1.2"></script>
+
+    <!-- INTEGRASI EKOSISTEM JDIH v4.6.5 (PATH ABSOLUT ANTI-CACHE) -->
+    <script src="/jdih/js/config.js?v=4.6.5"></script>
+    <script src="/jdih/js/generator-bridge.js?v=4.6.5"></script>
+    <script src="/jdih/js/generator-auto-adapter.js?v=4.6.5" data-pkm-app="kak" data-pkm-name="Generator KAP &amp; KAK (Rezim PDCA/PDSA)" data-pkm-autofill="false"></script>
+    <script src="./kak-ecosystem-hook.js?v=4.6.5"></script>
+</body>
+</html>
