@@ -1,0 +1,1715 @@
+:root {
+    --primary: #0f172a;
+    --brand: #2563eb;
+    --brand-hover: #1d4ed8;
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --border: #e2e8f0;
+    --text: #334155;
+    --muted: #64748b;
+    --success: #10b981;
+    --success-hover: #059669;
+    --danger: #ef4444;
+    --accent-teal: #0f766e;
+    --ai-start: #4f46e5;
+    --ai-end: #7c3aed;
+
+    /* Dimensi kertas dasar Portrait (diperbarui otomatis oleh JS untuk A4 / F4) */
+    --page-w: 210mm;
+    --page-h: 297mm;
+
+    /* Margin dokumen resmi Indonesia */
+    --doc-pad-top: 16mm;
+    --doc-pad-right: 20mm;
+    --doc-pad-bottom: 16mm;
+    --doc-pad-left: 25mm;
+
+    /* Tipografi dokumen aktif (Arial, Calibri, Times New Roman; default Arial 11pt, spasi 1,15) */
+    --doc-font-family: Arial, Helvetica, sans-serif;
+    --doc-font-size: 11pt;
+    --doc-line-height: 1.32;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: 'Inter', sans-serif;
+}
+
+body {
+    background: var(--bg);
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    overflow: hidden;
+}
+
+/* ============================================================ */
+/* NAVBAR & SWITCHER                                            */
+/* ============================================================ */
+.navbar {
+    background: #fff;
+    border-bottom: 1px solid var(--border);
+    padding: 0.65rem 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.65rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+    position: relative;
+    flex-shrink: 0;
+    z-index: 100;
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.brand i {
+    font-size: 1.6rem;
+    color: var(--brand);
+}
+
+.brand-title {
+    font-size: 1.02rem;
+    font-weight: 700;
+    color: var(--primary);
+}
+
+.brand-sub {
+    font-size: 0.72rem;
+    color: var(--muted);
+    display: block;
+}
+
+.navbar-controls {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 7px;
+}
+
+.paper-switcher {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 3px;
+    background: #f1f5f9;
+    padding: 3px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+}
+
+.doc-switcher {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+}
+
+.zoom-switcher {
+    background: #f5f3ff;
+    border-color: #ddd6fe;
+}
+
+.switcher-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    color: var(--muted);
+    padding: 0 5px;
+}
+
+.doc-btn,
+.paper-btn,
+.font-btn {
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s ease;
+}
+
+.doc-btn:hover,
+.paper-btn:hover,
+.font-btn:hover {
+    background: #e2e8f0;
+    color: var(--primary);
+}
+
+.doc-btn.active,
+.paper-btn.active,
+.font-btn.active {
+    background: var(--brand);
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(37, 99, 235, 0.25);
+}
+
+.zoom-btn.active {
+    background: var(--ai-start);
+    color: #fff;
+    box-shadow: 0 1px 2px rgba(79, 70, 229, 0.28);
+}
+
+.nav-font-select {
+    width: auto !important;
+    padding: 3px 6px !important;
+    font-size: 0.73rem !important;
+    font-weight: 600;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: #fff;
+    color: var(--primary);
+    cursor: pointer;
+}
+
+.badge {
+    background: #eff6ff;
+    color: var(--brand);
+    padding: 5px 10px;
+    border-radius: 20px;
+    font-size: 0.73rem;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.nav-file-actions {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.btn-outline {
+    background: #ffffff;
+    color: var(--primary);
+    border: 1px solid #cbd5e1 !important;
+}
+
+.btn-outline:hover {
+    background: #f1f5f9;
+    border-color: var(--brand) !important;
+    color: var(--brand);
+}
+
+.btn-ai {
+    background: linear-gradient(135deg, var(--ai-start), var(--ai-end));
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(79, 70, 229, 0.28);
+}
+
+.btn-ai:hover {
+    background: linear-gradient(135deg, #4338ca, #6d28d9);
+    color: #ffffff;
+}
+
+.btn-ai:disabled {
+    opacity: 0.65;
+    cursor: not-allowed;
+}
+
+.btn-nav-action {
+    width: auto !important;
+    margin-top: 0 !important;
+    padding: 0.4rem 0.7rem !important;
+    font-size: 0.75rem !important;
+}
+
+.btn-nav-ai {
+    width: auto !important;
+    margin-top: 0 !important;
+    padding: 0.42rem 0.85rem !important;
+    font-size: 0.77rem !important;
+}
+
+.btn-nav-print {
+    width: auto !important;
+    margin-top: 0 !important;
+    padding: 0.42rem 0.85rem !important;
+    font-size: 0.77rem !important;
+}
+
+/* ============================================================ */
+/* LAYOUT UTAMA & SIDEBAR                                       */
+/* ============================================================ */
+.main-container {
+    display: grid;
+    grid-template-columns: 485px 1fr;
+    gap: 1.5rem;
+    padding: 1.25rem 1.5rem;
+    max-width: 1920px;
+    margin: 0 auto;
+    width: 100%;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow: hidden;
+    align-items: stretch;
+}
+
+.sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 1.1rem;
+    height: 100%;
+    min-height: 0;
+    overflow-y: auto;
+    padding-right: 6px;
+}
+
+.sidebar::-webkit-scrollbar { width: 6px; }
+.sidebar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+.sidebar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+
+.card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.02);
+    overflow: hidden;
+    flex-shrink: 0;
+}
+
+.card-header {
+    background: #f1f5f9;
+    padding: 0.7rem 1.1rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 0.88rem;
+    color: var(--primary);
+}
+
+.card-body { padding: 1.05rem; }
+.form-group { margin-bottom: 0.8rem; }
+.form-group label { display: block; font-size: 0.78rem; font-weight: 600; margin-bottom: 0.25rem; color: var(--text); }
+.help-text { display: block; margin-top: 4px; font-size: 0.7rem; color: var(--muted); line-height: 1.38; }
+
+.pdca-notice {
+    display: flex;
+    gap: 8px;
+    align-items: flex-start;
+    background: #f0fdfa;
+    border: 1px solid #99f6e4;
+    color: #115e59;
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 0.72rem;
+    line-height: 1.42;
+    margin-bottom: 0.85rem;
+}
+
+.pdca-notice i {
+    margin-top: 2px;
+    color: var(--accent-teal);
+    flex-shrink: 0;
+}
+
+input, select, textarea {
+    width: 100%;
+    padding: 0.46rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.81rem;
+    background: #fff;
+}
+
+input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--brand);
+}
+
+.nomor-input-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 6px;
+    table-layout: fixed;
+}
+
+.nomor-input-table th {
+    background: #f1f5f9;
+    border: 1px solid var(--border);
+    font-size: 0.68rem;
+    font-weight: 600;
+    color: var(--muted);
+    padding: 3px 4px;
+    text-align: center;
+}
+
+.nomor-input-table td {
+    border: 1px solid var(--border);
+    padding: 3px;
+    background: #fff;
+}
+
+.nomor-input-table input {
+    border: none;
+    padding: 3px 4px;
+    font-size: 0.76rem;
+    text-align: center;
+    border-radius: 3px;
+}
+
+.nomor-input-table input:focus { background: #eff6ff; }
+
+.nomor-final-wrap {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+}
+
+.nomor-final-wrap input {
+    font-weight: 600;
+    color: var(--primary);
+    background: #f8fafc;
+}
+
+.checkbox-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 8px 10px;
+    margin-bottom: 0.7rem;
+}
+
+.check-option {
+    display: flex !important;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.77rem !important;
+    font-weight: 500 !important;
+    color: var(--primary);
+    cursor: pointer;
+    margin-bottom: 0 !important;
+}
+
+.check-option input[type="checkbox"] {
+    width: auto;
+    cursor: pointer;
+}
+
+.preset-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 0.85rem;
+}
+
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.7rem; }
+.form-row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.5rem; }
+.divider { border: 0; border-top: 1px solid var(--border); margin: 0.9rem 0; }
+.section-label { font-weight: 700; margin-bottom: 6px; display: block; font-size: 0.81rem; color: var(--primary); }
+
+.section-head-inline {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.section-head-inline .section-label { margin-bottom: 0; }
+
+.btn {
+    padding: 0.54rem 0.88rem;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+    border: none;
+    font-size: 0.8rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    transition: background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.btn-primary { background: var(--brand); color: #fff; width: 100%; }
+.btn-primary:hover { background: var(--brand-hover); }
+.btn-success { background: var(--success); color: #fff; width: 100%; margin-top: 0.75rem; font-size: 0.9rem; }
+.btn-success:hover { background: var(--success-hover); }
+.btn-sm { padding: 0.28rem 0.52rem; font-size: 0.72rem; }
+.btn-xs { padding: 0.2rem 0.42rem; font-size: 0.68rem; }
+.btn-danger { background: var(--danger); color: #fff; }
+.btn-ghost { background: #e2e8f0; color: var(--primary); }
+.btn-ghost:hover { background: #cbd5e1; }
+
+.builder-item {
+    background: #f8fafc;
+    border: 1px solid var(--border);
+    padding: 9px;
+    border-radius: 8px;
+    margin-bottom: 8px;
+}
+
+.builder-item-header {
+    font-size: 0.78rem;
+    font-weight: 700;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: var(--primary);
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.builder-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+}
+
+.section-auto-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.65rem;
+    font-weight: 600;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    padding: 1px 6px;
+    border-radius: 10px;
+}
+
+/* PILIHAN ORIENTASI PER BAGIAN (BAGIAN / SUB-BAGIAN / LAMPIRAN) */
+.orient-select {
+    width: auto !important;
+    padding: 2px 6px !important;
+    font-size: 0.7rem !important;
+    font-weight: 600;
+    border: 1px solid #93c5fd;
+    background: #eff6ff;
+    color: #1e40af;
+    border-radius: 5px;
+    cursor: pointer;
+    height: 24px;
+}
+
+.orient-select.is-land {
+    border-color: #f59e0b;
+    background: #fffbeb;
+    color: #b45309;
+}
+
+.subchapter-box {
+    background: #ffffff;
+    border: 1px dashed #cbd5e1;
+    border-radius: 6px;
+    padding: 8px;
+    margin-top: 7px;
+}
+
+/* BUILDER TABEL INTERAKTIF DI SIDEBAR */
+.tbl-builder-card {
+    background: #f0f9ff;
+    border: 1px solid #bae6fd;
+    border-radius: 6px;
+    padding: 7px;
+    margin-top: 7px;
+}
+
+.tbl-builder-scroll {
+    overflow-x: auto;
+    margin-top: 6px;
+    border: 1px solid #cbd5e1;
+    border-radius: 5px;
+    background: #fff;
+}
+
+.tbl-editor-grid {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 340px;
+}
+
+.tbl-editor-grid th,
+.tbl-editor-grid td {
+    border: 1px solid #e2e8f0;
+    padding: 3px;
+    vertical-align: top;
+}
+
+.tbl-editor-grid th {
+    background: #e0f2fe;
+}
+
+.tbl-editor-grid input {
+    padding: 3px 5px;
+    font-size: 0.73rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 4px;
+    min-width: 78px;
+}
+
+.tbl-col-head-wrap {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+}
+
+/* BUILDER KHUSUS JADWAL (GANTT 12 BULAN & DETAIL) DI SIDEBAR */
+.jadwal-row-card,
+.rab-row-card {
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    padding: 8px;
+    margin-bottom: 7px;
+}
+
+.gantt-month-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 4px;
+    margin-top: 5px;
+}
+
+.gantt-month-pill {
+    display: flex !important;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 3px 2px;
+    border-radius: 5px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    font-size: 0.68rem !important;
+    font-weight: 600 !important;
+    color: var(--muted);
+    cursor: pointer;
+    margin-bottom: 0 !important;
+    user-select: none;
+}
+
+.gantt-month-pill input {
+    width: auto;
+    margin: 0;
+    cursor: pointer;
+}
+
+.gantt-month-pill.checked {
+    background: #dbeafe;
+    border-color: #3b82f6;
+    color: #1e3a8a;
+}
+
+/* BUILDER KHUSUS RAB DI SIDEBAR */
+.rab-calc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1.2fr;
+    gap: 5px;
+    margin-top: 5px;
+}
+
+.rab-subtotal-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    border-radius: 5px;
+    padding: 4px 8px;
+    margin-top: 6px;
+    font-size: 0.74rem;
+    color: #065f46;
+    font-weight: 600;
+}
+
+/* ============================================================ */
+/* AREA PREVIEW ANTI-TERPOTONG LANDSCAPE & DUKUNGAN ZOOM        */
+/* ============================================================ */
+.preview-area {
+    display: block;
+    height: 100%;
+    min-height: 0;
+    overflow: auto;
+    background: #cbd5e1;
+    padding: 1.5rem;
+    border-radius: 12px;
+    scroll-behavior: smooth;
+}
+
+.preview-area::-webkit-scrollbar { width: 10px; height: 10px; }
+.preview-area::-webkit-scrollbar-track { background: #e2e8f0; border-radius: 6px; }
+.preview-area::-webkit-scrollbar-thumb { background: #94a3b8; border-radius: 6px; }
+.preview-area::-webkit-scrollbar-thumb:hover { background: #64748b; }
+
+/* Safe-centering: align-items flex-start + margin auto pada anak
+   memastikan tepi kiri halaman Landscape TIDAK PERNAH terpotong scroller */
+.preview-canvas {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1.5rem;
+    width: max-content;
+    min-width: 100%;
+    padding-bottom: 1rem;
+}
+
+.preview-page-slot {
+    position: relative;
+    margin-left: auto;
+    margin-right: auto;
+    flex-shrink: 0;
+}
+
+.preview-page-slot > .doc-page {
+    transform-origin: top left;
+}
+
+.doc-page {
+    background: #ffffff;
+    width: var(--page-w);
+    height: var(--page-h);
+    min-width: var(--page-w);
+    padding: var(--doc-pad-top) var(--doc-pad-right) var(--doc-pad-bottom) var(--doc-pad-left);
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.18);
+    position: relative;
+    color: #000000;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    overflow: hidden;
+    box-sizing: border-box;
+    flex-shrink: 0;
+    transition: box-shadow 0.2s ease;
+}
+
+.doc-page.is-landscape {
+    width: var(--page-h);
+    height: var(--page-w);
+    min-width: var(--page-h);
+    padding: 15mm 18mm 15mm 20mm;
+}
+
+.doc-page,
+.doc-page * {
+    font-family: var(--doc-font-family);
+    color: #000000;
+}
+
+.doc-page.cover-page {
+    padding: 18mm 20mm 18mm 24mm;
+}
+
+/* Efek sorotan fokus otomatis saat user mengedit sidebar */
+.doc-page.preview-page-active {
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.45), 0 12px 28px rgba(15, 23, 42, 0.22);
+}
+
+.preview-focus-highlight {
+    outline: 2.5px solid #2563eb;
+    outline-offset: 3px;
+    background-color: rgba(219, 234, 254, 0.55) !important;
+    border-radius: 3px;
+    animation: previewFocusPulse 1.4s ease-out;
+}
+
+@keyframes previewFocusPulse {
+    0% {
+        background-color: rgba(147, 197, 253, 0.85);
+        outline-color: #1d4ed8;
+    }
+    100% {
+        background-color: rgba(219, 234, 254, 0.35);
+        outline-color: #2563eb;
+    }
+}
+
+/* .page-body WAJIB mengikuti tinggi konten aktual agar paginasi akurat */
+.page-body {
+    width: 100%;
+    flex: 0 0 auto;
+    font-size: var(--doc-font-size);
+    line-height: var(--doc-line-height);
+}
+
+.doc-page.cover-page .page-body {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+}
+
+/* AREA BAWAH HALAMAN (FOOTER TERTAMBAT DI BAWAH KERTAS) */
+.page-bottom-meta {
+    margin-top: auto;
+    width: 100%;
+    flex-shrink: 0;
+    padding-top: 2mm;
+}
+
+.page-running-footer {
+    width: 100%;
+    padding-top: 1.5mm;
+    text-align: center;
+    font-size: 9.5pt;
+}
+
+.page-running-footer.book-footer {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    border-top: 0.75pt solid #444444;
+    padding-top: 2mm;
+    font-size: 8.2pt;
+    text-align: left;
+}
+
+.page-running-footer.book-footer span {
+    color: #222222;
+}
+
+.footer-doc-title {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.footer-doc-right {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 10px;
+    white-space: nowrap;
+}
+
+.footer-doc-nomor { white-space: nowrap; }
+
+.footer-page-num {
+    font-weight: bold;
+    min-width: 16px;
+    text-align: right;
+}
+
+/* ============================================================ */
+/* KOP SURAT & HEADER NASKAH (OPSIONAL KAP & KAK)               */
+/* ============================================================ */
+.ka-kop-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding-bottom: 5px;
+    border-bottom: 2.4pt solid #000;
+    margin-bottom: 2px;
+}
+
+.ka-kop-double-line {
+    border-bottom: 0.8pt solid #000;
+    margin-bottom: 8px;
+}
+
+.ka-kop-logo {
+    width: 21mm;
+    height: 24mm;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.ka-kop-text {
+    flex: 1;
+    text-align: center;
+    line-height: 1.18;
+}
+
+.ka-kop-pemda {
+    font-size: 12pt;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.ka-kop-dinas {
+    font-size: 13pt;
+    font-weight: bold;
+    text-transform: uppercase;
+}
+
+.ka-kop-pusk {
+    font-size: 14pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.ka-kop-addr {
+    font-size: 8.8pt;
+    margin-top: 2px;
+    line-height: 1.2;
+}
+
+.ka-header-title-block {
+    text-align: center;
+    margin-bottom: 3.8mm;
+    line-height: 1.28;
+}
+
+.ka-header-kind {
+    font-size: calc(var(--doc-font-size) + 1.5pt);
+    font-weight: bold;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+}
+
+.ka-header-title {
+    font-size: calc(var(--doc-font-size) + 1pt);
+    font-weight: bold;
+    text-transform: uppercase;
+    margin-top: 1px;
+}
+
+.ka-header-sub {
+    font-size: var(--doc-font-size);
+    font-weight: normal;
+    margin-top: 2px;
+}
+
+.ka-header-nomor {
+    font-size: calc(var(--doc-font-size) - 0.5pt);
+    font-weight: bold;
+    margin-top: 2px;
+}
+
+.ka-meta-strip {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 4mm;
+    border-top: 0.9pt solid #000;
+    border-bottom: 0.9pt solid #000;
+}
+
+.ka-meta-strip td {
+    padding: 3px 5px;
+    font-size: calc(var(--doc-font-size) - 1pt);
+    line-height: 1.24;
+    vertical-align: top;
+}
+
+/* JUDUL SECTION RINGKASAN EKSEKUTIF PDCA/PDSA (SECTION TERPISAH SEBELUM PENDAHULUAN) */
+.ka-exec-header {
+    text-align: center;
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: calc(var(--doc-font-size) + 0.5pt);
+    line-height: 1.32;
+    margin-top: 1mm;
+    margin-bottom: 2.5mm;
+    break-after: avoid;
+    page-break-after: avoid;
+}
+
+.ka-exec-header.is-first-on-page {
+    margin-top: 0;
+}
+
+/* ============================================================ */
+/* COVER & HALAMAN DEPAN                                        */
+/* ============================================================ */
+.book-cover-frame {
+    width: 100%;
+    height: 100%;
+    flex: 1 1 auto;
+    border: 2.2pt solid #000000;
+    padding: 3.5px;
+    display: flex;
+    flex-direction: column;
+}
+
+.book-cover-inner {
+    width: 100%;
+    height: 100%;
+    flex: 1 1 auto;
+    border: 0.8pt solid #000000;
+    padding: 18mm 14mm 16mm 14mm;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+}
+
+.cover-top { width: 100%; }
+
+.cover-doc-type {
+    font-size: 15.5pt;
+    font-weight: bold;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    margin-bottom: 5mm;
+}
+
+.cover-doc-title {
+    font-size: 15.5pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    line-height: 1.35;
+    margin-bottom: 4mm;
+}
+
+.cover-doc-subtitle {
+    font-size: 12pt;
+    font-weight: normal;
+    line-height: 1.35;
+    margin-bottom: 5mm;
+}
+
+.cover-doc-nomor {
+    display: inline-block;
+    font-size: 11.5pt;
+    font-weight: bold;
+    border-top: 1pt solid #000;
+    border-bottom: 1pt solid #000;
+    padding: 2mm 6mm;
+    margin-top: 2mm;
+}
+
+.cover-middle {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    margin: 6mm 0;
+}
+
+.cover-logo {
+    width: 44mm;
+    height: 48mm;
+    object-fit: contain;
+    margin-bottom: 8mm;
+}
+
+.cover-penyusun-lbl {
+    font-size: 11pt;
+    margin-bottom: 2mm;
+}
+
+.cover-penyusun-val {
+    font-size: 12pt;
+    font-weight: bold;
+}
+
+.cover-bottom {
+    width: 100%;
+    font-size: 13pt;
+    font-weight: bold;
+    text-transform: uppercase;
+    line-height: 1.42;
+}
+
+.cover-tahun {
+    margin-top: 3mm;
+    font-size: 13.5pt;
+    letter-spacing: 0.6px;
+}
+
+/* HALAMAN DEPAN PENGESAHAN & DAFTAR ISI */
+.front-section-title {
+    text-align: center;
+    font-size: calc(var(--doc-font-size) + 1pt);
+    font-weight: bold;
+    text-transform: uppercase;
+    margin-bottom: 7mm;
+}
+
+.pengesahan-meta-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 10mm;
+}
+
+.pengesahan-meta-table td {
+    padding: 4px 2px;
+    vertical-align: top;
+    font-size: var(--doc-font-size);
+    line-height: 1.38;
+}
+
+/* GRID 5-BARIS TANDA TANGAN SEJAJAR (PENGESAHAN & AKHIR NASKAH) */
+.pengesahan-sig-grid {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+    margin-top: 9mm;
+}
+
+.pengesahan-sig-grid td {
+    text-align: center;
+    vertical-align: top;
+    padding: 1px 6mm;
+    font-size: var(--doc-font-size);
+    line-height: 1.35;
+}
+
+.pengesahan-sig-space {
+    height: 21mm;
+}
+
+.pengesahan-sig-nama {
+    font-weight: bold;
+    text-decoration: underline;
+}
+
+.ka-end-sig-wrap {
+    margin-top: 7mm;
+    page-break-inside: avoid;
+    break-inside: avoid;
+}
+
+/* DAFTAR ISI MULTI-HALAMAN ANTI-TERPOTONG */
+.toc-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+}
+
+.toc-table td {
+    padding: 2.5px 0;
+    font-size: var(--doc-font-size);
+    line-height: 1.34;
+    vertical-align: bottom;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.toc-row-bab td {
+    font-weight: bold;
+    padding-top: 5px;
+}
+
+.toc-row-sub td:first-child {
+    padding-left: 9mm;
+    padding-right: 6mm;
+}
+
+.toc-row-bab td:first-child {
+    padding-right: 6mm;
+}
+
+.toc-page-cell {
+    width: 14mm;
+    text-align: right;
+    white-space: nowrap;
+}
+
+/* ============================================================ */
+/* SISTEMATIKA ISI KAP/KAK, PARAGRAF, & MATRIKS KHUSUS PDCA     */
+/* ============================================================ */
+.ka-sec-header {
+    text-align: left;
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: var(--doc-font-size);
+    line-height: 1.35;
+    margin-top: 4.5mm;
+    margin-bottom: 2mm;
+    break-after: avoid;
+    page-break-after: avoid;
+}
+
+.ka-sec-header.is-bab-style {
+    text-align: center;
+    font-size: calc(var(--doc-font-size) + 1pt);
+    margin-bottom: 4.5mm;
+}
+
+.ka-sec-header.is-first-on-page {
+    margin-top: 0;
+}
+
+.ka-sub-header {
+    font-weight: bold;
+    font-size: var(--doc-font-size);
+    line-height: 1.35;
+    margin-top: 3mm;
+    margin-bottom: 1.6mm;
+    padding-left: 4mm;
+    break-after: avoid;
+    page-break-after: avoid;
+}
+
+.ka-sub-header.is-first-on-page {
+    margin-top: 0;
+}
+
+/* JUDUL LAMPIRAN RATA KIRI */
+.book-lamp-header {
+    text-align: left;
+    font-weight: bold;
+    text-transform: uppercase;
+    font-size: calc(var(--doc-font-size) + 1pt);
+    line-height: 1.35;
+    margin-top: 0;
+    margin-bottom: 4.5mm;
+    break-after: avoid;
+    page-break-after: avoid;
+}
+
+.doc-para {
+    text-align: justify;
+    margin-bottom: 2.2mm;
+    line-height: inherit;
+    white-space: pre-line;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.doc-para-indent {
+    text-indent: 9mm;
+}
+
+.doc-list-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 5px;
+    margin-bottom: 1.5mm;
+    padding-left: 5mm;
+    text-align: justify;
+    line-height: inherit;
+}
+
+.doc-list-num {
+    min-width: 6.5mm;
+    flex-shrink: 0;
+}
+
+.doc-list-text {
+    flex: 1;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+/* TABEL KONTEN, RINGKASAN PDCA 5W+1H, GANTT 12 BULAN, & RAB */
+.doc-table-caption {
+    font-weight: bold;
+    font-size: calc(var(--doc-font-size) - 0.5pt);
+    margin: 2.2mm 0 1.2mm 0;
+    text-align: left;
+    break-after: avoid;
+    page-break-after: avoid;
+}
+
+.doc-content-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1.2mm 0 3.2mm 0;
+    table-layout: auto;
+}
+
+.doc-content-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+}
+
+.doc-content-table th,
+.doc-content-table td {
+    border: 0.8pt solid #000000;
+    padding: 3.2px 5.2px;
+    font-size: calc(var(--doc-font-size) - 1pt);
+    line-height: 1.22;
+    vertical-align: top;
+    word-wrap: break-word;
+    overflow-wrap: break-word;
+}
+
+.doc-content-table th {
+    background: #eeeeee;
+    text-align: center;
+    font-weight: bold;
+}
+
+/* Matriks Ringkasan Eksekutif PDCA/PDSA */
+.doc-content-table.ka-summary-table td.ka-sum-aspect {
+    width: 44mm;
+    font-weight: bold;
+    background: #f7f7f7;
+}
+
+/* Tabel Gantt Chart 12 Bulan */
+.doc-content-table.gantt-table th,
+.doc-content-table.gantt-table td {
+    padding: 3px 3.5px;
+    font-size: calc(var(--doc-font-size) - 1.5pt);
+}
+
+.doc-content-table.gantt-table th.gantt-month-th {
+    width: 7.2mm;
+    text-align: center;
+    padding: 3px 1px;
+}
+
+.doc-content-table.gantt-table td.gantt-cell {
+    text-align: center;
+    vertical-align: middle;
+    padding: 2px 1px;
+}
+
+.doc-content-table.gantt-table td.gantt-cell.active-month {
+    background: #cbd5e1 !important;
+    font-weight: bold;
+    color: #000000;
+}
+
+/* Tabel RAB Otomatis */
+.doc-content-table.rab-table td.rab-num {
+    text-align: right;
+    white-space: nowrap;
+}
+
+.doc-content-table.rab-table td.rab-center {
+    text-align: center;
+    white-space: nowrap;
+}
+
+.doc-content-table.rab-table tr.rab-total-row td {
+    background: #eeeeee;
+    font-weight: bold;
+}
+
+.rab-note {
+    font-size: calc(var(--doc-font-size) - 1pt);
+    font-style: italic;
+    margin-top: -1.5mm;
+    margin-bottom: 3mm;
+    line-height: 1.3;
+}
+
+/* ============================================================ */
+/* MODAL AI GEMINI ASSISTANT                                    */
+/* ============================================================ */
+.ai-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.58);
+    backdrop-filter: blur(3px);
+    z-index: 999;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+}
+
+.ai-modal-dialog {
+    background: #ffffff;
+    width: 100%;
+    max-width: 740px;
+    max-height: 92vh;
+    border-radius: 14px;
+    box-shadow: 0 24px 55px rgba(15, 23, 42, 0.32);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border: 1px solid #cbd5e1;
+}
+
+.ai-modal-header {
+    background: linear-gradient(135deg, #1e1b4b, #312e81 55%, #4c1d95);
+    color: #ffffff;
+    padding: 0.95rem 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+}
+
+.ai-modal-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+}
+
+.ai-modal-title-wrap i {
+    font-size: 1.45rem;
+    color: #c4b5fd;
+}
+
+.ai-modal-title-wrap h3 {
+    font-size: 0.98rem;
+    font-weight: 700;
+    color: #ffffff;
+    margin-bottom: 2px;
+}
+
+.ai-modal-sub {
+    font-size: 0.72rem;
+    color: #ddd6fe;
+    display: block;
+}
+
+.ai-modal-close {
+    background: rgba(255, 255, 255, 0.14);
+    border: none;
+    color: #ffffff;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 1rem;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s ease;
+    flex-shrink: 0;
+}
+
+.ai-modal-close:hover {
+    background: rgba(255, 255, 255, 0.28);
+}
+
+.ai-modal-body {
+    padding: 1.1rem 1.25rem;
+    overflow-y: auto;
+    flex: 1 1 auto;
+}
+
+.ai-mode-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 0.95rem;
+}
+
+.ai-mode-tab {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 9px;
+    border: 1.5px solid #cbd5e1;
+    background: #f8fafc;
+    text-align: left;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ai-mode-tab i {
+    font-size: 1.15rem;
+    color: var(--muted);
+    margin-top: 2px;
+}
+
+.ai-mode-tab strong {
+    display: block;
+    font-size: 0.82rem;
+    color: var(--primary);
+    margin-bottom: 2px;
+}
+
+.ai-mode-tab small {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--muted);
+    line-height: 1.3;
+}
+
+.ai-mode-tab:hover {
+    border-color: #818cf8;
+    background: #eef2ff;
+}
+
+.ai-mode-tab.active {
+    border-color: var(--ai-start);
+    background: #eef2ff;
+    box-shadow: 0 0 0 2px rgba(79, 70, 229, 0.15);
+}
+
+.ai-mode-tab.active i,
+.ai-mode-tab.active strong {
+    color: #3730a3;
+}
+
+.ai-security-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    background: #ecfdf5;
+    color: #047857;
+    border: 1px solid #a7f3d0;
+    padding: 2px 8px;
+    border-radius: 12px;
+}
+
+.ai-quick-prompts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin-top: 6px;
+}
+
+.ai-quick-chip {
+    border: 1px solid #c7d2fe;
+    background: #eef2ff;
+    color: #3730a3;
+    border-radius: 14px;
+    padding: 3px 9px;
+    font-size: 0.7rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ai-quick-chip:hover {
+    background: #4f46e5;
+    border-color: #4f46e5;
+    color: #ffffff;
+}
+
+.ai-upload-dropzone {
+    border: 1.5px dashed #94a3b8;
+    background: #f8fafc;
+    border-radius: 9px;
+    padding: 12px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    transition: all 0.15s ease;
+}
+
+.ai-upload-dropzone:hover,
+.ai-upload-dropzone.is-dragover {
+    border-color: var(--ai-start);
+    background: #eef2ff;
+}
+
+.ai-upload-dropzone i {
+    font-size: 1.55rem;
+    color: var(--ai-start);
+    flex-shrink: 0;
+}
+
+.ai-upload-dropzone strong {
+    display: block;
+    font-size: 0.8rem;
+    color: var(--primary);
+    margin-bottom: 2px;
+}
+
+.ai-upload-dropzone small {
+    display: block;
+    font-size: 0.7rem;
+    color: var(--muted);
+    line-height: 1.35;
+}
+
+.ai-file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 7px;
+}
+
+.ai-file-chip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    background: #f1f5f9;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    padding: 6px 9px;
+    font-size: 0.74rem;
+}
+
+.ai-file-chip-info {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    min-width: 0;
+}
+
+.ai-file-chip-name {
+    font-weight: 600;
+    color: var(--primary);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.ai-file-chip-meta {
+    color: var(--muted);
+    font-size: 0.69rem;
+    white-space: nowrap;
+}
+
+.ai-status-box {
+    border-radius: 8px;
+    padding: 10px 12px;
+    font-size: 0.77rem;
+    line-height: 1.45;
+    margin-top: 4px;
+}
+
+.ai-status-box.is-loading {
+    background: #eef2ff;
+    border: 1px solid #c7d2fe;
+    color: #3730a3;
+}
+
+.ai-status-box.is-success {
+    background: #ecfdf5;
+    border: 1px solid #a7f3d0;
+    color: #065f46;
+}
+
+.ai-status-box.is-error {
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #991b1b;
+}
+
+.ai-modal-footer {
+    background: #f8fafc;
+    border-top: 1px solid var(--border);
+    padding: 0.8rem 1.25rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.ai-modal-footer-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: auto;
+}
+
+/* ============================================================ */
+/* MEDIA PRINT PRESISI: CAMPURAN PORTRAIT & LANDSCAPE           */
+/* ============================================================ */
+@media print {
+    html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: auto !important;
+        height: auto !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+
+    .no-print,
+    .navbar,
+    .sidebar,
+    .ai-modal-backdrop {
+        display: none !important;
+    }
+
+    .main-container {
+        display: block !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        max-width: none !important;
+        width: auto !important;
+        height: auto !important;
+        overflow: visible !important;
+    }
+
+    .preview-area {
+        display: block !important;
+        background: #ffffff !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        border-radius: 0 !important;
+        overflow: visible !important;
+        height: auto !important;
+        min-height: 0 !important;
+    }
+
+    .preview-canvas {
+        display: block !important;
+        width: auto !important;
+        min-width: 0 !important;
+        gap: 0 !important;
+        padding: 0 !important;
+    }
+
+    .preview-page-slot {
+        width: auto !important;
+        height: auto !important;
+        margin: 0 !important;
+        padding: 0 !important;
+    }
+
+    .preview-page-slot > .doc-page {
+        transform: none !important;
+    }
+
+    .doc-page {
+        box-shadow: none !important;
+        margin: 0 !important;
+        overflow: hidden !important;
+    }
+
+    .doc-page.preview-page-active {
+        box-shadow: none !important;
+    }
+
+    .preview-focus-highlight {
+        outline: none !important;
+        background-color: transparent !important;
+        animation: none !important;
+    }
+
+    .doc-page:not(.is-landscape) {
+        page: portrait-page;
+        width: var(--page-w) !important;
+        min-width: var(--page-w) !important;
+        height: calc(var(--page-h) - 0.3mm) !important;
+    }
+
+    .doc-page.is-landscape {
+        page: landscape-page;
+        width: var(--page-h) !important;
+        min-width: var(--page-h) !important;
+        height: calc(var(--page-w) - 0.3mm) !important;
+    }
+
+    .preview-page-slot:not(:last-child) .doc-page,
+    .doc-page:not(:last-child) {
+        page-break-after: always;
+        break-after: page;
+    }
+}
+
+@media (max-width: 1100px) {
+    body {
+        height: auto;
+        overflow: visible;
+    }
+    .main-container {
+        grid-template-columns: 1fr;
+        overflow: visible;
+    }
+    .sidebar,
+    .preview-area {
+        height: auto;
+        overflow-y: visible;
+    }
+    .ai-mode-tabs {
+        grid-template-columns: 1fr;
+    }
+}
