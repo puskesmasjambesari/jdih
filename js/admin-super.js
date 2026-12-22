@@ -1,16 +1,19 @@
 /**
  * ============================================================================
- * FILE: js/admin-super.js (Versi Utuh v4.6.4 — 13 Slot SmartTools + Rollover)
+ * FILE: js/admin-super.js (Versi Utuh v4.6.8 — Pusat Rollover Tahun & Standar
+ *       Akreditasi Selalu Tampil dengan Pengaman 4 Lapis + 13 Slot SmartTools)
  *   1. Manajemen Pengguna: 5 Role x 4 Flag Granular + berlaku_sd + Asset Clearance
  *   2. Struktur Organisasi: list_org_structures, get_org_structure_admin, CRUD
  *   3. Referensi Master: list_referensi, upsert_referensi
  *   4. Audit Log: get_audit_logs (Global & Dokumen per Tahun)
- *   5. Pengaturan & Pusat Rollover v4.6.4:
- *      - Kop Surat, Alamat, Email/Web, Kode 430.9.3.15 & Pejabat Default
- *      - Pusat 13 File CSV SmartTools (Slot #01-#12 Relasional + Slot #13 Matriks
- *        Dokumen Akreditasi ILP x SDCA-PDCA, Multi-File Auto-Deteksi + Auto-Unwrap)
- *      - Klasifikasi Nomor Surat Permendagri (Chunked 800 baris, siap 5.000+ kode)
- *      - Notifikasi Proaktif, Rebuild 7 Snapshot JSON & Multi-Drive Shards
+ *   5. Pusat Rollover Tahun Database & Standar Akreditasi (Selalu Tampil + 4 Lapis Pengaman):
+ *      - Lapis 1: Hanya SUPER_ADMIN murni (Surveyor Read-Only)
+ *      - Lapis 2: Gembok Eksekusi terkunci default (auto-lock 3 menit)
+ *      - Lapis 3: Wajib Pratinjau/Simulasi Dampak (Dry-Run) sebelum eksekusi
+ *      - Lapis 4: Modal Konfirmasi Frasa Wajib + Alasan Audit Log
+ *      - Tersedia di Tab Pengaturan sekaligus ekspor loadYearsTab/loadYears & loadStandardsTab/loadStandards
+ *   6. Pengaturan & Pusat Rollover lainnya (Kop Surat, 13 CSV SmartTools,
+ *      Klasifikasi Surat Chunked, Notifikasi/7 Snapshot & Multi-Drive Shards)
  * ============================================================================
  */
 
@@ -48,11 +51,115 @@
     klasBundle: null,
     stRegistry: null,
     parsedKlasCsvRows: [],
-    queuedSmartToolsFiles: []
+    queuedSmartToolsFiles: [],
+    yearsList: [],
+    standardsList: [],
+    crosswalkEntries: [],
+    parsedStdCsvRows: [],
+    yearRolloverPreview: null,
+    rolloverUnlocked: false,
+    rolloverUnlockTimer: null
   };
 
   function isSurveyorReadMode() {
     return Boolean(JDIH.Auth && JDIH.Auth.isSurveyor && JDIH.Auth.isSurveyor());
+  }
+
+  function isStrictSuperAdminMode() {
+    if (JDIH.Auth && typeof JDIH.Auth.isStrictSuperAdmin === 'function') {
+      return JDIH.Auth.isStrictSuperAdmin();
+    }
+    const u = JDIH.Auth && typeof JDIH.Auth.getUser === 'function' ? JDIH.Auth.getUser() : null;
+    return Boolean(u && String(u.role || '').toUpperCase() === 'SUPER_ADMIN');
+  }
+
+  async function callFirstAction(actionNames, payload, opts) {
+    let lastErr = null;
+    for (let i = 0; i < actionNames.length; i++) {
+      try {
+        return await JDIH.API.call(actionNames[i], payload || {}, opts);
+      } catch (err) {
+        lastErr = err;
+        const msg = String((err && err.message) || '');
+        if (!/unknown action|tidak dikenali|tidak ditemukan|invalid action/i.test(msg)) {
+          throw err;
+        }
+      }
+    }
+    throw lastErr || new Error('Aksi backend belum tersedia.');
+  }
+
+  function openRolloverGuardModal(cfg) {
+    const U = JDIH.Utils;
+    let modal = document.getElementById('superRolloverGuardModal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'superRolloverGuardModal';
+      modal.className = 'modal-backdrop';
+      modal.style.zIndex = '2600';
+      document.body.appendChild(modal);
+    }
+
+    const phrase = String(cfg.confirmPhrase || 'KONFIRMASI-ROLLOVER').toUpperCase();
+    modal.innerHTML = [
+      '<div class="modal-box">',
+      '  <div class="modal-header" style="background:linear-gradient(135deg,#7f1d1d,#991b1b);color:#ffffff;">',
+      '    <h3 style="margin:0;color:#ffffff;">🛡️ Pengaman Berlapis — ' + U.escapeHtml(cfg.title || 'Konfirmasi Rollover') + '</h3>',
+      '    <button type="button" class="modal-close" id="rgClose" style="color:#ffffff;">&times;</button>',
+      '  </div>',
+      '  <form id="rgForm"><div class="modal-body">',
+      '    <div class="detect-status detect-dup" style="margin-bottom:10px;">' + (cfg.summaryHtml || 'Tindakan ini akan membuat atau mengubah versi aktif pada database pusat.') + '</div>',
+      '    <div class="form-group">',
+      '      <label class="form-label">1. Alasan / Dasar Resmi Rollover * (Min. 10 karakter — tercatat di Audit Log)</label>',
+      '      <textarea id="rgReason" class="textarea" rows="2" required minlength="10" placeholder="Misal: SK Kepala Puskesmas / Penetapan KMK Standar Akreditasi baru / Pergantian Tahun Anggaran..."></textarea>',
+      '    </div>',
+      '    <div class="form-group">',
+      '      <label class="form-label">2. Ketik Frasa Konfirmasi Persis: <code style="color:#b91c1c;font-weight:800;">' + U.escapeHtml(phrase) + '</code></label>',
+      '      <input type="text" id="rgPhrase" class="input" required autocomplete="off" placeholder="' + U.escapeHtml(phrase) + '">',
+      '    </div>',
+      '    <label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;background:#fffbeb;border:1px solid #fcd34d;padding:8px 10px;border-radius:8px;cursor:pointer;">',
+      '      <input type="checkbox" id="rgAgree" required style="margin-top:2px;">',
+      '      <span>Saya selaku <strong>SUPER ADMIN</strong> memahami dampak perubahan ini terhadap arsip tahunan/standar akreditasi dan bertanggung jawab atas eksekusi rollover.</span>',
+      '    </label>',
+      '  </div>',
+      '  <div class="modal-footer">',
+      '    <button type="button" class="btn btn-outline" id="rgCancel">Batal</button>',
+      '    <button type="submit" class="btn btn-danger" id="rgSubmit" disabled>🔒 Eksekusi Rollover</button>',
+      '  </div></form>',
+      '</div>'
+    ].join('');
+
+    modal.classList.remove('hidden');
+    const closeFn = function () { modal.classList.add('hidden'); };
+    modal.querySelector('#rgClose').addEventListener('click', closeFn);
+    modal.querySelector('#rgCancel').addEventListener('click', closeFn);
+
+    const inpReason = modal.querySelector('#rgReason');
+    const inpPhrase = modal.querySelector('#rgPhrase');
+    const chkAgree = modal.querySelector('#rgAgree');
+    const btnSub = modal.querySelector('#rgSubmit');
+
+    function validateGuard() {
+      const okReason = inpReason.value.trim().length >= 10;
+      const okPhrase = inpPhrase.value.trim().toUpperCase() === phrase;
+      const okAgree = chkAgree.checked;
+      btnSub.disabled = !(okReason && okPhrase && okAgree);
+      btnSub.textContent = btnSub.disabled ? '🔒 Eksekusi Rollover' : '🚀 Ya, Jalankan Rollover Sekarang';
+    }
+
+    inpReason.addEventListener('input', validateGuard);
+    inpPhrase.addEventListener('input', validateGuard);
+    chkAgree.addEventListener('change', validateGuard);
+
+    modal.querySelector('#rgForm').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      if (btnSub.disabled) return;
+      const reason = inpReason.value.trim();
+      closeFn();
+      if (typeof cfg.onConfirm === 'function') {
+        await cfg.onConfirm(reason);
+      }
+    });
   }
 
   function flagBadgesHtml(u) {
@@ -118,9 +225,6 @@
     return matrix;
   }
 
-  /**
-   * Parser CSV RFC-4180 + Auto-Unwrap jika seluruh baris terbungkus kutip ganda luar
-   */
   function parseCsvObjects(rawText) {
     let matrix = parseCsvMatrixRaw(rawText, '');
     if (matrix.length >= 2 && matrix[0].length === 1 && /[,;]/.test(matrix[0][0])) {
@@ -622,7 +726,470 @@
   }
 
   /* ==========================================================================
-   * 3. PENGATURAN, ROLLOVER KOP, KLASIFIKASI & PUSAT 13 CSV SMARTTOOLS (v4.6.4)
+   * 3. PUSAT ROLLOVER TAHUN DATABASE & STANDAR AKREDITASI (SELALU TAMPIL + 4 LAPIS PENGAMAN)
+   *    Dipasang di Tab Pengaturan sekaligus tersedia di tab khusus Years & Standards
+   * ========================================================================== */
+
+  function downloadStandardCsvTemplate() {
+    const csv = [
+      'bab;standar;kriteria;ep_kode;uraian_ep;kode_rdows',
+      'Bab I;1.1;1.1.1;1.1.1.a;Ditetapkan visi, misi, tujuan dan tata nilai Puskesmas;R, D, W',
+      'Bab V;5.1;5.1.1;5.1.1.a;Ditetapkan tim mutu Puskesmas dan program peningkatan mutu;R, D, W'
+    ].join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+    a.download = 'Template_Standar_Akreditasi_Baru.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
+  async function fetchYearsAndStandardsData() {
+    const [yrRes, stdRes, orgRes, cwRes] = await Promise.all([
+      callFirstAction(['list_years', 'list_year_databases'], {}).catch(function () { return { years: [] }; }),
+      callFirstAction(['list_standards', 'list_accreditation_standards'], {}).catch(function () { return { standards: [] }; }),
+      JDIH.API.call('list_org_structures', {}).catch(function () { return { structures: [] }; }),
+      callFirstAction(['list_crosswalk', 'list_crosswalk_entries'], {}).catch(function () { return { entries: [], items: [] }; })
+    ]);
+
+    let years = (yrRes && (yrRes.years || yrRes.items)) || [];
+    if (!years.length && JDIH.State && Array.isArray(JDIH.State.availableYears)) {
+      years = JDIH.State.availableYears.map(function (y) {
+        return typeof y === 'object' ? y : { tahun: Number(y), status: 'AKTIF' };
+      });
+    }
+    state.yearsList = years;
+    state.standardsList = (stdRes && (stdRes.standards || stdRes.items)) || [];
+    state.orgStructures = (orgRes && (orgRes.structures || orgRes.items)) || state.orgStructures || [];
+    state.crosswalkEntries = (cwRes && (cwRes.entries || cwRes.items)) || [];
+    return { years: state.yearsList, standards: state.standardsList, orgs: state.orgStructures, crosswalks: state.crosswalkEntries };
+  }
+
+  function renderRolloverCenterInto(targetEl, options) {
+    if (!targetEl) return;
+    const U = JDIH.Utils;
+    const opts = options || {};
+    const showYears = opts.showYears !== false;
+    const showStandards = opts.showStandards !== false;
+    const canExec = isStrictSuperAdminMode();
+    const isUnlocked = Boolean(canExec && state.rolloverUnlocked);
+
+    const years = state.yearsList || [];
+    const stds = state.standardsList || [];
+    const orgs = state.orgStructures || [];
+    const cws = state.crosswalkEntries || [];
+
+    const activeYearNum = Number((JDIH.State && JDIH.State.activeYear) || new Date().getFullYear());
+    const maxYearNum = years.reduce(function (mx, y) { return Math.max(mx, Number(y.tahun || 0)); }, activeYearNum);
+    const defaultTargetYear = maxYearNum + 1;
+
+    const lockBannerHtml = canExec
+      ? [
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;margin-bottom:12px;border:1.5px solid ' + (isUnlocked ? '#dc2626' : '#0284c7') + ';background:' + (isUnlocked ? '#fef2f2' : '#f0f9ff') + ';">',
+          '  <div style="font-size:12.5px;line-height:1.45;color:' + (isUnlocked ? '#991b1b' : '#0c4a6e') + ';">',
+          (isUnlocked
+            ? '🔓 <strong>PENGAMAN ROLLOVER TERBUKA (SEMENTARA — AUTO-KUNCI 3 MENIT):</strong> Tombol simulasi &amp; eksekusi aktif. Setiap eksekusi tetap mewajibkan <strong>Simulasi Dry-Run + Frasa Konfirmasi + Alasan Audit Log</strong>.'
+            : '🔒 <strong>MODE AMAN (TERKUNCI DEFAULT):</strong> Pusat Rollover Tahun &amp; Standar Akreditasi selalu tampil sepanjang tahun untuk pemantauan, namun seluruh tombol eksekusi dikunci agar tidak tertekan tidak sengaja.'),
+          '  </div>',
+          '  <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;font-weight:800;cursor:pointer;white-space:nowrap;padding:6px 10px;border-radius:8px;background:#ffffff;border:1px solid #cbd5e1;">',
+          '    <input type="checkbox" class="js-rollover-unlock-toggle"' + (isUnlocked ? ' checked' : '') + '>',
+          '    <span>' + (isUnlocked ? '🔒 Kunci Kembali' : '🔓 Buka Kunci Rollover') + '</span>',
+          '  </label>',
+          '</div>'
+        ].join('')
+      : '<div class="detect-status detect-ok" style="margin-bottom:12px;">👁️ <strong>Mode Baca (Read-Only):</strong> Hanya <strong>SUPER ADMIN</strong> yang dapat membuka kunci dan mengeksekusi Rollover Tahun maupun Standar Akreditasi.</div>';
+
+    const yearsCardHtml = showYears
+      ? [
+          '<div class="card" style="margin-bottom:14px;border:1.5px solid #93c5fd;">',
+          '  <div class="card-header">',
+          '    <div><h4 class="card-title">📅 Pusat Rollover Tahun Database JDIH (Replikasi Tanpa Duplikasi File Drive)</h4>',
+          '    <div class="form-hint">Tersedia sepanjang tahun (tidak menunggu pergantian tahun). Wajib jalankan <strong>Simulasi Pratinjau</strong> terlebih dahulu sebelum mengeksekusi.</div></div>',
+          '    <span class="badge badge-akred">' + years.length + ' Tahun Terdaftar</span>',
+          '  </div>',
+          '  <div class="card-body">',
+          '    <div class="table-wrap" style="margin-bottom:12px;"><table class="data-table">',
+          '      <thead><tr><th>Tahun</th><th>Standar Akreditasi</th><th>Struktur Organisasi</th><th>Status &amp; Kunci Arsip</th><th style="width:150px;">Aksi Kunci</th></tr></thead>',
+          '      <tbody>',
+          (years.length ? years.map(function (y) {
+            const locked = String(y.is_locked || y.kunci_arsip || 'TIDAK').toUpperCase() === 'YA' || String(y.status || '').toUpperCase() === 'TERKUNCI';
+            return '<tr><td><strong>' + U.escapeHtml(y.tahun) + '</strong>' + (Number(y.tahun) === activeYearNum ? ' <span class="badge badge-aktif">Aktif</span>' : '') + '</td>' +
+              '<td><code>' + U.escapeHtml(y.standard_id || y.standar_id || 'KMK_165_2023') + '</code></td>' +
+              '<td><code>' + U.escapeHtml(y.org_structure_id || 'ORG_ILP_2023') + '</code></td>' +
+              '<td>' + (locked ? '<span class="badge badge-kadaluarsa">🔒 ARSIP TERKUNCI</span>' : '<span class="badge badge-aktif">🔓 TERBUKA</span>') + '</td>' +
+              '<td><button type="button" class="btn btn-outline btn-xs js-yr-lock" data-yr="' + U.escapeHtml(y.tahun) + '" data-locked="' + (locked ? '1' : '0') + '"' + (!isUnlocked ? ' disabled' : '') + '>' + (locked ? '🔓 Buka Arsip' : '🔒 Kunci Arsip') + '</button></td></tr>';
+          }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Belum ada daftar tahun terbaca dari server.</td></tr>'),
+          '      </tbody></table></div>',
+          '    <div style="padding:12px;border-radius:10px;background:#f8fafc;border:1px solid #cbd5e1;">',
+          '      <div style="font-weight:800;color:var(--primary);margin-bottom:8px;">🔄 Siapkan &amp; Jalankan Rollover Tahun Baru</div>',
+          '      <div class="form-grid-3">',
+          '        <div class="form-group"><label class="form-label">Tahun Sumber *</label><select class="select js-yr-src">' +
+                   (years.length ? years.map(function (y) { return '<option value="' + U.escapeHtml(y.tahun) + '"' + (Number(y.tahun) === activeYearNum ? ' selected' : '') + '>Tahun ' + U.escapeHtml(y.tahun) + '</option>'; }).join('') : '<option value="' + activeYearNum + '">Tahun ' + activeYearNum + '</option>') +
+                 '</select></div>',
+          '        <div class="form-group"><label class="form-label">Tahun Tujuan Baru *</label><input type="number" class="input js-yr-dst" min="2024" max="2045" value="' + defaultTargetYear + '"></div>',
+          '        <div class="form-group"><label class="form-label">Standar Akreditasi Tujuan</label><select class="select js-yr-std">' +
+                   (stds.length ? stds.map(function (s) { return '<option value="' + U.escapeHtml(s.standard_id || s.id) + '">' + U.escapeHtml((s.nama_standar || s.nama || s.standard_id) + ' (' + (s.standard_id || s.id) + ')') + '</option>'; }).join('') : '<option value="KMK_165_2023">KMK 165/2023 (Standar Aktif)</option>') +
+                 '</select></div>',
+          '      </div>',
+          '      <div class="form-grid-2">',
+          '        <div class="form-group"><label class="form-label">Struktur Organisasi Tujuan</label><select class="select js-yr-org">' +
+                   (orgs.length ? orgs.map(function (o) { return '<option value="' + U.escapeHtml(o.org_structure_id) + '">' + U.escapeHtml(o.nama_struktur + ' (' + o.org_structure_id + ')') + '</option>'; }).join('') : '<option value="ORG_ILP_2023">ORG_ILP_2023 (ILP 5 Klaster)</option>') +
+                 '</select></div>',
+          '        <div class="form-group" style="display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;padding-bottom:6px;">',
+          '          <label style="display:inline-flex;gap:6px;font-size:12.5px;cursor:pointer;"><input type="checkbox" class="js-yr-copy-docs" checked><span>Replikasi Dokumen Aktif (Reference Guard)</span></label>',
+          '          <label style="display:inline-flex;gap:6px;font-size:12.5px;cursor:pointer;"><input type="checkbox" class="js-yr-lock-src"><span>Kunci Tahun Sumber</span></label>',
+          '        </div>',
+          '      </div>',
+          '      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">',
+          '        <button type="button" class="btn btn-outline btn-sm js-btn-yr-preview"' + (!isUnlocked ? ' disabled' : '') + '>🔍 1. Simulasi / Pratinjau Dampak Rollover</button>',
+          '        <button type="button" class="btn btn-danger btn-sm js-btn-yr-exec" disabled>🚀 2. Eksekusi Rollover Tahun (Wajib Simulasi Dulu)</button>',
+          '      </div>',
+          '      <div class="js-yr-preview-box" style="margin-top:10px;"></div>',
+          '    </div>',
+          '  </div>',
+          '</div>'
+        ].join('')
+      : '';
+
+    const stdsCardHtml = showStandards
+      ? [
+          '<div class="card" style="margin-bottom:14px;border:1.5px solid #86efac;">',
+          '  <div class="card-header">',
+          '    <div><h4 class="card-title">🏅 Pusat Standar Akreditasi Multi-Versi, Crosswalk EP &amp; Remap Dokumen</h4>',
+          '    <div class="form-hint">Kelola standar akreditasi (misal KMK 165/2023 → standar Kemenkes baru), padanan kode EP (Crosswalk), serta pemetaan ulang dokumen secara aman.</div></div>',
+          '    <div style="display:flex;gap:6px;align-items:center;"><span class="badge badge-aktif">' + stds.length + ' Standar</span><button type="button" class="btn btn-outline btn-xs js-btn-std-tpl">📄 Template CSV EP</button></div>',
+          '  </div>',
+          '  <div class="card-body">',
+          '    <div class="table-wrap" style="margin-bottom:12px;"><table class="data-table">',
+          '      <thead><tr><th>ID Standar</th><th>Nama Peraturan / Standar Akreditasi</th><th>Tahun</th><th>Jumlah EP</th><th>Status</th></tr></thead>',
+          '      <tbody>',
+          (stds.length ? stds.map(function (s) {
+            const isAct = String(s.status || 'AKTIF').toUpperCase() === 'AKTIF';
+            return '<tr><td><code>' + U.escapeHtml(s.standard_id || s.id || '-') + '</code></td><td><strong>' + U.escapeHtml(s.nama_standar || s.nama || '-') + '</strong><div class="form-hint">' + U.escapeHtml(s.nomor_regulasi || s.keterangan || '') + '</div></td><td>' + U.escapeHtml(s.tahun_terbit || s.tahun || '-') + '</td><td>' + Number(s.jumlah_ep || s.total_ep || 0) + '</td><td><span class="badge ' + (isAct ? 'badge-aktif' : 'badge-inaktif') + '">' + U.escapeHtml(s.status || 'AKTIF') + '</span></td></tr>';
+          }).join('') : '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);">Standar bawaan aktif: KMK HK.01.07/MENKES/165/2023.</td></tr>'),
+          '      </tbody></table></div>',
+
+          /* Sub-Blok A: Impor Standar Akreditasi Baru */
+          '    <div style="padding:12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;margin-bottom:12px;">',
+          '      <div style="font-weight:800;color:#166534;margin-bottom:6px;">📥 A. Rollover / Impor Standar Akreditasi Baru (CSV EP)</div>',
+          '      <div class="form-grid-3">',
+          '        <div class="form-group"><label class="form-label">ID Standar Baru *</label><input type="text" class="input js-std-id" placeholder="Misal: KMK_2027"></div>',
+          '        <div class="form-group"><label class="form-label">Nama Peraturan Standar *</label><input type="text" class="input js-std-nama" placeholder="KMK Standar Akreditasi Puskesmas 2027"></div>',
+          '        <div class="form-group"><label class="form-label">Tahun Terbit</label><input type="number" class="input js-std-tahun" value="' + (new Date().getFullYear() + 1) + '"></div>',
+          '      </div>',
+          '      <div class="form-grid-2" style="align-items:end;">',
+          '        <div class="form-group" style="margin-bottom:0;"><label class="form-label">File CSV Daftar Bab/Standar/Kriteria/EP *</label><input type="file" class="input js-std-file" accept=".csv,text/csv"><div class="form-hint js-std-file-info">Kolom: bab, standar, kriteria, ep_kode, uraian_ep, kode_rdows.</div></div>',
+          '        <div><button type="button" class="btn btn-primary btn-sm js-btn-std-import"' + (!isUnlocked ? ' disabled' : '') + '>🛡️ Rollover / Impor Standar Baru</button></div>',
+          '      </div>',
+          '    </div>',
+
+          /* Sub-Blok B: Crosswalk EP & Bulk Remap Dokumen */
+          '    <div style="padding:12px;border-radius:10px;background:#fffbeb;border:1px solid #fcd34d;">',
+          '      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">',
+          '        <strong style="color:#92400e;">🔀 B. Pemetaan Crosswalk EP Antar-Standar (' + cws.length + ' Padanan) &amp; Remap Massal Dokumen</strong>',
+          '      </div>',
+          '      <div class="form-grid-3">',
+          '        <div class="form-group"><label class="form-label">Standar Asal</label><select class="select js-cw-from-std">' +
+                   (stds.length ? stds.map(function (s) { return '<option value="' + U.escapeHtml(s.standard_id || s.id) + '">' + U.escapeHtml(s.standard_id || s.id) + '</option>'; }).join('') : '<option value="KMK_165_2023">KMK_165_2023</option>') +
+                 '</select></div>',
+          '        <div class="form-group"><label class="form-label">EP Lama *</label><input type="text" class="input js-cw-from-ep" placeholder="Misal: 1.1.1.a"></div>',
+          '        <div class="form-group"><label class="form-label">Standar Tujuan &amp; EP Baru *</label><div style="display:flex;gap:5px;"><input type="text" class="input js-cw-to-std" placeholder="ID Std Baru" style="width:45%;"><input type="text" class="input js-cw-to-ep" placeholder="EP Baru" style="flex:1;"></div></div>',
+          '      </div>',
+          '      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">',
+          '        <button type="button" class="btn btn-outline btn-sm js-btn-cw-save"' + (!isUnlocked ? ' disabled' : '') + '>💾 Tambah Padanan Crosswalk</button>',
+          '        <button type="button" class="btn btn-danger btn-sm js-btn-cw-remap"' + (!isUnlocked ? ' disabled' : '') + '>⚡ Jalankan Remap Massal Dokumen Tahun ' + activeYearNum + '</button>',
+          '      </div>',
+          (cws.length ? '<div class="table-wrap"><table class="data-table"><thead><tr><th>Standar &amp; EP Lama</th><th>Standar &amp; EP Baru</th><th>Catatan</th><th style="width:70px;">Hapus</th></tr></thead><tbody>' +
+            cws.slice(0, 40).map(function (c) {
+              const cid = c.crosswalk_id || c.id || '';
+              return '<tr><td><code>' + U.escapeHtml((c.from_standard_id || c.standar_lama || '') + ' : ' + (c.from_ep || c.ep_lama || '-')) + '</code></td><td><code>' + U.escapeHtml((c.to_standard_id || c.standar_baru || '') + ' : ' + (c.to_ep || c.ep_baru || '-')) + '</code></td><td style="font-size:12px;">' + U.escapeHtml(c.catatan || '-') + '</td><td><button type="button" class="btn btn-danger btn-xs js-cw-del" data-cwid="' + U.escapeHtml(cid) + '"' + (!isUnlocked ? ' disabled' : '') + '>🗑️</button></td></tr>';
+            }).join('') + '</tbody></table></div>' : '<div class="form-hint">Belum ada entri Crosswalk EP. Tambahkan padanan di atas bila terdapat perubahan standar akreditasi dari Kemenkes.</div>'),
+          '    </div>',
+          '  </div>',
+          '</div>'
+        ].join('')
+      : '';
+
+    targetEl.innerHTML = lockBannerHtml + yearsCardHtml + stdsCardHtml;
+
+    /* ---- HANDLER GEMBOK PENGAMAN (AUTO-LOCK 3 MENIT) ---- */
+    const lockChk = targetEl.querySelector('.js-rollover-unlock-toggle');
+    if (lockChk) {
+      lockChk.addEventListener('change', function () {
+        state.rolloverUnlocked = Boolean(this.checked && isStrictSuperAdminMode());
+        clearTimeout(state.rolloverUnlockTimer);
+        if (state.rolloverUnlocked) {
+          state.rolloverUnlockTimer = setTimeout(function () {
+            state.rolloverUnlocked = false;
+            state.yearRolloverPreview = null;
+            renderRolloverCenterInto(targetEl, opts);
+            U.showToast('🔒 Pengaman Rollover dikunci otomatis kembali setelah 3 menit.', 'info');
+          }, 180000);
+        } else {
+          state.yearRolloverPreview = null;
+        }
+        renderRolloverCenterInto(targetEl, opts);
+      });
+    }
+
+    /* ---- HANDLER KUNCI ARSIP TAHUN ---- */
+    targetEl.querySelectorAll('.js-yr-lock').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        if (!state.rolloverUnlocked) return;
+        const yr = Number(btn.dataset.yr);
+        const curLocked = btn.dataset.locked === '1';
+        openRolloverGuardModal({
+          title: (curLocked ? 'Buka Kunci Arsip Tahun ' : 'Kunci Arsip Tahun ') + yr,
+          confirmPhrase: (curLocked ? 'BUKA-ARSIP-' : 'KUNCI-ARSIP-') + yr,
+          summaryHtml: curLocked
+            ? 'Anda akan <strong>MEMBUKA KEMBALI</strong> akses edit pada database Tahun <strong>' + yr + '</strong>.'
+            : 'Anda akan <strong>MENGUNCI ARSIP</strong> database Tahun <strong>' + yr + '</strong> menjadi Read-Only agar integritas historis terjaga.',
+          onConfirm: async function (reason) {
+            U.setLoading(true, 'Memperbarui status kunci tahun ' + yr + '...');
+            try {
+              await JDIH.API.call('toggle_year_lock', { tahun: yr, lock: !curLocked, alasan: reason });
+              JDIH.API.clearAllBrowserCaches();
+              U.showToast('Status kunci Tahun ' + yr + ' diperbarui!', 'success');
+              await fetchYearsAndStandardsData();
+              renderRolloverCenterInto(targetEl, opts);
+            } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+          }
+        });
+      });
+    });
+
+    /* ---- HANDLER SIMULASI & EKSEKUSI ROLLOVER TAHUN ---- */
+    const btnYrPrev = targetEl.querySelector('.js-btn-yr-preview');
+    const btnYrExec = targetEl.querySelector('.js-btn-yr-exec');
+    const prevBox = targetEl.querySelector('.js-yr-preview-box');
+
+    if (btnYrPrev && btnYrExec && prevBox) {
+      btnYrPrev.addEventListener('click', async function () {
+        const srcYr = Number(targetEl.querySelector('.js-yr-src').value);
+        const dstYr = Number(targetEl.querySelector('.js-yr-dst').value);
+        const dstStd = targetEl.querySelector('.js-yr-std').value;
+        const dstOrg = targetEl.querySelector('.js-yr-org').value;
+        const copyDocs = targetEl.querySelector('.js-yr-copy-docs').checked;
+
+        if (!dstYr || dstYr <= srcYr) {
+          U.showToast('Tahun tujuan harus lebih besar dari tahun sumber (' + srcYr + ').', 'warning');
+          return;
+        }
+        const alreadyExists = years.some(function (y) { return Number(y.tahun) === dstYr; });
+        if (alreadyExists) {
+          prevBox.innerHTML = '<div class="detect-status detect-dup">⛔ <strong>Diblokir (Anti-Duplikasi):</strong> Database Tahun <strong>' + dstYr + '</strong> sudah terdaftar. Pilih tahun tujuan yang belum ada.</div>';
+          btnYrExec.disabled = true;
+          return;
+        }
+
+        U.setLoading(true, 'Menjalankan simulasi dampak rollover ' + srcYr + ' → ' + dstYr + '...');
+        try {
+          const sim = await JDIH.API.call('preview_year_rollover', {
+            source_year: srcYr,
+            target_year: dstYr,
+            target_standard_id: dstStd,
+            target_org_structure_id: dstOrg,
+            replicate_active_docs: copyDocs
+          });
+          state.yearRolloverPreview = { source_year: srcYr, target_year: dstYr, target_standard_id: dstStd, target_org_structure_id: dstOrg, replicate_active_docs: copyDocs, sim: sim };
+          const docCnt = Number(sim.active_docs_count || sim.documents_to_copy || sim.total_aktif || 0);
+          prevBox.innerHTML = '<div class="detect-status detect-ok">✅ <strong>Simulasi Siap:</strong> Rollover Tahun <strong>' + srcYr + ' → ' + dstYr + '</strong> | Standar: <code>' + U.escapeHtml(dstStd) + '</code> | Struktur: <code>' + U.escapeHtml(dstOrg) + '</code> | Dokumen aktif direplikasi (tanpa duplikasi file Drive): <strong>' + docCnt + '</strong> dokumen.</div>';
+          btnYrExec.disabled = !state.rolloverUnlocked;
+          btnYrExec.textContent = '🚀 2. Eksekusi Rollover Tahun ' + dstYr;
+        } catch (err) {
+          state.yearRolloverPreview = null;
+          btnYrExec.disabled = true;
+          prevBox.innerHTML = '<div class="detect-status detect-dup">⛔ Simulasi gagal: ' + U.escapeHtml(err.message) + '</div>';
+        } finally { U.setLoading(false); }
+      });
+
+      btnYrExec.addEventListener('click', function () {
+        const pv = state.yearRolloverPreview;
+        if (!state.rolloverUnlocked || !pv) { U.showToast('Jalankan Simulasi Pratinjau terlebih dahulu.', 'warning'); return; }
+        const lockSrc = targetEl.querySelector('.js-yr-lock-src').checked;
+        openRolloverGuardModal({
+          title: 'Eksekusi Rollover Tahun ' + pv.source_year + ' → ' + pv.target_year,
+          confirmPhrase: 'ROLLOVER-' + pv.target_year,
+          summaryHtml: 'Database Tahun <strong>' + pv.target_year + '</strong> akan dibuat dengan standar <code>' + U.escapeHtml(pv.target_standard_id) + '</code> dan struktur <code>' + U.escapeHtml(pv.target_org_structure_id) + '</code>' + (lockSrc ? ', serta <strong>mengunci Tahun ' + pv.source_year + '</strong>.' : '.'),
+          onConfirm: async function (reason) {
+            U.setLoading(true, 'Mengeksekusi Rollover Tahun ' + pv.target_year + '...');
+            try {
+              await JDIH.API.call('execute_year_rollover', {
+                source_year: pv.source_year,
+                target_year: pv.target_year,
+                target_standard_id: pv.target_standard_id,
+                target_org_structure_id: pv.target_org_structure_id,
+                replicate_active_docs: pv.replicate_active_docs,
+                lock_source_year: lockSrc,
+                alasan_rollover: reason
+              }, { timeoutMs: 120000 });
+              state.yearRolloverPreview = null;
+              state.rolloverUnlocked = false;
+              JDIH.API.clearAllBrowserCaches();
+              if (JDIH.Ecosystem && JDIH.Ecosystem.purgeWorkerEdgeCacheSilent) JDIH.Ecosystem.purgeWorkerEdgeCacheSilent(pv.target_year, 'all');
+              U.showToast('🎉 Rollover Tahun ' + pv.target_year + ' berhasil dijalankan!', 'success');
+              await fetchYearsAndStandardsData();
+              renderRolloverCenterInto(targetEl, opts);
+            } catch (err) { U.showToast('Gagal Rollover Tahun: ' + err.message, 'error'); } finally { U.setLoading(false); }
+          }
+        });
+      });
+    }
+
+    /* ---- HANDLER STANDAR AKREDITASI & CROSSWALK ---- */
+    const btnStdTpl = targetEl.querySelector('.js-btn-std-tpl');
+    if (btnStdTpl) btnStdTpl.addEventListener('click', downloadStandardCsvTemplate);
+
+    const stdFileInp = targetEl.querySelector('.js-std-file');
+    if (stdFileInp) {
+      stdFileInp.addEventListener('change', async function () {
+        const f = this.files && this.files[0];
+        const info = targetEl.querySelector('.js-std-file-info');
+        state.parsedStdCsvRows = [];
+        if (!f) { info.textContent = 'Belum ada file dipilih.'; return; }
+        try {
+          const p = parseCsvObjects(await f.text());
+          const rows = p.rows.map(function (raw) {
+            const o = {}; Object.keys(raw).forEach(function (k) { o[k.toLowerCase()] = raw[k]; });
+            const ep = String(o.ep_kode || o.kode_ep || o.ep || '').trim();
+            if (!ep) return null;
+            return { bab: o.bab || '', standar: o.standar || '', kriteria: o.kriteria || '', ep_kode: ep, uraian_ep: o.uraian_ep || o.uraian || '', kode_rdows: o.kode_rdows || o.rdows || 'R, D, W' };
+          }).filter(Boolean);
+          if (!rows.length) throw new Error('Tidak ditemukan kolom ep_kode yang valid.');
+          state.parsedStdCsvRows = rows;
+          info.innerHTML = '<strong style="color:#15803d;">✅ Siap impor: ' + rows.length + ' Elemen Penilaian (EP).</strong>';
+        } catch (err) { info.innerHTML = '<strong style="color:#b91c1c;">⛔ ' + U.escapeHtml(err.message) + '</strong>'; }
+      });
+    }
+
+    const btnStdImp = targetEl.querySelector('.js-btn-std-import');
+    if (btnStdImp) {
+      btnStdImp.addEventListener('click', function () {
+        if (!state.rolloverUnlocked) return;
+        const sid = (targetEl.querySelector('.js-std-id').value || '').trim().toUpperCase().replace(/\s+/g, '_');
+        const snama = (targetEl.querySelector('.js-std-nama').value || '').trim();
+        const sthn = Number(targetEl.querySelector('.js-std-tahun').value || new Date().getFullYear());
+        const rows = state.parsedStdCsvRows || [];
+        if (!sid || !snama) { U.showToast('Isi ID Standar Baru & Nama Peraturan Standar terlebih dahulu.', 'warning'); return; }
+        if (!rows.length) { U.showToast('Pilih file CSV daftar EP standar akreditasi baru terlebih dahulu.', 'warning'); return; }
+
+        openRolloverGuardModal({
+          title: 'Rollover / Impor Standar Akreditasi ' + sid,
+          confirmPhrase: 'STANDAR-' + sid,
+          summaryHtml: 'Standar Akreditasi baru <strong>' + U.escapeHtml(snama) + ' (<code>' + U.escapeHtml(sid) + '</code>)</strong> berisi <strong>' + rows.length + ' EP</strong> akan didaftarkan ke sistem pusat.',
+          onConfirm: async function (reason) {
+            U.setLoading(true, 'Mengimpor Standar Akreditasi ' + sid + '...');
+            try {
+              await callFirstAction(['import_standard', 'import_new_accreditation_standard', 'create_standard'], {
+                standard_id: sid,
+                nama_standar: snama,
+                tahun_terbit: sthn,
+                catatan: reason,
+                items: rows,
+                ep_rows: rows
+              }, { timeoutMs: 90000 });
+              state.parsedStdCsvRows = [];
+              state.rolloverUnlocked = false;
+              JDIH.API.clearAllBrowserCaches();
+              U.showToast('🎉 Standar Akreditasi ' + sid + ' berhasil diimpor!', 'success');
+              await fetchYearsAndStandardsData();
+              renderRolloverCenterInto(targetEl, opts);
+            } catch (err) { U.showToast('Gagal impor standar: ' + err.message, 'error'); } finally { U.setLoading(false); }
+          }
+        });
+      });
+    }
+
+    const btnCwSave = targetEl.querySelector('.js-btn-cw-save');
+    if (btnCwSave) {
+      btnCwSave.addEventListener('click', async function () {
+        if (!state.rolloverUnlocked) return;
+        const fStd = targetEl.querySelector('.js-cw-from-std').value;
+        const fEp = targetEl.querySelector('.js-cw-from-ep').value.trim();
+        const tStd = targetEl.querySelector('.js-cw-to-std').value.trim().toUpperCase();
+        const tEp = targetEl.querySelector('.js-cw-to-ep').value.trim();
+        if (!fEp || !tStd || !tEp) { U.showToast('Lengkapi EP Lama, ID Standar Baru, dan EP Baru.', 'warning'); return; }
+        U.setLoading(true, 'Menyimpan padanan Crosswalk EP...');
+        try {
+          await callFirstAction(['save_crosswalk', 'save_crosswalk_entries', 'upsert_crosswalk'], {
+            entries: [{ from_standard_id: fStd, from_ep: fEp, to_standard_id: tStd, to_ep: tEp }],
+            from_standard_id: fStd, from_ep: fEp, to_standard_id: tStd, to_ep: tEp
+          });
+          U.showToast('Padanan Crosswalk EP tersimpan!', 'success');
+          await fetchYearsAndStandardsData();
+          renderRolloverCenterInto(targetEl, opts);
+        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+      });
+    }
+
+    targetEl.querySelectorAll('.js-cw-del').forEach(function (b) {
+      b.addEventListener('click', async function () {
+        if (!state.rolloverUnlocked || !confirm('Hapus padanan Crosswalk EP ini?')) return;
+        U.setLoading(true, 'Menghapus padanan Crosswalk...');
+        try {
+          await callFirstAction(['delete_crosswalk', 'delete_crosswalk_entry'], { crosswalk_id: b.dataset.cwid, id: b.dataset.cwid });
+          await fetchYearsAndStandardsData();
+          renderRolloverCenterInto(targetEl, opts);
+        } catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
+      });
+    });
+
+    const btnRemap = targetEl.querySelector('.js-btn-cw-remap');
+    if (btnRemap) {
+      btnRemap.addEventListener('click', function () {
+        if (!state.rolloverUnlocked) return;
+        const fStd = targetEl.querySelector('.js-cw-from-std').value;
+        const tStd = (targetEl.querySelector('.js-cw-to-std').value || '').trim().toUpperCase();
+        if (!tStd) { U.showToast('Isi ID Standar Tujuan terlebih dahulu pada kolom Crosswalk.', 'warning'); return; }
+        openRolloverGuardModal({
+          title: 'Remap Massal EP Dokumen Tahun ' + activeYearNum,
+          confirmPhrase: 'REMAP-' + activeYearNum,
+          summaryHtml: 'Seluruh dokumen aktif pada Tahun <strong>' + activeYearNum + '</strong> akan dipetakan ulang kode EP-nya dari <code>' + U.escapeHtml(fStd) + '</code> ke <code>' + U.escapeHtml(tStd) + '</code> berdasarkan tabel Crosswalk.',
+          onConfirm: async function (reason) {
+            U.setLoading(true, 'Menjalankan Remap Massal EP Akreditasi...');
+            try {
+              const out = await JDIH.API.call('bulk_remap_akreditasi', {
+                tahun: activeYearNum,
+                from_standard_id: fStd,
+                to_standard_id: tStd,
+                alasan: reason
+              }, { timeoutMs: 120000 });
+              state.rolloverUnlocked = false;
+              JDIH.API.clearAllBrowserCaches();
+              U.showToast('✅ Remap massal selesai! Diperbarui: ' + (out.remapped_count || out.updated_count || 0) + ' dokumen.', 'success');
+              await fetchYearsAndStandardsData();
+              renderRolloverCenterInto(targetEl, opts);
+            } catch (err) { U.showToast('Gagal Remap Massal: ' + err.message, 'error'); } finally { U.setLoading(false); }
+          }
+        });
+      });
+    }
+  }
+
+  async function loadYearsTab() {
+    const box = document.getElementById('superYearsContainer');
+    if (!box) return;
+    box.innerHTML = '<div class="empty-state">⏳ Memuat Manajemen Tahun &amp; Pusat Rollover Database...</div>';
+    try {
+      await fetchYearsAndStandardsData();
+      renderRolloverCenterInto(box, { showYears: true, showStandards: false });
+    } catch (err) {
+      box.innerHTML = '<div class="detect-status detect-dup">⛔ ' + JDIH.Utils.escapeHtml(err.message) + '</div>';
+    }
+  }
+
+  async function loadStandardsTab() {
+    const box = document.getElementById('superStandardsContainer');
+    if (!box) return;
+    box.innerHTML = '<div class="empty-state">⏳ Memuat Standar Akreditasi &amp; Crosswalk EP...</div>';
+    try {
+      await fetchYearsAndStandardsData();
+      renderRolloverCenterInto(box, { showYears: false, showStandards: true });
+    } catch (err) {
+      box.innerHTML = '<div class="detect-status detect-dup">⛔ ' + JDIH.Utils.escapeHtml(err.message) + '</div>';
+    }
+  }
+
+  /* ==========================================================================
+   * 4. PENGATURAN, ROLLOVER KOP, KLASIFIKASI & PUSAT 13 CSV SMARTTOOLS (v4.6.8)
    * ========================================================================== */
   function downloadKlasifikasiCsvTemplate() {
     const csv = [
@@ -640,14 +1207,15 @@
     const box = document.getElementById('adminSettingsContainer');
     if (!box) return;
     const U = JDIH.Utils;
-    box.innerHTML = '<div class="empty-state">⏳ Memuat kesehatan sistem, Pusat Rollover &amp; 13 Slot SmartTools v4.6.4...</div>';
+    box.innerHTML = '<div class="empty-state">⏳ Memuat kesehatan sistem, Pusat Rollover &amp; 13 Slot SmartTools v4.6.8...</div>';
 
     try {
       const [h, kopRes, klasRes, stRes] = await Promise.all([
         JDIH.API.call('get_system_health', { tahun: JDIH.State.activeYear }),
         JDIH.API.call('list_kop_versions', {}).catch(function () { return { active: null, versions: [] }; }),
         JDIH.API.call('get_public_klasifikasi_surat', {}).catch(function () { return { version: null, all_versions: [], total: 0 }; }),
-        JDIH.API.call('list_smarttools_registry', {}).catch(function () { return { total_active: 0, tools: [] }; })
+        JDIH.API.call('list_smarttools_registry', {}).catch(function () { return { total_active: 0, tools: [] }; }),
+        fetchYearsAndStandardsData().catch(function () { return null; })
       ]);
 
       state.health = h; state.kopBundle = kopRes; state.klasBundle = klasRes; state.stRegistry = stRes;
@@ -666,18 +1234,21 @@
       stTools.forEach(function (t) { stBySlot[Number(t.slot_no)] = t; });
 
       const yearGuardBanner = (yrInfo && yrInfo.need_year_rollover)
-        ? '<div class="detect-status detect-dup" style="margin-bottom:14px;">📅 <strong>Peringatan Awal Tahun Server (' + yrInfo.server_year + '):</strong> Database tahun ' + yrInfo.server_year + ' belum dibuat. Default pengaman aktif: <strong>' + yrInfo.resolved_default_year + '</strong>.</div>'
+        ? '<div class="detect-status detect-dup" style="margin-bottom:14px;">📅 <strong>Peringatan Awal Tahun Server (' + yrInfo.server_year + '):</strong> Database tahun ' + yrInfo.server_year + ' belum dibuat. Default pengaman aktif: <strong>' + yrInfo.resolved_default_year + '</strong>. Gunakan Pusat Rollover Tahun di bawah.</div>'
         : (yrInfo ? '<div class="detect-status detect-ok" style="margin-bottom:14px;">📅 <strong>Tahun Berjalan Server:</strong> ' + yrInfo.server_year + ' (aktif default: <strong>' + yrInfo.resolved_default_year + '</strong>).</div>' : '');
 
       box.innerHTML = [
         yearGuardBanner,
         '<div class="stats-row">',
-        '  <div class="stat-card stat-blue"><div class="stat-num">v' + U.escapeHtml(h.app_version || '4.6.4') + '</div><div class="stat-lbl">Versi Sistem Aktif</div></div>',
+        '  <div class="stat-card stat-blue"><div class="stat-num">v' + U.escapeHtml(h.app_version || '4.6.8') + '</div><div class="stat-lbl">Versi Sistem Aktif</div></div>',
         '  <div class="stat-card ' + (dq.critical ? 'stat-red' : (dq.warning ? 'stat-amber' : 'stat-green')) + '"><div class="stat-num">' + dq.used_gb + ' / ' + dq.limit_gb + ' GB</div><div class="stat-lbl">Kuota Drive (' + dq.percent_used + '%)</div></div>',
         '  <div class="stat-card"><div class="stat-num">' + U.escapeHtml(ak.kode_instansi_surat || '430.9.3.15') + '</div><div class="stat-lbl">Kode Surat Aktif</div></div>',
         '  <div class="stat-card"><div class="stat-num">' + Number(klasRes.total || 0).toLocaleString('id-ID') + '</div><div class="stat-lbl">Kode Klasifikasi Surat</div></div>',
         '  <div class="stat-card ' + ((stRes.total_active || 0) >= 13 ? 'stat-green' : 'stat-amber') + '"><div class="stat-num">' + (stRes.total_active || 0) + ' / 13</div><div class="stat-lbl">CSV SmartTools Aktif</div></div>',
         '</div>',
+
+        /* KARTU 0: PUSAT ROLLOVER TAHUN DATABASE & STANDAR AKREDITASI (SELALU TAMPIL + PENGAMAN 4 LAPIS) */
+        '<div id="settingsRolloverCenterMount"></div>',
 
         /* KARTU 1: PUSAT ROLLOVER KOP SURAT */
         '<div class="card" style="margin-bottom:14px;">',
@@ -717,7 +1288,7 @@
         '  </form>' + (kopVersions.length ? '<div class="table-wrap" style="margin-top:10px;"><table class="data-table"><thead><tr><th>Versi</th><th>Status</th><th>Berlaku</th><th>Kode Surat</th><th>Kepala</th></tr></thead><tbody>' + kopVersions.map(function (v) { return '<tr><td><code>' + U.escapeHtml(v.versi_id) + '</code></td><td><span class="badge ' + (v.status === 'AKTIF' ? 'badge-aktif' : 'badge-inaktif') + '">' + U.escapeHtml(v.status) + '</span></td><td style="font-size:12px;">' + U.escapeHtml(v.berlaku_mulai || '-') + '</td><td><code>' + U.escapeHtml(v.kode_instansi_surat || '-') + '</code></td><td>' + U.escapeHtml(v.kepala_nama || '-') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '') + '</div>',
         '</div>',
 
-        /* KARTU 2: PUSAT 13 FILE CSV SMARTTOOLS (v4.6.4 — TERMASUK SLOT #13 MATRIKS DOKUMEN) */
+        /* KARTU 2: PUSAT 13 FILE CSV SMARTTOOLS */
         '<div class="card" style="margin-bottom:14px;">',
         '  <div class="card-header">',
         '    <div><h4 class="card-title">🧩 Pusat 13 File CSV SmartTools (Relasional ILP × Akreditasi + Matriks Dokumen SDCA/PDCA)</h4>',
@@ -768,7 +1339,7 @@
 
         /* KARTU 4: NOTIFIKASI & SNAPSHOT 4 LAPIS */
         '<div class="card" style="margin-bottom:14px;">',
-        '  <div class="card-header"><h4 class="card-title">🔔 Notifikasi Otomatis &amp; Sinkronisasi 7 Snapshot JSON (v4.6.4)</h4></div>',
+        '  <div class="card-header"><h4 class="card-title">🔔 Notifikasi Otomatis &amp; Sinkronisasi 7 Snapshot JSON (v4.6.8)</h4></div>',
         '  <div class="card-body"><form id="superNotifForm">',
         '    <div class="form-grid-3">',
         '      <div class="form-group"><label class="form-label">Status Notifikasi</label><select id="nfAktif" class="select"><option value="YA"' + (n.notif_aktif === 'YA' ? ' selected' : '') + '>YA</option><option value="TIDAK"' + (n.notif_aktif !== 'YA' ? ' selected' : '') + '>TIDAK</option></select></div>',
@@ -801,6 +1372,9 @@
         '  </div>',
         '</div>'
       ].join('');
+
+      /* Mount Pusat Rollover Tahun & Standar Akreditasi di dalam Pengaturan */
+      renderRolloverCenterInto(box.querySelector('#settingsRolloverCenterMount'), { showYears: true, showStandards: true });
 
       /* ---- HANDLERS KARTU 1: KOP SURAT ---- */
       async function saveKop(mode) {
@@ -989,7 +1563,7 @@
         catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
       box.querySelector('#btnRebuildSnapshotsV43').addEventListener('click', async function () {
-        U.setLoading(true, 'Membangun ulang 7 Snapshot JSON v4.6.4...');
+        U.setLoading(true, 'Membangun ulang 7 Snapshot JSON v4.6.8...');
         try { const w = String((JDIH.CONFIG && JDIH.CONFIG.AI_WORKER_URL) || '').trim().replace(/\/+$/, ''); const out = await JDIH.API.call('rebuild_snapshots', { worker_url: w }, { timeoutMs: 90000 }); JDIH.API.clearAllBrowserCaches(); U.showToast('7 Snapshot selesai dalam ' + (out.elapsed_ms || 0) + ' ms!', 'success'); await loadSettings(); }
         catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
@@ -1015,6 +1589,10 @@
     loadOrgTab: loadOrgTab,
     loadReferensi: loadReferensi,
     loadAudit: loadAudit,
-    loadSettings: loadSettings
+    loadSettings: loadSettings,
+    loadYearsTab: loadYearsTab,
+    loadYears: loadYearsTab,
+    loadStandardsTab: loadStandardsTab,
+    loadStandards: loadStandardsTab
   };
 })(window);
