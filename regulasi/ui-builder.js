@@ -657,7 +657,7 @@ function loadBookFormFromState() {
     document.getElementById('bookTahunCover').value = b.tahunCover || getDefaultYear();
     document.getElementById('bookTanggal').value = b.tanggal || getTodayISO();
     var bookKopChk = document.getElementById('bookShowKop');
-    if (bookKopChk) bookKopChk.checked = !!b.showKop;
+    if (bookKopChk) bookKopChk.checked = (b.showKop !== false);
     document.getElementById('bookShowPengesahan').checked = !!b.showPengesahan;
     document.getElementById('bookShowKataPengantar').checked = !!b.showKataPengantar;
     document.getElementById('bookShowDaftarIsi').checked = !!b.showDaftarIsi;
