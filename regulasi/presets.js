@@ -300,6 +300,7 @@ function buildBookStateFromPreset(docKind, presetObj) {
         penyusun: p.penyusun || '',
         tahunCover: yr,
         tanggal: getTodayISO(),
+        showKop: p.showKop !== false,
         showPengesahan: p.showPengesahan !== false,
         showKataPengantar: p.showKataPengantar !== false,
         showDaftarIsi: p.showDaftarIsi !== false,
