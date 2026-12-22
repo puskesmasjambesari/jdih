@@ -1,20 +1,14 @@
 /**
  * ============================================================================
- * FILE: js/generator-auto-adapter.js (Versi Utuh v4.6.6 — Kop 1 Baris Menyambung)
+ * FILE: js/generator-auto-adapter.js (Versi Utuh v4.6.7 — Kop 1 Baris + Telepon)
  * Plugin Universal Non-Destruktif untuk 5 Subfolder Generator:
  *   jdih/sop/ | jdih/regulasi/ | jdih/kak/ | jdih/perencanaan/ | jdih/laporan/
  *
- * Pembaruan v4.6.6:
- *   - Alamat Kop Surat (Alamat + Kode Pos + Telepon + Laman + Pos-el) otomatis
- *     digabung menyambung tanpa patah baris (baik hasil sinkron SSO, edit manual,
- *     maupun unggah CSV lama) & membersihkan duplikasi segmen nama kecamatan.
- *
- * 5 Tab Terpadu di Laci Samping:
- *   1. 🧩 SmartTools (63)     : 12 CSV Relasional (Master + Mapping + Klaster + Bab)
- *   2. 📋 Matriks Dokumen (20): Slot #13 Pencarian 2 Arah Klaster ILP <-> Bab Akreditasi
- *   3. 🏢 Kop & Pegawai       : Identitas Kop Aktif + Auto-Fill + Direktori Pegawai
- *   4. 📑 Kode Surat          : 168+ Kode Permendagri 83/2022 + Penyusun Nomor Surat
- *   5. 📊 Kinerja & Anggaran  : Indikator Kinerja Merah, JDIH Aktif & Ringkasan DPA/LRA
+ * Pembaruan v4.6.7:
+ *   - Alamat Kop Surat 1 baris menyambung menyertakan Telepon secara konsisten:
+ *     membaca kop.telepon dari server (menormalisasi 0332-3525211 -> (0332) 3525211),
+ *     dan otomatis fallback mengambil nomor Telepon dari defaultValue form HTML
+ *     bila kolom Telepon di Pengaturan Kop Surat server masih kosong.
  * ============================================================================
  */
 
@@ -90,7 +84,7 @@
   }
 
   /* ==========================================================================
-   * 0. KOP SURAT ALAMAT MENYAMBUNG 1 ALIRAN (CSS GLOBAL + DEDUP SEGMEN)
+   * 0. KOP SURAT ALAMAT MENYAMBUNG 1 ALIRAN (CSS GLOBAL + DEDUP + TELEPON)
    * ========================================================================== */
 
   function injectKopSingleLineStyle() {
@@ -107,8 +101,33 @@
     (document.head || document.documentElement).appendChild(st);
   }
 
-  // Suntikkan segera agar aktif sebelum render pertama & juga saat unggah CSV lama
   injectKopSingleLineStyle();
+
+  function extractFallbackPhoneFromForm() {
+    const ids = ['cfgAlamat2', 'cfgAlamat1', 'cfgAlamat3'];
+    for (let i = 0; i < ids.length; i++) {
+      const el = document.getElementById(ids[i]);
+      if (!el) continue;
+      const sources = [el.value, el.defaultValue];
+      for (let j = 0; j < sources.length; j++) {
+        const s = String(sources[j] || '');
+        const m = s.match(/telepon\s*[:.]?\s*([^,;\n]+)/i);
+        if (m && m[1] && !/\.\.\./.test(m[1])) {
+          return m[1].trim();
+        }
+      }
+    }
+    return '';
+  }
+
+  function formatPhoneKop(rawTelp) {
+    let t = String(rawTelp || '').trim().replace(/^telepon\s*[:.]?\s*/i, '').trim();
+    if (!t) return '';
+    // Normalisasi kode area 0332-3525211 -> (0332) 3525211
+    const areaMatch = t.match(/^(\d{3,4})\s*-\s*(\d{5,8})$/);
+    if (areaMatch) t = '(' + areaMatch[1] + ') ' + areaMatch[2];
+    return 'Telepon ' + t;
+  }
 
   function buildCleanSingleLineKopAddress(kop) {
     if (!kop) return '';
@@ -134,13 +153,14 @@
       baseAddr = baseAddr ? (baseAddr + ' ' + kodePos) : kodePos;
     }
 
-    const telp = String(kop.telepon || '').trim();
+    const rawTelp = String(kop.telepon || kop.telp || kop.no_telepon || kop.telepon_resmi || '').trim() || extractFallbackPhoneFromForm();
+    const telpLabel = formatPhoneKop(rawTelp);
     const cleanWeb = String(kop.website_resmi || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
     const email = String(kop.email_resmi || '').trim();
 
     const parts = [];
     if (baseAddr) parts.push(baseAddr);
-    if (telp) parts.push(/^telepon\b/i.test(telp) ? telp : ('Telepon ' + telp));
+    if (telpLabel) parts.push(telpLabel);
     if (cleanWeb) parts.push(/^laman\b/i.test(cleanWeb) ? cleanWeb : ('Laman ' + cleanWeb));
     if (email) parts.push(/^pos-?el\b/i.test(email) ? email : ('Pos-el ' + email));
 
@@ -857,7 +877,6 @@
       ribActions.insertBefore(btn, ribActions.firstChild);
     }
 
-    // Pastikan alamat kop 1 baris menyambung menimpa pengisian 2/3 baris dari hook masing-masing generator
     setTimeout(function () { applyUnifiedSingleLineKopToForm(boot.context); }, 150);
     setTimeout(function () { applyUnifiedSingleLineKopToForm(boot.context); }, 650);
 
