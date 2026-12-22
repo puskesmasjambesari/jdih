@@ -255,6 +255,14 @@
 
                     <div class="checkbox-stack">
                         <label class="check-option">
+                            <input type="checkbox" id="bookShowKop" checked data-focus-target="book-kop" onchange="getActiveBook().showKop=this.checked; updatePreview()">
+                            <span>Tampilkan Kop Surat Resmi di Halaman 1 (Di Atas BAB I)</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="bookShowPengesahan" data-focus-target="book-pengesahan" onchange="getActiveBook().showPengesahan=this.checked; toggleBookExtraSections(); updatePreview()">
+                            <span>Tampilkan Lembar Pengesahan</span>
+                        </label>
+                        <label class="check-option">
                             <input type="checkbox" id="skShowKop" checked data-focus-target="sk-kop" onchange="skState.showKop=this.checked; updatePreview()">
                             <span>Tampilkan Kop Surat Resmi di Halaman 1</span>
                         </label>
@@ -646,16 +654,16 @@
         </div>
     </div>
 
-    <!-- 4 FILE JAVASCRIPT MODULAR ASLI v2.8 (TIDAK DIUBAH — 100% KOMPATIBEL CSV LAMA) -->
-    <script src="presets.js?v=2.8"></script>
-    <script src="ui-builder.js?v=2.8"></script>
-    <script src="preview-engine.js?v=2.8"></script>
+    <!-- 4 FILE JAVASCRIPT MODULAR v2.9 (100% KOMPATIBEL CSV LAMA) -->
+    <script src="presets.js?v=2.9"></script>
+    <script src="ui-builder.js?v=2.9"></script>
+    <script src="preview-engine.js?v=2.9"></script>
     <script src="ai-assistant.js?v=2.8"></script>
 
-    <!-- INTEGRASI EKOSISTEM JDIH v4.6.5 (PATH ABSOLUT ANTI-CACHE) -->
-    <script src="/jdih/js/config.js?v=4.6.5"></script>
-    <script src="/jdih/js/generator-bridge.js?v=4.6.5"></script>
-    <script src="/jdih/js/generator-auto-adapter.js?v=4.6.5" data-pkm-app="regulasi" data-pkm-name="Generator Regulasi (SK, Pedoman &amp; Panduan)" data-pkm-autofill="false"></script>
+    <!-- INTEGRASI EKOSISTEM JDIH v4.6.7 (PATH ABSOLUT ANTI-CACHE) -->
+    <script src="/jdih/js/config.js?v=4.6.7"></script>
+    <script src="/jdih/js/generator-bridge.js?v=4.6.7"></script>
+    <script src="/jdih/js/generator-auto-adapter.js?v=4.6.7" data-pkm-app="regulasi" data-pkm-name="Generator Regulasi (SK, Pedoman &amp; Panduan)" data-pkm-autofill="false"></script>
     <script src="./regulasi-ecosystem-hook.js?v=4.6.5"></script>
 </body>
 </html>
