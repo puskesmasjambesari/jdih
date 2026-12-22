@@ -29,7 +29,10 @@
     IDLE_TIMEOUT_MINUTES: 45,          // Auto-logout jika komputer bersama dibiarkan idle
     PAGE_SIZE: 12,                     // Jumlah kartu per halaman katalog
 
-    // 6. PDF.js CDN (hanya dipakai saat pratinjau PDF & baca nomor surat halaman 1)
+    // 6. Proxy URL TQM AI
+    TQM_AI_PROXY_URL: 'https://puskesmas-tqm-ai.sip-puskesmas-jambesari.workers.dev',
+    
+    // 7. PDF.js CDN (hanya dipakai saat pratinjau PDF & baca nomor surat halaman 1)
     PDFJS_WORKER_SRC: 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'
   };
 
