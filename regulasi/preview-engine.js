@@ -1498,7 +1498,7 @@ function uploadFromCSV(event) {
                 bk.penyusun = bkMeta.penyusun || '';
                 bk.tahunCover = bkMeta.tahunCover || getDefaultYear();
                 bk.tanggal = bkMeta.tanggal || getTodayISO();
-                bk.showKop = (bkMeta.showKop !== undefined) ? (bkMeta.showKop === '1') : false;
+                bk.showKop = (bkMeta.showKop !== '0');
                 bk.showPengesahan = (bkMeta.showPengesahan !== '0');
                 bk.showKataPengantar = (bkMeta.showKataPengantar === '1');
                 bk.showDaftarIsi = (bkMeta.showDaftarIsi !== '0');
