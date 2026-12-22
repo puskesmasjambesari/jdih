@@ -258,7 +258,7 @@ function resolvePreviewTargetElement(rawKey) {
 
     var candidates = [];
     if (rawKey === 'identity-header') {
-        candidates = (currentDocMode === 'sk') ? ['sk-kop', 'sk-title'] : ['book-cover'];
+        candidates = (currentDocMode === 'sk') ? ['sk-kop', 'sk-title'] : ['book-kop', 'book-cover'];
     } else if (rawKey === 'identity-sig') {
         candidates = (currentDocMode === 'sk') ? ['sk-sig'] : ['book-pengesahan', 'book-cover'];
     } else {
@@ -656,7 +656,8 @@ function loadBookFormFromState() {
     document.getElementById('bookPenyusun').value = b.penyusun || '';
     document.getElementById('bookTahunCover').value = b.tahunCover || getDefaultYear();
     document.getElementById('bookTanggal').value = b.tanggal || getTodayISO();
-
+    var bookKopChk = document.getElementById('bookShowKop');
+    if (bookKopChk) bookKopChk.checked = !!b.showKop;
     document.getElementById('bookShowPengesahan').checked = !!b.showPengesahan;
     document.getElementById('bookShowKataPengantar').checked = !!b.showKataPengantar;
     document.getElementById('bookShowDaftarIsi').checked = !!b.showDaftarIsi;
