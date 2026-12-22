@@ -1,14 +1,17 @@
 /**
  * ============================================================================
- * FILE: js/generator-auto-adapter.js (Versi Utuh v4.6.4 — 13 SmartTools + Matriks 2 Arah)
+ * FILE: js/generator-auto-adapter.js (Versi Utuh v4.6.6 — Kop 1 Baris Menyambung)
  * Plugin Universal Non-Destruktif untuk 5 Subfolder Generator:
  *   jdih/sop/ | jdih/regulasi/ | jdih/kak/ | jdih/perencanaan/ | jdih/laporan/
+ *
+ * Pembaruan v4.6.6:
+ *   - Alamat Kop Surat (Alamat + Kode Pos + Telepon + Laman + Pos-el) otomatis
+ *     digabung menyambung tanpa patah baris (baik hasil sinkron SSO, edit manual,
+ *     maupun unggah CSV lama) & membersihkan duplikasi segmen nama kecamatan.
  *
  * 5 Tab Terpadu di Laci Samping:
  *   1. 🧩 SmartTools (63)     : 12 CSV Relasional (Master + Mapping + Klaster + Bab)
  *   2. 📋 Matriks Dokumen (20): Slot #13 Pencarian 2 Arah Klaster ILP <-> Bab Akreditasi
- *                               lengkap SDCA (Eksternal, SK, Pedoman, Panduan, SOP)
- *                               & PDCA (Analisis Masalah, RUK/RPK, KAP, KAK, Laporan)
  *   3. 🏢 Kop & Pegawai       : Identitas Kop Aktif + Auto-Fill + Direktori Pegawai
  *   4. 📑 Kode Surat          : 168+ Kode Permendagri 83/2022 + Penyusun Nomor Surat
  *   5. 📊 Kinerja & Anggaran  : Indikator Kinerja Merah, JDIH Aktif & Ringkasan DPA/LRA
@@ -87,6 +90,87 @@
   }
 
   /* ==========================================================================
+   * 0. KOP SURAT ALAMAT MENYAMBUNG 1 ALIRAN (CSS GLOBAL + DEDUP SEGMEN)
+   * ========================================================================== */
+
+  function injectKopSingleLineStyle() {
+    if (document.getElementById('pkmKopInlineStyle')) return;
+    const st = document.createElement('style');
+    st.id = 'pkmKopInlineStyle';
+    st.textContent = [
+      '/* Alamat Kop Surat Menyambung Terus (Preview & Cetak/PDF di Semua Generator) */',
+      '.sk-kop-text, .ka-kop-text { font-size: 8.5pt !important; }',
+      '.sk-kop-pusk, .ka-kop-pusk { margin-bottom: 2px !important; }',
+      '.sk-kop-addr, .ka-kop-addr { display: inline !important; margin-top: 0 !important; line-height: 1.24 !important; }',
+      '.sk-kop-addr + .sk-kop-addr::before, .ka-kop-addr + .ka-kop-addr::before { content: " "; }'
+    ].join('\n');
+    (document.head || document.documentElement).appendChild(st);
+  }
+
+  // Suntikkan segera agar aktif sebelum render pertama & juga saat unggah CSV lama
+  injectKopSingleLineStyle();
+
+  function buildCleanSingleLineKopAddress(kop) {
+    if (!kop) return '';
+    const rawAddrParts = [kop.alamat_kantor || '', kop.kecamatan_kab || '']
+      .join(',')
+      .split(',')
+      .map(function (p) { return p.trim(); })
+      .filter(Boolean);
+
+    const seen = new Set();
+    const dedupAddr = [];
+    rawAddrParts.forEach(function (part) {
+      const key = part.toLowerCase().replace(/\s+/g, ' ');
+      if (!seen.has(key)) {
+        seen.add(key);
+        dedupAddr.push(part);
+      }
+    });
+
+    let baseAddr = dedupAddr.join(', ');
+    const kodePos = String(kop.kode_pos || '').trim();
+    if (kodePos && baseAddr.indexOf(kodePos) === -1) {
+      baseAddr = baseAddr ? (baseAddr + ' ' + kodePos) : kodePos;
+    }
+
+    const telp = String(kop.telepon || '').trim();
+    const cleanWeb = String(kop.website_resmi || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '');
+    const email = String(kop.email_resmi || '').trim();
+
+    const parts = [];
+    if (baseAddr) parts.push(baseAddr);
+    if (telp) parts.push(/^telepon\b/i.test(telp) ? telp : ('Telepon ' + telp));
+    if (cleanWeb) parts.push(/^laman\b/i.test(cleanWeb) ? cleanWeb : ('Laman ' + cleanWeb));
+    if (email) parts.push(/^pos-?el\b/i.test(email) ? email : ('Pos-el ' + email));
+
+    return parts.join(', ');
+  }
+
+  function applyUnifiedSingleLineKopToForm(ctx) {
+    const a1 = document.getElementById('cfgAlamat1');
+    if (!a1 || !ctx) return false;
+    const a2 = document.getElementById('cfgAlamat2');
+    const a3 = document.getElementById('cfgAlamat3');
+
+    const targetAddr = (ctx.mode === 'TAMU_SANDBOX')
+      ? 'Jl. ..., Telepon (...), Laman ..., Pos-el ...'
+      : buildCleanSingleLineKopAddress(ctx.kop);
+
+    if (!targetAddr) return false;
+
+    let changed = false;
+    if (a1.value !== targetAddr) { a1.value = targetAddr; changed = true; }
+    if (a2 && a2.value !== '') { a2.value = ''; changed = true; }
+    if (a3 && a3.value !== '') { a3.value = ''; changed = true; }
+
+    if (changed && typeof global.updatePreview === 'function') {
+      global.updatePreview();
+    }
+    return changed;
+  }
+
+  /* ==========================================================================
    * 1. AUTO-FILL HEURISTIK AMAN UNTUK FIELD KOP & PIMPINAN
    * ========================================================================== */
 
@@ -96,11 +180,14 @@
     const isSurveyor = ctx.mode === 'SURVEYOR_PREVIEW';
     let filled = 0;
 
+    if (applyUnifiedSingleLineKopToForm(ctx)) filled++;
+
+    const singleLineAddr = buildCleanSingleLineKopAddress(kop);
     const rules = [
       { val: kop.nama_puskesmas, rx: /(nama.?puskesmas|instansi|unit.?kerja.?kop|faskes|fasyankes)/i },
       { val: kop.pemerintah_daerah, rx: /(pemerintah.?daerah|pemkab|pemda|kabupaten.?kop)/i },
       { val: kop.dinas_induk, rx: /(dinas.?kesehatan|dinas.?induk|opd.?induk)/i },
-      { val: kop.alamat_kantor, rx: /(alamat.?kantor|alamat.?puskesmas|alamat.?kop)/i },
+      { val: singleLineAddr, rx: /(alamat.?kantor|alamat.?puskesmas|alamat.?kop)/i },
       { val: kop.email_resmi, rx: /(email.?puskesmas|email.?resmi|email.?kop)/i },
       { val: kop.website_resmi, rx: /(website.?puskesmas|web.?resmi|situs.?kop)/i },
       { val: kop.kode_instansi_surat, rx: /(kode.?instansi|kode.?opd|kode.?unit.?surat)/i },
@@ -112,6 +199,7 @@
 
     document.querySelectorAll('input[type="text"], input[type="email"], input:not([type])').forEach(function (inp) {
       if (inp.closest('#pkmGaDrawer') || inp.closest('#pkmStPickerModal') || inp.readOnly || inp.disabled) return;
+      if (inp.id === 'cfgAlamat1' || inp.id === 'cfgAlamat2' || inp.id === 'cfgAlamat3') return;
       const key = [inp.id || '', inp.name || '', inp.placeholder || '', inp.getAttribute('aria-label') || ''].join(' ');
       if (!key.trim()) return;
       const curVal = String(inp.value || '').trim();
@@ -352,8 +440,7 @@
   }
 
   /* ==========================================================================
-   * TAB 2 (BARU v4.6.4): MATRIKS DOKUMEN AKREDITASI 2 ARAH (SLOT #13)
-   *   Klaster ILP <-> Bab/EP Akreditasi <-> SDCA (Ekst/SK/Ped/Pand/SOP) & PDCA
+   * TAB 2: MATRIKS DOKUMEN AKREDITASI 2 ARAH (SLOT #13)
    * ========================================================================== */
 
   const MATRIKS_SECTIONS = [
@@ -388,9 +475,18 @@
       body.innerHTML = [
         '<div class="pkmga-box" style="background:#fffbeb;border-color:#fcd34d;">',
         '  <strong>⚠️ Slot #13 Matriks Dokumen Akreditasi belum terunggah.</strong>',
-        '  <div style="margin-top:6px;font-size:12px;color:#475569;">Unggah file <code>13-matriks-terpadu-akreditasi-ilp-sdca-pdca.csv</code> melalui <strong>Panel Pengelola → ⚙️ Pengaturan → Pusat 13 File CSV SmartTools</strong>, lalu muat ulang halaman ini.</div>',
+        '  <div style="margin-top:6px;font-size:12px;color:#475569;">Unggah file <code>13-matriks-terpadu-akreditasi-ilp-sdca-pdca.csv</code> melalui <strong>Panel Pengelola → ⚙️ Pengaturan → Pusat 13 File CSV SmartTools</strong>, lalu klik Segarkan di bawah.</div>',
+        '  <button type="button" class="pkmga-btn pkmga-btn-primary" id="btnGaMxRefreshL2" style="margin-top:8px;">🔄 Segarkan Data L2</button>',
         '</div>'
       ].join('');
+      const bRef = body.querySelector('#btnGaMxRefreshL2');
+      if (bRef && B && typeof B.refreshSmartTools === 'function') {
+        bRef.addEventListener('click', async function () {
+          bRef.disabled = true; bRef.textContent = '⏳ Menyegarkan...';
+          await B.refreshSmartTools();
+          renderDrawerTab();
+        });
+      }
       return;
     }
 
@@ -398,7 +494,7 @@
     body.innerHTML = [
       '<div class="pkmga-box" style="background:#f0fdf4;border-color:#86efac;">',
       '  <div style="font-weight:800;color:#166534;margin-bottom:4px;">📋 Pemetaan 2 Arah Dokumen Wajib Akreditasi (ILP × SDCA-PDCA)</div>',
-      '  <div style="font-size:11.5px;color:#334155;margin-bottom:8px;">Pilih <strong>Klaster ILP</strong> untuk melihat semua dokumen wajib klaster Anda, ATAU pilih <strong>Bab Akreditasi</strong> untuk melihat dokumen apa yang harus dibuat tiap klaster (Eksternal → SK → Pedoman → Panduan → SOP → KAP/KAK → Laporan).</div>',
+      '  <div style="font-size:11.5px;color:#334155;margin-bottom:8px;">Pilih <strong>Klaster ILP</strong> untuk melihat semua dokumen wajib klaster Anda, ATAU pilih <strong>Bab Akreditasi</strong> untuk melihat dokumen apa yang harus dibuat tiap klaster.</div>',
       '  <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">',
       '    <select id="gaMxKl" class="pkmga-sel">',
       '      <option value="all"' + (mf.klaster === 'all' ? ' selected' : '') + '>Semua Klaster ILP (6 Kelompok)</option>',
@@ -497,7 +593,6 @@
           paintMatriks();
         });
       });
-
       resBox.querySelectorAll('button[data-mx-cpsec]').forEach(function (b) {
         b.addEventListener('click', function () {
           const parts = b.dataset.mxCpsec.split('::');
@@ -506,21 +601,18 @@
           if (row && sec) copyClip(row[sec.key] || '', sec.label);
         });
       });
-
       resBox.querySelectorAll('button[data-mx-cpall]').forEach(function (b) {
         b.addEventListener('click', function () {
           const row = allRows.find(function (x) { return String(x.Kode) === b.dataset.mxCpall; });
           if (row) copyClip(buildMatriksChecklistText(row), 'Checklist Matriks ' + row.Kode);
         });
       });
-
       resBox.querySelectorAll('button[data-mx-cpai]').forEach(function (b) {
         b.addEventListener('click', function () {
           const pack = B.buildCompactAiContext(null, { matriksKode: b.dataset.mxCpai, includeJdihLimit: 8 });
           copyClip(JSON.stringify(pack, null, 2), 'JSON Konteks Matriks ' + b.dataset.mxCpai);
         });
       });
-
       resBox.querySelectorAll('button[data-mx-use]').forEach(function (b) {
         b.addEventListener('click', function () {
           const row = allRows.find(function (x) { return String(x.Kode) === b.dataset.mxUse; });
@@ -552,10 +644,10 @@
       return;
     }
     const kop = ctx.kop || {}, peg = ctx.pegawai || [];
+    const singleLineKop = buildCleanSingleLineKopAddress(kop);
     const kopFields = [
       ['Pemerintah Daerah', kop.pemerintah_daerah], ['Dinas Induk', kop.dinas_induk],
-      ['Nama Puskesmas', kop.nama_puskesmas], ['Alamat Kantor', kop.alamat_kantor],
-      ['Email Resmi', kop.email_resmi], ['Website Resmi', kop.website_resmi],
+      ['Nama Puskesmas', kop.nama_puskesmas], ['Alamat Kop (1 Baris)', singleLineKop],
       ['Kode Instansi Surat', kop.kode_instansi_surat], ['Kepala Puskesmas', kop.kepala_nama],
       ['NIP Kepala', kop.kepala_nip || '(Disensor pada mode Surveyor)'], ['Kasubag TU', kop.kasubag_tu_nama]
     ];
@@ -728,6 +820,7 @@
    * ========================================================================== */
 
   async function bootAdapter() {
+    injectKopSingleLineStyle();
     const B = global.PKMGeneratorBridge;
     if (!B) return;
 
@@ -764,6 +857,10 @@
       ribActions.insertBefore(btn, ribActions.firstChild);
     }
 
+    // Pastikan alamat kop 1 baris menyambung menimpa pengisian 2/3 baris dari hook masing-masing generator
+    setTimeout(function () { applyUnifiedSingleLineKopToForm(boot.context); }, 150);
+    setTimeout(function () { applyUnifiedSingleLineKopToForm(boot.context); }, 650);
+
     if (AUTO_FILL) {
       setTimeout(function () { runSafeHeuristicKopFill(boot.context, false); }, 350);
     }
@@ -775,6 +872,8 @@
   global.PKMGeneratorAdapter = {
     openDrawer: openDrawer,
     closeDrawer: closeDrawer,
+    buildCleanSingleLineKopAddress: buildCleanSingleLineKopAddress,
+    applyUnifiedSingleLineKopToForm: applyUnifiedSingleLineKopToForm,
     getSelectedSmartTool: function () { return adapterState.selectedKatalog; },
     onSmartToolSelected: function (cb) { if (typeof cb === 'function') adapterState.listeners.push(cb); },
     onMatriksSelected: function (cb) { if (typeof cb === 'function') adapterState.matriksListeners.push(cb); },
