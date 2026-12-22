@@ -1945,7 +1945,7 @@ function renderDocLampiransBuilder(docKey) {
 var AI_STORAGE_URL_KEY = 'pusk_tqm_worker_url_v2';
 var AI_STORAGE_TOKEN_KEY = 'pusk_tqm_worker_token_v2';
 var DEFAULT_WORKER_URL = 'https://puskesmas-tqm-ai.sip-puskesmas-jambesari.workers.dev';
-var DEFAULT_WORKER_TOKEN = 'Jambesari2027!';
+var DEFAULT_WORKER_TOKEN = '';
 var MAX_AI_FILE_BYTES = 4 * 1024 * 1024; // 4 MB tegas
 var _aiToastTimer = null;
 
