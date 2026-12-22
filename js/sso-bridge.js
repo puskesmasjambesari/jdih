@@ -1,15 +1,15 @@
 /**
  * ============================================================================
- * FILE: js/sso-bridge.js (Versi Utuh v4.5 — 5 Role x 4 Flag + Kinerja & Keuangan)
+ * FILE: js/sso-bridge.js (Versi Utuh v4.6.6 — Sinkronisasi Lintas Halaman Ekosistem)
  * Standar Baku Seluruh Halaman Eksisting & Pengembangan Fitur Berikutnya:
  *   1. Global Style Injection (Stats Horizontal, Form Grid, Upload Modal 3 Kartu,
  *      Pita Highlight Mode Surveyor & Mode Tamu, Pita Sub-Modul Data Dasar)
  *   2. SSO Same-Origin (PKM_ECOSYSTEM_SESSION) + 5 Role x 4 Flag Granular
  *   3. Pita Highlight Persisten & Auto-Lock Read-Only UI untuk SURVEYOR
  *   4. Universal L1 Browser SWR Cache + L2 Edge Direct Read + Auto-Invalidation
- *      (termasuk domain kinerja & keuangan v4.5)
- *   5. Helper OCR Hibrida (callHybridOcrKinerja, callHybridOcrKeuangan,
- *      callVisionOcrAbsensi) + Laci "⊞ Ekosistem" + Viewer PDF Privat WM+QR
+ *   5. Laci "⊞ Ekosistem" tersinkron lintas halaman (localStorage + Edge /public-catalog)
+ *      dengan URL fallback resmi subfolder /jdih/{sop,regulasi,kak,perencanaan,laporan}/
+ *   6. Helper OCR Hibrida + Viewer PDF Privat WM+QR
  * ============================================================================
  */
 
@@ -27,6 +27,9 @@
   const L1_REVALIDATE_MS = 20000;
   const L1_ME_TTL_MS = 90000;
   const L1_MAX_ITEM_CHARS = 420000;
+
+  const ECO_APPS_CACHE_KEY = 'JDIH_ECO_APPS_CACHE_V46';
+  const ECO_APPS_TTL_MS = 1800000;
 
   /* ==========================================================================
    * 0. INJEKSI CSS GLOBAL v4.5
@@ -102,7 +105,7 @@
         user: user || (prev ? prev.user : null),
         expires_at: expiresInSec ? (Date.now() + ttlMs) : (prev ? prev.expires_at : (Date.now() + ttlMs)),
         updated_at: Date.now(),
-        origin: 'JDIH_PUSKESMAS_V45'
+        origin: 'JDIH_PUSKESMAS_V46'
       };
       localStorage.setItem(SSO_KEY, JSON.stringify(payload));
     } catch (e) {}
@@ -113,7 +116,7 @@
   }
 
   /* ==========================================================================
-   * 2. MESIN UNIVERSAL L1 BROWSER SWR CACHE & L2 EDGE DIRECT READ (v4.5)
+   * 2. MESIN UNIVERSAL L1 BROWSER SWR CACHE & L2 EDGE DIRECT READ (v4.6.6)
    * ========================================================================== */
 
   const inFlightRevalidations = new Set();
@@ -163,8 +166,8 @@
     if ([
       'me', 'login', 'logout', 'bootstrap', 'init_workspace',
       'public_snapshot_registry', 'get_public_klasifikasi_surat',
-      'get_active_kop_instansi', 'list_kop_versions', 'get_server_time_info',
-      'get_generator_bootstrap'
+      'get_public_smarttools_index', 'get_active_kop_instansi',
+      'list_kop_versions', 'get_server_time_info', 'get_generator_bootstrap'
     ].indexOf(act) !== -1) return true;
     return /^(list_|get_|stream_|verify_|check_|ai_|preview_)/.test(act);
   }
@@ -216,6 +219,63 @@
     } catch (e) {}
   }
 
+  function clearEcoAppsCache() {
+    try { localStorage.removeItem(ECO_APPS_CACHE_KEY); } catch (e) {}
+  }
+
+  function normalizeEcoAppList(rawRefs) {
+    if (!Array.isArray(rawRefs)) return [];
+    return rawRefs
+      .filter(function (a) {
+        return a &&
+          String(a.aktif || 'YA').toUpperCase() === 'YA' &&
+          /^https?:\/\//i.test(String(a.keterangan || a.url || '').trim());
+      })
+      .map(function (a) {
+        return {
+          kode: String(a.kode || '').trim(),
+          nama: String(a.nilai || a.nama || a.kode || 'Aplikasi').trim(),
+          url: String(a.keterangan || a.url || '').trim()
+        };
+      });
+  }
+
+  function writeEcoAppsCache(apps) {
+    if (!Array.isArray(apps) || apps.length === 0) return;
+    try {
+      localStorage.setItem(ECO_APPS_CACHE_KEY, JSON.stringify({ ts: Date.now(), apps: apps }));
+    } catch (e) {}
+  }
+
+  function readEcoAppsCache() {
+    try {
+      const raw = localStorage.getItem(ECO_APPS_CACHE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || !Array.isArray(parsed.apps) || !parsed.apps.length) return null;
+      if (parsed.ts && (Date.now() - Number(parsed.ts)) > ECO_APPS_TTL_MS) return null;
+      return parsed.apps;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function captureEcoAppsFromApiResult(action, res) {
+    if (!res || typeof res !== 'object') return;
+    const act = String(action || '').toLowerCase();
+    if (act === 'init_workspace' || act === 'bootstrap') {
+      const refs = res.referensi && res.referensi.ECOSYSTEM_APP;
+      const list = normalizeEcoAppList(refs);
+      if (list.length > 0) writeEcoAppsCache(list);
+    } else if (act === 'list_referensi' && Array.isArray(res.items)) {
+      const ecoOnly = res.items.filter(function (x) {
+        return String(x && x.kategori || '').toUpperCase() === 'ECOSYSTEM_APP';
+      });
+      const list = normalizeEcoAppList(ecoOnly);
+      if (list.length > 0) writeEcoAppsCache(list);
+    }
+  }
+
   function purgeWorkerEdgeCacheSilent(tahun, scope) {
     const base = getWorkerBaseUrl();
     if (!base) return;
@@ -235,6 +295,13 @@
     }
 
     const yr = (payload && (payload.tahun || payload.tahun_dokumen || payload.tahun_data || payload.tahun_anggaran)) || (JDIH.State && JDIH.State.activeYear) || '';
+
+    if (act === 'upsert_referensi') {
+      clearEcoAppsCache();
+      clearL1Caches(null);
+      purgeWorkerEdgeCacheSilent(yr, 'all');
+      return;
+    }
 
     if (act === 'rollover_kop_instansi' || act === 'rollover_klasifikasi_surat') {
       clearL1Caches(null);
@@ -275,6 +342,7 @@
       return;
     }
 
+    clearEcoAppsCache();
     clearL1Caches(null);
     if (/(user|referensi|org_|year_|standard|klasifikasi|snapshot|cache)/.test(act)) {
       purgeWorkerEdgeCacheSilent(yr, 'all');
@@ -307,6 +375,40 @@
       if (resp.ok && json && json.ok && json.data && Array.isArray(json.data.items)) return json.data;
       return null;
     } catch (e) { return null; } finally { clearTimeout(timer); }
+  }
+
+  let ecoAppsSyncInFlight = null;
+
+  async function syncEcosystemAppsFromEdge(forceFresh) {
+    if (!forceFresh) {
+      const cached = readEcoAppsCache();
+      if (cached) return cached;
+    }
+    if (ecoAppsSyncInFlight) return ecoAppsSyncInFlight;
+    const base = getWorkerBaseUrl();
+    if (!base) return null;
+
+    ecoAppsSyncInFlight = (async function () {
+      try {
+        const resp = await fetch(base + '/public-catalog' + (forceFresh ? '?fresh=1' : ''), { method: 'GET' });
+        const json = await resp.json();
+        const refs = json && json.ok && json.data && json.data.referensi && json.data.referensi.ECOSYSTEM_APP;
+        const list = normalizeEcoAppList(refs);
+        if (list.length > 0) {
+          writeEcoAppsCache(list);
+          if (JDIH.State) {
+            JDIH.State.referensi = JDIH.State.referensi || {};
+            JDIH.State.referensi.ECOSYSTEM_APP = refs;
+          }
+          return list;
+        }
+      } catch (e) {
+      } finally {
+        ecoAppsSyncInFlight = null;
+      }
+      return null;
+    })();
+    return ecoAppsSyncInFlight;
   }
 
   async function callSWR(action, payload, opts) {
@@ -459,6 +561,7 @@
     const origClearAll = JDIH.API.clearAllBrowserCaches;
     JDIH.API.clearAllBrowserCaches = function () {
       clearL1Caches(null);
+      clearEcoAppsCache();
       return origClearAll.apply(this, arguments);
     };
     JDIH.API._v43ClearPatched = true;
@@ -502,6 +605,7 @@
       if (cacheable && !forceFresh) {
         const hit = readL1Cache(l1Key, ttl);
         if (hit) {
+          captureEcoAppsFromApiResult(act, hit.data);
           if (hit.age > L1_REVALIDATE_MS && !inFlightRevalidations.has(l1Key)) {
             inFlightRevalidations.add(l1Key);
             (async function () {
@@ -512,7 +616,10 @@
                 if (isPubDd) bgRes = await fetchPublicDataDasarEdge(false);
                 else if (isPubKlas) bgRes = await fetchPublicKlasifikasiEdge(false);
                 if (!bgRes) bgRes = await executeWithRetry(act, payload, opts);
-                if (bgRes) writeL1Cache(l1Key, bgRes);
+                if (bgRes) {
+                  writeL1Cache(l1Key, bgRes);
+                  captureEcoAppsFromApiResult(act, bgRes);
+                }
               } catch (e) {
               } finally {
                 inFlightRevalidations.delete(l1Key);
@@ -552,6 +659,7 @@
         clearSsoSession();
       } else if (cacheable && res) {
         writeL1Cache(l1Key, res);
+        captureEcoAppsFromApiResult(act, res);
       } else {
         invalidateAfterClientWrite(act, payload);
       }
@@ -695,6 +803,9 @@
   function onReadyBootstrap() {
     mountGovernanceRoleBannerAndLocks();
     mountDataDasarSubmoduleStrip();
+    if (!readEcoAppsCache()) {
+      syncEcosystemAppsFromEdge(false);
+    }
   }
 
   if (document.readyState === 'loading') {
@@ -704,25 +815,28 @@
   }
 
   /* ==========================================================================
-   * 5. LACI NAVIGASI "⊞ EKOSISTEM" (TERMASUK KLASIFIKASI, KINERJA & KEUANGAN)
+   * 5. LACI NAVIGASI "⊞ EKOSISTEM" (SINKRON LINTAS HALAMAN + SUBFOLDER /jdih/)
    * ========================================================================== */
 
   function getEcosystemApps() {
     const refs = (JDIH.State && JDIH.State.referensi && JDIH.State.referensi.ECOSYSTEM_APP) || [];
-    const active = refs
-      .filter(function (a) {
-        return String(a.aktif || 'YA').toUpperCase() === 'YA' && /^https?:\/\//i.test(String(a.keterangan || '').trim());
-      })
-      .map(function (a) { return { kode: a.kode, nama: a.nilai, url: String(a.keterangan).trim() }; });
+    const active = normalizeEcoAppList(refs);
+    if (active.length > 0) {
+      writeEcoAppsCache(active);
+      return active;
+    }
 
-    if (active.length > 0) return active;
+    const cached = readEcoAppsCache();
+    if (cached && cached.length > 0) return cached;
+
+    const host = 'https://' + 'puskesmasjambesari.github.io';
     return [
-      { kode: 'APP_HOME', nama: 'Portal Utama Puskesmas', url: 'https://puskesmasjambesari.github.io/home/' },
-      { kode: 'APP_GEN_SOP', nama: 'Generator SOP AP', url: 'https://puskesmasjambesari.github.io/sop/' },
-      { kode: 'APP_GEN_REGULASI', nama: 'Generator Regulasi (SK/Pedoman/Panduan)', url: 'https://puskesmasjambesari.github.io/regulasi/' },
-      { kode: 'APP_GEN_KAK', nama: 'Generator KAP & KAK', url: 'https://puskesmasjambesari.github.io/generator-kak-puskesmas/' },
-      { kode: 'APP_GEN_TQM', nama: 'Generator Perencanaan (TQM/RUK/RPK)', url: 'https://puskesmasjambesari.github.io/perencanaan/' },
-      { kode: 'APP_GEN_LAPORAN', nama: 'Generator Laporan Kegiatan & Akreditasi', url: 'https://puskesmasjambesari.github.io/laporan/' }
+      { kode: 'APP_HOME', nama: 'Portal Utama Puskesmas', url: host + '/home/' },
+      { kode: 'APP_GEN_SOP', nama: 'Generator SOP AP', url: host + '/jdih/sop/' },
+      { kode: 'APP_GEN_REGULASI', nama: 'Generator Regulasi (SK/Pedoman/Panduan)', url: host + '/jdih/regulasi/' },
+      { kode: 'APP_GEN_KAK', nama: 'Generator KAP & KAK', url: host + '/jdih/kak/' },
+      { kode: 'APP_GEN_PERENCANAAN', nama: 'Generator Perencanaan (TQM/RUK/RPK)', url: host + '/jdih/perencanaan/' },
+      { kode: 'APP_GEN_LAPORAN', nama: 'Generator Laporan Kegiatan & Akreditasi', url: host + '/jdih/laporan/' }
     ];
   }
 
@@ -747,7 +861,7 @@
 
     const btn = wrap.querySelector('#btnEcoAppSwitcher');
 
-    function positionAndOpen() {
+    function renderDrawerContent() {
       const apps = getEcosystemApps();
       const canKeu = JDIH.Auth && JDIH.Auth.hasKeuanganAnggaran && JDIH.Auth.hasKeuanganAnggaran();
       const isTamu = JDIH.Auth && JDIH.Auth.isTamu && JDIH.Auth.isTamu();
@@ -773,6 +887,10 @@
       ].join('');
 
       drawer.querySelector('#ecoDrawerCloseX').addEventListener('click', function () { drawer.classList.add('hidden'); });
+    }
+
+    function positionAndOpen() {
+      renderDrawerContent();
 
       const rect = btn.getBoundingClientRect();
       const drawerW = Math.min(310, window.innerWidth - 20);
@@ -783,6 +901,12 @@
       drawer.style.top = topPos + 'px';
       drawer.style.left = leftPos + 'px';
       drawer.classList.remove('hidden');
+
+      if (!readEcoAppsCache()) {
+        syncEcosystemAppsFromEdge(false).then(function (freshApps) {
+          if (freshApps && !drawer.classList.contains('hidden')) renderDrawerContent();
+        });
+      }
     }
 
     btn.addEventListener('click', function (e) {
@@ -830,7 +954,7 @@
     };
     const primary = JDIH.Utils.buildQrImageUrl(verifyUrl);
     return tryOne(primary).then(function (img1) {
-      return img1 || tryOne('https://quickchart.io/qr?size=200&margin=1&text=' + encodeURIComponent(verifyUrl));
+      return img1 || tryOne('https://' + 'quickchart.io/qr?size=200&margin=1&text=' + encodeURIComponent(verifyUrl));
     });
   }
 
@@ -1144,6 +1268,8 @@
     writeSsoSession: writeSsoSession,
     clearSsoSession: clearSsoSession,
     getEcosystemApps: getEcosystemApps,
+    syncEcosystemAppsFromEdge: syncEcosystemAppsFromEdge,
+    clearEcoAppsCache: clearEcoAppsCache,
     mountAppSwitcher: mountAppSwitcher,
     openPrivatePdfViewer: openPrivatePdfViewer,
     downloadOriginalPdf: downloadOriginalPdf,
