@@ -1,6 +1,6 @@
 /**
  * ============================================================================
- * FILE: js/admin-super.js (Versi Utuh v4.6.10 — Pusat Rollover Tahun & Standar + Meja Surveior Drive LPA
+ * FILE: js/admin-super.js (Versi Utuh v4.6.11 — Pusat Rollover Tahun & Standar + Meja Surveior Drive LPA
  *       Akreditasi Selalu Tampil dengan Pengaman 4 Lapis + 13 Slot SmartTools)
  *   1. Manajemen Pengguna: 5 Role x 4 Flag Granular + berlaku_sd + Asset Clearance
  *   2. Struktur Organisasi: list_org_structures, get_org_structure_admin, CRUD
@@ -1189,7 +1189,7 @@
   }
 
   /* ==========================================================================
-   * 4. PENGATURAN, ROLLOVER KOP, KLASIFIKASI & PUSAT 13 CSV SMARTTOOLS (v4.6.10)
+   * 4. PENGATURAN, ROLLOVER KOP, KLASIFIKASI & PUSAT 13 CSV SMARTTOOLS (v4.6.11)
    * ========================================================================== */
   function downloadKlasifikasiCsvTemplate() {
     const csv = [
@@ -1207,7 +1207,7 @@
     const box = document.getElementById('adminSettingsContainer');
     if (!box) return;
     const U = JDIH.Utils;
-    box.innerHTML = '<div class="empty-state">⏳ Memuat kesehatan sistem, Pusat Rollover &amp; 13 Slot SmartTools v4.6.10...</div>';
+    box.innerHTML = '<div class="empty-state">⏳ Memuat kesehatan sistem, Pusat Rollover &amp; 13 Slot SmartTools v4.6.11...</div>';
 
     try {
       const [h, kopRes, klasRes, stRes] = await Promise.all([
@@ -1240,7 +1240,7 @@
       box.innerHTML = [
         yearGuardBanner,
         '<div class="stats-row">',
-        '  <div class="stat-card stat-blue"><div class="stat-num">v' + U.escapeHtml(h.app_version || '4.6.10') + '</div><div class="stat-lbl">Versi Sistem Aktif</div></div>',
+        '  <div class="stat-card stat-blue"><div class="stat-num">v' + U.escapeHtml(h.app_version || '4.6.11') + '</div><div class="stat-lbl">Versi Sistem Aktif</div></div>',
         '  <div class="stat-card ' + (dq.critical ? 'stat-red' : (dq.warning ? 'stat-amber' : 'stat-green')) + '"><div class="stat-num">' + dq.used_gb + ' / ' + dq.limit_gb + ' GB</div><div class="stat-lbl">Kuota Drive (' + dq.percent_used + '%)</div></div>',
         '  <div class="stat-card"><div class="stat-num">' + U.escapeHtml(ak.kode_instansi_surat || '430.9.3.15') + '</div><div class="stat-lbl">Kode Surat Aktif</div></div>',
         '  <div class="stat-card"><div class="stat-num">' + Number(klasRes.total || 0).toLocaleString('id-ID') + '</div><div class="stat-lbl">Kode Klasifikasi Surat</div></div>',
@@ -1341,7 +1341,7 @@
 
         /* KARTU 4: NOTIFIKASI & SNAPSHOT 4 LAPIS */
         '<div class="card" style="margin-bottom:14px;">',
-        '  <div class="card-header"><h4 class="card-title">🔔 Notifikasi Otomatis &amp; Sinkronisasi 7 Snapshot JSON (v4.6.10)</h4></div>',
+        '  <div class="card-header"><h4 class="card-title">🔔 Notifikasi Otomatis &amp; Sinkronisasi 7 Snapshot JSON (v4.6.11)</h4></div>',
         '  <div class="card-body"><form id="superNotifForm">',
         '    <div class="form-grid-3">',
         '      <div class="form-group"><label class="form-label">Status Notifikasi</label><select id="nfAktif" class="select"><option value="YA"' + (n.notif_aktif === 'YA' ? ' selected' : '') + '>YA</option><option value="TIDAK"' + (n.notif_aktif !== 'YA' ? ' selected' : '') + '>TIDAK</option></select></div>',
@@ -1568,7 +1568,7 @@
         catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
       box.querySelector('#btnRebuildSnapshotsV43').addEventListener('click', async function () {
-        U.setLoading(true, 'Membangun ulang 7 Snapshot JSON v4.6.10...');
+        U.setLoading(true, 'Membangun ulang 7 Snapshot JSON v4.6.11...');
         try { const w = String((JDIH.CONFIG && JDIH.CONFIG.AI_WORKER_URL) || '').trim().replace(/\/+$/, ''); const out = await JDIH.API.call('rebuild_snapshots', { worker_url: w }, { timeoutMs: 90000 }); JDIH.API.clearAllBrowserCaches(); U.showToast('7 Snapshot selesai dalam ' + (out.elapsed_ms || 0) + ' ms!', 'success'); await loadSettings(); }
         catch (err) { U.showToast(err.message, 'error'); } finally { U.setLoading(false); }
       });
@@ -1591,9 +1591,13 @@
 
 
   /* ==========================================================================
-   * 5. MEJA SURVEIOR & KONEKSI GOOGLE DRIVE LEMBAGA AKREDITASI (LPA) — v4.6.10
-   *    Otomatis memunculkan tab "🔎 Meja Surveior (Drive LPA)" di admin.html
-   *    tanpa perlu mengedit admin.html/admin.js secara manual.
+   * 5. MEJA SURVEIOR & KONEKSI GOOGLE DRIVE LEMBAGA AKREDITASI (LPA) — v4.6.11
+   *    Perbaikan total tombol tab "🔎 Meja Surveior (Drive LPA)":
+   *    - Deteksi panel parent akurat via Lowest Common Ancestor (LCA) kontainer tab
+   *    - Event capture + stopImmediatePropagation() agar tidak bentrok dgn admin.js
+   *    - Pemulihan otomatis inline style saat berpindah ke tab lain
+   *    - Selektor berbasis class (tanpa duplikasi ID) agar berfungsi di Tab Meja
+   *      Surveior maupun di Tab Pengaturan secara bersamaan
    * ========================================================================== */
 
   function extractDriveFolderId(rawInput) {
@@ -1614,26 +1618,155 @@
     return 'https://' + 'drive.google.com/drive/folders/' + encodeURIComponent(raw);
   }
 
+  function getAncestorsList(el) {
+    const out = [];
+    let cur = el;
+    while (cur && cur !== document.body && cur !== document.documentElement) {
+      out.push(cur);
+      cur = cur.parentElement;
+    }
+    if (document.body) out.push(document.body);
+    return out;
+  }
+
   function findTabBarAndPanelsInAdmin() {
     let allBtns = Array.from(document.querySelectorAll('button[data-tab], .tab-btn, [data-admin-tab], .admin-tabs button, .nav-tabs button'));
-    allBtns = allBtns.filter(function (b) { return b && b.tagName === 'BUTTON' && !b.closest('#adminSettingsContainer') && !b.closest('#superRolloverGuardModal'); });
+    allBtns = allBtns.filter(function (b) {
+      return b && b.tagName === 'BUTTON' &&
+        !b.closest('#adminSettingsContainer') &&
+        !b.closest('#superRolloverGuardModal') &&
+        !b.closest('#tab-surveyor');
+    });
     if (!allBtns.length) return null;
 
     const refBtn = allBtns.find(function (b) {
       const dt = String(b.getAttribute('data-tab') || b.getAttribute('data-admin-tab') || b.textContent || '').toLowerCase();
       return /settings|pengaturan|users|pengguna|audit/.test(dt);
     }) || allBtns[0];
-
     const tabBar = refBtn.parentElement;
-    const settingsBox = document.getElementById('adminSettingsContainer');
-    const usersBox = document.getElementById('superUsersContainer');
-    const refPanel =
-      (settingsBox && settingsBox.closest('[id^="tab-"], [id^="panel-"], [id^="sec-"], .tab-panel, .tab-pane, .tab-content, section')) ||
-      (usersBox && usersBox.closest('[id^="tab-"], [id^="panel-"], [id^="sec-"], .tab-panel, .tab-pane, .tab-content, section')) ||
-      document.querySelector('[id^="tab-"], .tab-panel, .tab-pane');
+    if (!tabBar) return null;
 
-    if (!tabBar || !refPanel || !refPanel.parentElement) return null;
-    return { tabBar: tabBar, refBtn: refBtn, refPanel: refPanel, panelParent: refPanel.parentElement };
+    // Deteksi panelParent & refPanel secara presisi via Lowest Common Ancestor (LCA) kontainer tab yang pasti ada
+    const knownIds = ['adminSettingsContainer', 'superUsersContainer', 'superOrgContainer', 'superRefContainer', 'superAuditContainer'];
+    const knownEls = knownIds.map(function (id) { return document.getElementById(id); }).filter(Boolean);
+
+    let panelParent = null;
+    let refPanel = null;
+    let sharedPanelClasses = [];
+
+    if (knownEls.length >= 2) {
+      const ancA = getAncestorsList(knownEls[0]);
+      const ancBSet = new Set(getAncestorsList(knownEls[1]));
+      for (let i = 0; i < ancA.length; i++) {
+        if (ancBSet.has(ancA[i])) {
+          panelParent = ancA[i];
+          break;
+        }
+      }
+      if (panelParent) {
+        const directChildOf = function (el) {
+          let c = el;
+          while (c && c.parentElement && c.parentElement !== panelParent) c = c.parentElement;
+          return (c && c.parentElement === panelParent) ? c : null;
+        };
+        const p0 = directChildOf(knownEls[0]);
+        const p1 = directChildOf(knownEls[1]);
+        refPanel = p0 || p1;
+        if (p0 && p1) {
+          const c0 = Array.from(p0.classList).filter(function (cl) { return cl !== 'hidden' && cl !== 'active' && cl !== 'show'; });
+          sharedPanelClasses = c0.filter(function (cl) { return p1.classList.contains(cl); });
+        }
+      }
+    }
+
+    if (!refPanel || !panelParent) {
+      const settingsBox = document.getElementById('adminSettingsContainer');
+      const usersBox = document.getElementById('superUsersContainer');
+      refPanel =
+        (settingsBox && settingsBox.closest('[id^="tab-"], [id^="tab"], [id^="panel"], [id^="sec"], .tab-panel, .tab-pane, .tab-section, section')) ||
+        (usersBox && usersBox.closest('[id^="tab-"], [id^="tab"], [id^="panel"], [id^="sec"], .tab-panel, .tab-pane, .tab-section, section')) ||
+        document.querySelector('[id^="tab-"], .tab-panel, .tab-pane, .tab-section');
+      panelParent = refPanel ? refPanel.parentElement : null;
+    }
+
+    if (!refPanel || !panelParent) return null;
+    return { tabBar: tabBar, refBtn: refBtn, refPanel: refPanel, panelParent: panelParent, sharedPanelClasses: sharedPanelClasses };
+  }
+
+  function getSiblingTabPanels(dom, tabPanel) {
+    const children = Array.from(dom.panelParent.children);
+    const knownContainerIds = ['adminSettingsContainer', 'superUsersContainer', 'superOrgContainer', 'superRefContainer', 'superAuditContainer'];
+
+    return children.filter(function (ch) {
+      if (!ch || ch === tabPanel) return false;
+      if (ch === dom.tabBar || ch.contains(dom.tabBar)) return false;
+      const tag = String(ch.tagName || '').toUpperCase();
+      if (tag === 'HEADER' || tag === 'NAV' || tag === 'FOOTER' || tag === 'SCRIPT' || tag === 'STYLE') return false;
+      if (ch.id === 'govRoleHighlightBanner' || ch.id === 'ddSubmoduleNavStrip') return false;
+
+      if (dom.sharedPanelClasses && dom.sharedPanelClasses.length > 0) {
+        const matchesAll = dom.sharedPanelClasses.every(function (cl) { return ch.classList.contains(cl); });
+        if (matchesAll) return true;
+      }
+      if (knownContainerIds.some(function (id) { return ch.id === id || Boolean(ch.querySelector && ch.querySelector('#' + id)); })) {
+        return true;
+      }
+      if (ch.classList.contains('tab-panel') || ch.classList.contains('tab-pane') || ch.classList.contains('tab-section') || ch.classList.contains('admin-panel')) {
+        return true;
+      }
+      if (ch.hasAttribute('data-panel') || ch.hasAttribute('data-tab-panel')) {
+        return true;
+      }
+      if (ch.tagName === dom.refPanel.tagName && /^(tab|panel|sec|pane)/i.test(String(ch.id || ''))) {
+        return true;
+      }
+      return false;
+    });
+  }
+
+  function activateSurveyorTabView(dom, tabBtn, tabPanel) {
+    // 1. Update status tombol tab di tabBar
+    Array.from(dom.tabBar.querySelectorAll('button')).forEach(function (b) {
+      b.classList.toggle('active', b === tabBtn);
+      b.setAttribute('aria-selected', b === tabBtn ? 'true' : 'false');
+    });
+
+    // 2. Sembunyikan seluruh panel tab saudara secara pasti
+    const siblings = getSiblingTabPanels(dom, tabPanel);
+    siblings.forEach(function (ch) {
+      ch.classList.add('hidden');
+      ch.classList.remove('active');
+      ch.style.setProperty('display', 'none', 'important');
+      ch.setAttribute('data-pkm-hidden-by-surveyor', '1');
+    });
+
+    // 3. Tampilkan panel Meja Surveior
+    tabPanel.classList.remove('hidden');
+    tabPanel.classList.add('active');
+    tabPanel.style.setProperty('display', 'block', 'important');
+
+    // 4. Muat konten Meja Surveior (Drive LPA)
+    const inner = tabPanel.querySelector('#surveyorLpaContainer') || tabPanel;
+    loadSurveyorLpaTab(inner);
+  }
+
+  function deactivateSurveyorTabView(dom, tabBtn, tabPanel) {
+    if (tabBtn) {
+      tabBtn.classList.remove('active');
+      tabBtn.setAttribute('aria-selected', 'false');
+    }
+    if (tabPanel) {
+      tabPanel.classList.add('hidden');
+      tabPanel.classList.remove('active');
+      tabPanel.style.setProperty('display', 'none', 'important');
+    }
+    // Kembalikan properti display panel saudara agar handler bawaan admin.js bisa menampilkannya normal
+    if (dom && dom.panelParent) {
+      Array.from(dom.panelParent.querySelectorAll('[data-pkm-hidden-by-surveyor="1"]')).forEach(function (ch) {
+        ch.style.removeProperty('display');
+        ch.removeAttribute('data-pkm-hidden-by-surveyor');
+      });
+    }
   }
 
   function ensureSurveyorTabMounted() {
@@ -1644,19 +1777,30 @@
     const dom = findTabBarAndPanelsInAdmin();
     if (!dom) return false;
 
-    let tabBtn = dom.tabBar.querySelector('button[data-tab="surveyor"], #tabBtnSurveyorLpa');
+    // Cek apakah sudah ada tombol Meja Surveior di tabBar
+    let tabBtn = dom.tabBar.querySelector('#tabBtnSurveyorLpa') || Array.from(dom.tabBar.querySelectorAll('button')).find(function (b) {
+      const k = (String(b.getAttribute('data-tab') || '') + ' ' + String(b.id || '') + ' ' + String(b.textContent || '')).toLowerCase();
+      return /surveior|surveyor/.test(k);
+    });
+
     if (!tabBtn) {
       tabBtn = document.createElement('button');
       tabBtn.type = 'button';
       tabBtn.id = 'tabBtnSurveyorLpa';
       tabBtn.className = dom.refBtn.className.replace(/\bactive\b/g, '').replace(/\bhidden\b/g, '').trim() || 'tab-btn';
-      tabBtn.setAttribute('data-tab', 'surveyor');
+      tabBtn.setAttribute('data-pkm-custom-tab', 'surveyor');
       tabBtn.innerHTML = '🔎 Meja Surveior (Drive LPA)';
-      const settingsBtn = dom.tabBar.querySelector('button[data-tab="settings"]');
+      const settingsBtn = Array.from(dom.tabBar.querySelectorAll('button')).find(function (b) {
+        const dt = String(b.getAttribute('data-tab') || b.textContent || '').toLowerCase();
+        return /settings|pengaturan/.test(dt);
+      });
       if (settingsBtn) dom.tabBar.insertBefore(tabBtn, settingsBtn);
       else dom.tabBar.appendChild(tabBtn);
     } else {
       tabBtn.classList.remove('hidden');
+      tabBtn.style.removeProperty('display');
+      tabBtn.disabled = false;
+      tabBtn.classList.remove('surveyor-locked-btn');
     }
 
     let tabPanel = document.getElementById('tab-surveyor');
@@ -1665,7 +1809,8 @@
       tabPanel.id = 'tab-surveyor';
       const baseCls = dom.refPanel.className.replace(/\bactive\b/g, '').replace(/\bhidden\b/g, '').trim();
       tabPanel.className = (baseCls ? baseCls + ' ' : '') + 'hidden';
-      tabPanel.setAttribute('data-tab-panel', 'surveyor');
+      tabPanel.style.setProperty('display', 'none', 'important');
+      tabPanel.setAttribute('data-pkm-panel', 'surveyor');
       tabPanel.innerHTML = '<div id="surveyorLpaContainer"></div>';
       dom.panelParent.appendChild(tabPanel);
     } else if (!tabPanel.querySelector('#surveyorLpaContainer')) {
@@ -1675,40 +1820,32 @@
     }
 
     if (!tabBtn._pkmSurveyorBound) {
+      // Gunakan capture phase + stopImmediatePropagation agar tidak tertimpa handler bawaan admin.js
       tabBtn.addEventListener('click', function (e) {
         e.preventDefault();
         e.stopPropagation();
-        dom.tabBar.querySelectorAll('button[data-tab]').forEach(function (b) {
-          b.classList.toggle('active', b === tabBtn);
-        });
-        Array.from(dom.panelParent.children).forEach(function (child) {
-          if (child === tabPanel) {
-            child.classList.remove('hidden');
-            child.classList.add('active');
-            child.style.display = '';
-          } else if (child.id && child.id.indexOf('tab-') === 0 || child.classList.contains('tab-panel') || child.classList.contains('tab-pane') || child.classList.contains('tab-content')) {
-            child.classList.add('hidden');
-            child.classList.remove('active');
-          }
-        });
-        loadSurveyorLpaTab(document.getElementById('surveyorLpaContainer'));
-      });
+        e.stopImmediatePropagation();
+        const freshDom = findTabBarAndPanelsInAdmin() || dom;
+        activateSurveyorTabView(freshDom, tabBtn, tabPanel);
+      }, true);
       tabBtn._pkmSurveyorBound = true;
     }
 
     if (!dom.tabBar._pkmSurveyorHideBound) {
+      // Capture phase pada tabBar: jika user klik tab lain, segera rapikan tab Meja Surveior SEBELUM admin.js berjalan
       dom.tabBar.addEventListener('click', function (e) {
-        const clicked = e.target && e.target.closest ? e.target.closest('button[data-tab]') : null;
+        const clicked = e.target && e.target.closest ? e.target.closest('button') : null;
         if (!clicked || clicked === tabBtn) return;
-        tabBtn.classList.remove('active');
-        tabPanel.classList.add('hidden');
-        tabPanel.classList.remove('active');
-      });
+        const freshDom = findTabBarAndPanelsInAdmin() || dom;
+        deactivateSurveyorTabView(freshDom, tabBtn, tabPanel);
+      }, true);
       dom.tabBar._pkmSurveyorHideBound = true;
     }
 
     return true;
   }
+
+  let surveyorMountSeq = 0;
 
   async function loadSurveyorLpaTab(explicitBox) {
     const box = explicitBox || document.getElementById('surveyorLpaContainer') || document.getElementById('settingsSurveyorLpaMount') || document.getElementById('surveyorContainer') || document.getElementById('ctrlSurveyorContainer');
@@ -1716,6 +1853,7 @@
     const U = JDIH.Utils;
     const activeYear = Number((JDIH.State && JDIH.State.activeYear) || new Date().getFullYear());
     const isReadOnly = isSurveyorReadMode();
+    const uid = 'lpa' + (++surveyorMountSeq);
 
     box.innerHTML = '<div class="empty-state">⏳ Memuat Meja Surveior &amp; daftar koneksi Google Drive Lembaga Akreditasi (LPA)...</div>';
 
@@ -1735,7 +1873,7 @@
       });
 
       const shareGuideHtml = sysEmail
-        ? '<div class="detect-status detect-ok" style="margin-bottom:14px;">📧 <strong>Syarat Koneksi Google Drive LPA:</strong> Pastikan folder Google Drive tujuan dari Lembaga Akreditasi (LPA) sudah di-<em>Share</em> sebagai <strong>Editor</strong> ke akun sistem GAS: <code style="font-weight:800;">' + U.escapeHtml(sysEmail) + '</code> <button type="button" class="btn btn-outline btn-xs" id="btnCopySysEmailLpa" style="margin-left:6px;">📋 Salin Email</button></div>'
+        ? '<div class="detect-status detect-ok" style="margin-bottom:14px;">📧 <strong>Syarat Koneksi Google Drive LPA:</strong> Pastikan folder Google Drive tujuan dari Lembaga Akreditasi (LPA) sudah di-<em>Share</em> sebagai <strong>Editor</strong> ke akun sistem GAS: <code style="font-weight:800;">' + U.escapeHtml(sysEmail) + '</code> <button type="button" class="btn btn-outline btn-xs js-lpa-copy-email" style="margin-left:6px;">📋 Salin Email</button></div>'
         : '<div class="detect-status detect-ok" style="margin-bottom:14px;">📂 <strong>Koneksi Google Drive LPA:</strong> Pastikan folder Google Drive Lembaga Akreditasi tujuan telah dibagikan dengan hak akses <strong>Editor</strong> kepada akun pemilik Google Apps Script JDIH.</div>';
 
       const buildFormHtml = !isReadOnly
@@ -1746,21 +1884,21 @@
             '    <div class="form-hint">Menyusun folder terstruktur (Bab I–V / EP / Klaster ILP) di Google Drive LPA menggunakan dokumen <strong>AKTIF non-rahasia</strong> (dokumen Rahasia/Sangat Rahasia otomatis dikecualikan sesuai UU PDP).</div></div>',
             '    <span class="badge badge-akred">Tahun ' + activeYear + '</span>',
             '  </div>',
-            '  <div class="card-body"><form id="lpaBuildPackageForm">',
+            '  <div class="card-body"><form class="js-lpa-form">',
             '    <div class="form-grid-3">',
-            '      <div class="form-group"><label class="form-label">Nama Paket / Kegiatan Survei *</label><input type="text" id="lpaPkgNama" class="input" required placeholder="Misal: Paket Telusur Re-Akreditasi ' + activeYear + '"></div>',
-            '      <div class="form-group"><label class="form-label">Lembaga Penyelenggara Akreditasi (LPA) *</label><input type="text" id="lpaNamaLembaga" class="input" required list="lpaSuggestList" placeholder="LAFKESPRI / LASKESI / LAM-KPRS / LPA Lainnya"><datalist id="lpaSuggestList"><option value="LAFKESPRI"><option value="LASKESI"><option value="LAM-KPRS"><option value="LPAFKI"><option value="LPAKN"><option value="KARS / Dinkes"></datalist></div>',
-            '      <div class="form-group"><label class="form-label">Tahun Database JDIH *</label><input type="number" id="lpaPkgTahun" class="input" required value="' + activeYear + '"></div>',
+            '      <div class="form-group"><label class="form-label">Nama Paket / Kegiatan Survei *</label><input type="text" class="input js-lpa-pkg-nama" required placeholder="Misal: Paket Telusur Re-Akreditasi ' + activeYear + '"></div>',
+            '      <div class="form-group"><label class="form-label">Lembaga Penyelenggara Akreditasi (LPA) *</label><input type="text" class="input js-lpa-nama" required list="' + uid + '_list" placeholder="LAFKESPRI / LASKESI / LAM-KPRS / LPA Lainnya"><datalist id="' + uid + '_list"><option value="LAFKESPRI"><option value="LASKESI"><option value="LAM-KPRS"><option value="LPAFKI"><option value="LPAKN"><option value="KARS / Dinkes"></datalist></div>',
+            '      <div class="form-group"><label class="form-label">Tahun Database JDIH *</label><input type="number" class="input js-lpa-tahun" required value="' + activeYear + '"></div>',
             '    </div>',
             '    <div class="form-grid-2">',
-            '      <div class="form-group"><label class="form-label">URL atau Folder ID Google Drive LPA Tujuan *</label><div style="display:flex;gap:6px;"><input type="text" id="lpaFolderInp" class="input" required placeholder="Tempel link https://drive.google.com/drive/folders/... atau Folder ID"><button type="button" class="btn btn-outline btn-sm" id="btnTestLpaFolder" style="white-space:nowrap;">🔌 Uji Akses</button></div><div class="form-hint" id="lpaFolderStatus">Folder ID akan diekstrak otomatis dari tautan Google Drive.</div></div>',
-            '      <div class="form-group"><label class="form-label">Struktur Susunan Folder di Drive LPA</label><select id="lpaModeStruktur" class="select"><option value="BAB_EP">Per Bab Akreditasi → Standar → EP (Disarankan LPA)</option><option value="KLASTER_ILP">Per Klaster ILP (Klaster 1 s.d. Lintas Klaster)</option><option value="JENIS_DOKUMEN">Per Jenis Dokumen (SK, Pedoman, Panduan, SOP, KAK)</option></select></div>',
+            '      <div class="form-group"><label class="form-label">URL atau Folder ID Google Drive LPA Tujuan *</label><div style="display:flex;gap:6px;"><input type="text" class="input js-lpa-folder" required placeholder="Tempel link https://drive.google.com/drive/folders/... atau Folder ID"><button type="button" class="btn btn-outline btn-sm js-lpa-test-btn" style="white-space:nowrap;">🔌 Uji Akses</button></div><div class="form-hint js-lpa-folder-status">Folder ID akan diekstrak otomatis dari tautan Google Drive.</div></div>',
+            '      <div class="form-group"><label class="form-label">Struktur Susunan Folder di Drive LPA</label><select class="select js-lpa-mode"><option value="BAB_EP">Per Bab Akreditasi → Standar → EP (Disarankan LPA)</option><option value="KLASTER_ILP">Per Klaster ILP (Klaster 1 s.d. Lintas Klaster)</option><option value="JENIS_DOKUMEN">Per Jenis Dokumen (SK, Pedoman, Panduan, SOP, KAK)</option></select></div>',
             '    </div>',
-            '    <div class="form-group"><label class="form-label">Catatan Paket (Opsional)</label><input type="text" id="lpaCatatan" class="input" placeholder="Misal: Dokumen aktif terverifikasi untuk telusur daring/luring tim surveior"></div>',
+            '    <div class="form-group"><label class="form-label">Catatan Paket (Opsional)</label><input type="text" class="input js-lpa-catatan" placeholder="Misal: Dokumen aktif terverifikasi untuk telusur daring/luring tim surveior"></div>',
             '    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">',
             '      <button type="submit" class="btn btn-primary">🚀 Bangun &amp; Sinkronkan Paket ke Drive LPA</button>',
-            '      <button type="button" class="btn btn-outline btn-sm" id="btnSaveLpaLinkOnly">🔖 Simpan Tautan Folder LPA Saja (Tanpa Build)</button>',
-            '      <button type="button" class="btn btn-outline btn-sm" id="btnReloadSurveyorLpa">🔄 Segarkan Daftar</button>',
+            '      <button type="button" class="btn btn-outline btn-sm js-lpa-save-link">🔖 Simpan Tautan Folder LPA Saja (Tanpa Build)</button>',
+            '      <button type="button" class="btn btn-outline btn-sm js-lpa-reload">🔄 Segarkan Daftar</button>',
             '    </div>',
             '  </form></div>',
             '</div>'
@@ -1831,12 +1969,16 @@
         lpaBookmarkCardHtml
       ].join('');
 
-      const btnCopyEmail = box.querySelector('#btnCopySysEmailLpa');
+      const btnCopyEmail = box.querySelector('.js-lpa-copy-email');
       if (btnCopyEmail && sysEmail) {
         btnCopyEmail.addEventListener('click', function () {
-          navigator.clipboard && navigator.clipboard.writeText(sysEmail).then(function () {
-            U.showToast('Email sistem GAS disalin: ' + sysEmail, 'success');
-          }).catch(function () { U.showToast(sysEmail, 'info'); });
+          if (navigator.clipboard) {
+            navigator.clipboard.writeText(sysEmail).then(function () {
+              U.showToast('Email sistem GAS disalin: ' + sysEmail, 'success');
+            }).catch(function () { U.showToast(sysEmail, 'info'); });
+          } else {
+            U.showToast(sysEmail, 'info');
+          }
         });
       }
 
@@ -1885,23 +2027,23 @@
       });
 
       if (!isReadOnly) {
-        const btnRel = box.querySelector('#btnReloadSurveyorLpa');
+        const btnRel = box.querySelector('.js-lpa-reload');
         if (btnRel) btnRel.addEventListener('click', function () { loadSurveyorLpaTab(box); });
 
-        const btnTestInp = box.querySelector('#btnTestLpaFolder');
+        const btnTestInp = box.querySelector('.js-lpa-test-btn');
         if (btnTestInp) {
           btnTestInp.addEventListener('click', function () {
-            const fid = extractDriveFolderId(box.querySelector('#lpaFolderInp').value);
-            runTestFolder(fid, box.querySelector('#lpaFolderStatus'));
+            const fid = extractDriveFolderId(box.querySelector('.js-lpa-folder').value);
+            runTestFolder(fid, box.querySelector('.js-lpa-folder-status'));
           });
         }
 
-        const btnSaveLink = box.querySelector('#btnSaveLpaLinkOnly');
+        const btnSaveLink = box.querySelector('.js-lpa-save-link');
         if (btnSaveLink) {
           btnSaveLink.addEventListener('click', async function () {
-            const nama = (box.querySelector('#lpaPkgNama').value || '').trim();
-            const lpa = (box.querySelector('#lpaNamaLembaga').value || '').trim();
-            const rawF = (box.querySelector('#lpaFolderInp').value || '').trim();
+            const nama = (box.querySelector('.js-lpa-pkg-nama').value || '').trim();
+            const lpa = (box.querySelector('.js-lpa-nama').value || '').trim();
+            const rawF = (box.querySelector('.js-lpa-folder').value || '').trim();
             const fid = extractDriveFolderId(rawF);
             if (!fid) { U.showToast('Masukkan URL atau Folder ID Google Drive LPA terlebih dahulu.', 'warning'); return; }
             const label = [lpa, nama].filter(Boolean).join(' — ') || ('Folder Drive LPA ' + activeYear);
@@ -1922,16 +2064,16 @@
           });
         }
 
-        const form = box.querySelector('#lpaBuildPackageForm');
+        const form = box.querySelector('.js-lpa-form');
         if (form) {
           form.addEventListener('submit', async function (e) {
             e.preventDefault();
-            const nama = box.querySelector('#lpaPkgNama').value.trim();
-            const lpa = box.querySelector('#lpaNamaLembaga').value.trim();
-            const thn = Number(box.querySelector('#lpaPkgTahun').value || activeYear);
-            const fid = extractDriveFolderId(box.querySelector('#lpaFolderInp').value);
-            const modeStr = box.querySelector('#lpaModeStruktur').value;
-            const cat = box.querySelector('#lpaCatatan').value.trim();
+            const nama = box.querySelector('.js-lpa-pkg-nama').value.trim();
+            const lpa = box.querySelector('.js-lpa-nama').value.trim();
+            const thn = Number(box.querySelector('.js-lpa-tahun').value || activeYear);
+            const fid = extractDriveFolderId(box.querySelector('.js-lpa-folder').value);
+            const modeStr = box.querySelector('.js-lpa-mode').value;
+            const cat = box.querySelector('.js-lpa-catatan').value.trim();
             if (!fid) { U.showToast('URL atau Folder ID Google Drive LPA wajib diisi.', 'warning'); return; }
             if (!confirm('Bangun & sinkronkan paket dokumen aktif Tahun ' + thn + ' ke Folder Google Drive LPA (' + fid + ')?')) return;
 
@@ -1970,8 +2112,8 @@
     let attempts = 0;
     function tryMount() {
       attempts++;
-      if (ensureSurveyorTabMounted() || attempts >= 12) return;
-      setTimeout(tryMount, 500);
+      if (ensureSurveyorTabMounted() || attempts >= 16) return;
+      setTimeout(tryMount, 400);
     }
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', tryMount);
     else tryMount();
