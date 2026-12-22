@@ -1,0 +1,729 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Laporan Kegiatan Akreditasi Puskesmas Builder Pro v3.0 by Anwar Hidayat</title>
+    <link rel="icon" type="image/x-icon" href="generator.ico">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="style.css?v=3.0">
+    <style id="dynamicPagePrintStyle">
+        @page { size: 210mm 297mm; margin: 0; }
+        @page portrait-page { size: 210mm 297mm; margin: 0; }
+        @page landscape-page { size: 297mm 210mm; margin: 0; }
+    </style>
+    <!-- PENYESUAIAN NON-DESTRUKTIF UNTUK PITA SSO EKOSISTEM -->
+    <style id="lapEcoRibbonAdjustStyle">
+        #pkmGenEcoRibbon { flex-shrink: 0; }
+        .floating-expand-btn { top: 112px; }
+    </style>
+    <!-- FAIL-CLOSED AUTH LOCK: Kunci seluruh halaman sebelum sesi SSO terverifikasi -->
+    <style id="pkmFailClosedStyle">
+        body > :not(#pkmAuthCheckCurtain):not(#pkmGenLoginGate) { display: none !important; }
+    </style>
+</head>
+<body>
+    <!-- Tirai Verifikasi SSO Instan (otomatis hilang setelah login sah) -->
+    <div id="pkmAuthCheckCurtain" class="no-print" style="position:fixed;inset:0;z-index:99995;background:linear-gradient(135deg,#0a2430 0%,#0f4c5c 100%);display:flex;align-items:center;justify-content:center;padding:18px;font-family:Inter,-apple-system,Segoe UI,sans-serif;">
+        <div style="background:#ffffff;max-width:420px;width:100%;border-radius:16px;padding:26px 22px;text-align:center;box-shadow:0 24px 48px rgba(0,0,0,0.32);">
+            <div style="font-size:36px;margin-bottom:8px;">🔐</div>
+            <h3 style="margin:0 0 6px 0;color:#0f4c5c;font-size:17px;">Memverifikasi Sesi Login SSO...</h3>
+            <p id="pkmAuthCheckMsg" style="margin:0;color:#64748b;font-size:13px;line-height:1.5;">Generator Laporan Kegiatan (29 Smart Tools) memerlukan autentikasi Portal SSO UPTD Puskesmas Jambesari.</p>
+            <div id="pkmAuthFallbackBtns" style="display:none;margin-top:14px;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <a href="/jdih/portal.html" style="display:inline-flex;align-items:center;gap:6px;padding:9px 16px;background:#0f4c5c;color:#ffffff;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;">🔑 Masuk via Portal SSO</a>
+                <a href="/jdih/index.html" style="display:inline-flex;align-items:center;gap:6px;padding:9px 14px;background:#f1f5f9;color:#1e293b;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;border:1px solid #cbd5e1;">📚 Katalog JDIH</a>
+            </div>
+        </div>
+    </div>
+    <script>
+        setTimeout(function () {
+            if (!window.__PKM_AUTH_RESOLVED) {
+                var msg = document.getElementById('pkmAuthCheckMsg');
+                var btns = document.getElementById('pkmAuthFallbackBtns');
+                if (msg) msg.textContent = 'Sesi login belum terdeteksi atau skrip SSO tertunda. Silakan masuk melalui Portal SSO.';
+                if (btns) btns.style.display = 'flex';
+            }
+        }, 5000);
+    </script>
+
+    <header class="navbar no-print">
+        <div class="brand-group">
+            <!-- TOMBOL COLLAPSE / EXPAND SIDEBAR -->
+            <button type="button" class="btn-sidebar-toggle" id="btnToggleSidebar" onclick="toggleSidebarCollapse()" title="Sembunyikan / Tampilkan Panel Editor (Perluas Preview 100%)" aria-label="Sembunyikan atau tampilkan panel editor">
+                <i class="fa-solid fa-table-columns"></i>
+            </button>
+            <div class="brand">
+                <i class="fa-solid fa-file-contract"></i>
+                <div>
+                    <span class="brand-title">Laporan Kegiatan Builder Pro v3.0 by Anwar Hidayat</span>
+                    <span class="brand-sub">Ringkas &amp; Cerdas: Cover &rarr; Tabel Utama (29 Smart Tools) &rarr; RTL/TL &rarr; Monitoring TL (13 CSV JDIH &times; CKG)</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="navbar-controls">
+            <!-- SWITCHER CEPAT JENIS PERIODE LAPORAN -->
+            <div class="paper-switcher doc-switcher" role="group" aria-label="Pilih Periode Laporan">
+                <span class="switcher-label"><i class="fa-solid fa-calendar-range"></i> Periode:</span>
+                <button type="button" class="doc-btn active" data-period="bulanan" onclick="setPeriodType('bulanan')">Bulanan</button>
+                <button type="button" class="doc-btn" data-period="triwulanan" onclick="setPeriodType('triwulanan')">Triwulanan</button>
+                <button type="button" class="doc-btn" data-period="semesteran" onclick="setPeriodType('semesteran')">Semesteran</button>
+                <button type="button" class="doc-btn" data-period="tahunan" onclick="setPeriodType('tahunan')">Tahunan</button>
+                <button type="button" class="doc-btn" data-period="insidentil" onclick="setPeriodType('insidentil')">Insidentil</button>
+            </div>
+
+            <!-- SWITCHER UKURAN KERTAS -->
+            <div class="paper-switcher" role="group" aria-label="Pilih Ukuran Kertas">
+                <span class="switcher-label"><i class="fa-solid fa-file-lines"></i> Kertas:</span>
+                <button type="button" class="paper-btn active" data-size="a4" onclick="setPaperSize('a4')">A4</button>
+                <button type="button" class="paper-btn" data-size="f4" onclick="setPaperSize('f4')">F4</button>
+            </div>
+
+            <!-- SWITCHER FONT & UKURAN -->
+            <div class="paper-switcher" role="group" aria-label="Pilih Jenis dan Ukuran Huruf">
+                <span class="switcher-label"><i class="fa-solid fa-font"></i></span>
+                <select id="selFontFamily" class="nav-font-select" onchange="setFontFamily(this.value)" title="Jenis Huruf Dokumen">
+                    <option value="arial">Arial</option>
+                    <option value="calibri">Calibri</option>
+                    <option value="times">Times New Roman</option>
+                </select>
+                <button type="button" class="font-btn" data-font="10" onclick="setFontSize(10)">10</button>
+                <button type="button" class="font-btn active" data-font="11" onclick="setFontSize(11)">11</button>
+                <button type="button" class="font-btn" data-font="12" onclick="setFontSize(12)">12</button>
+            </div>
+
+            <!-- SWITCHER SPASI BARIS -->
+            <div class="paper-switcher" role="group" aria-label="Pilih Spasi Baris">
+                <span class="switcher-label"><i class="fa-solid fa-arrows-up-down"></i> Spasi:</span>
+                <button type="button" class="font-btn spacing-btn" data-spacing="1" onclick="setLineSpacing('1')">1</button>
+                <button type="button" class="font-btn spacing-btn active" data-spacing="1.15" onclick="setLineSpacing('1.15')">1,15</button>
+                <button type="button" class="font-btn spacing-btn" data-spacing="1.5" onclick="setLineSpacing('1.5')">1,5</button>
+            </div>
+
+            <!-- SWITCHER ZOOM PREVIEW -->
+            <div class="paper-switcher zoom-switcher" role="group" aria-label="Pilih Zoom Preview">
+                <span class="switcher-label"><i class="fa-solid fa-magnifying-glass"></i> Zoom:</span>
+                <button type="button" class="font-btn zoom-btn" data-zoom="fit" onclick="setPreviewZoom('fit')">Fit Lebar</button>
+                <button type="button" class="font-btn zoom-btn" data-zoom="75" onclick="setPreviewZoom('75')">75%</button>
+                <button type="button" class="font-btn zoom-btn" data-zoom="85" onclick="setPreviewZoom('85')">85%</button>
+                <button type="button" class="font-btn zoom-btn active" data-zoom="100" onclick="setPreviewZoom('100')">100%</button>
+            </div>
+
+            <span class="badge" id="pageSummaryBadge">
+                <i class="fa-solid fa-layer-group"></i> 1 Hal.
+            </span>
+
+            <div class="nav-file-actions">
+                <button type="button" class="btn btn-outline btn-nav-action" onclick="saveToCSV()" title="Simpan draf laporan aktif ke berkas CSV">
+                    <i class="fa-solid fa-floppy-disk"></i> Simpan CSV
+                </button>
+                <button type="button" class="btn btn-outline btn-nav-action" onclick="document.getElementById('inpUploadCSV').click()" title="Muat ulang laporan dari CSV atau impor dari CSV KAP/KAK">
+                    <i class="fa-solid fa-upload"></i> Upload CSV
+                </button>
+                <input type="file" id="inpUploadCSV" accept=".csv,text/csv" style="display:none;" onchange="uploadFromCSV(event)">
+
+                <button type="button" class="btn btn-ai btn-nav-ai" onclick="openAiModal()" title="Bantu analisis tabel utama, susun RTL/TL &amp; Monitoring TL otomatis dengan AI">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i> AI Assistant
+                </button>
+
+                <button type="button" class="btn btn-success btn-nav-print" onclick="printDocument()">
+                    <i class="fa-solid fa-print"></i> Cetak / PDF
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- WORKSPACE UTAMA DENGAN COLLAPSIBLE SIDEBAR & RESIZABLE SPLITTER -->
+    <main class="main-container" id="mainWorkspace">
+        <button type="button" class="floating-expand-btn no-print" id="btnExpandSidebarFloat" onclick="toggleSidebarCollapse()" title="Tampilkan Kembali Panel Editor">
+            <i class="fa-solid fa-angles-right"></i> <span>Editor</span>
+        </button>
+
+        <aside class="sidebar no-print" id="editorSidebar">
+
+            <!-- ============================================================ -->
+            <!-- LANGKAH 1: PILIH STANDAR / JENIS LAPORAN (13 CSV JDIH L2)   -->
+            <!-- ============================================================ -->
+            <div class="card card-guidance" data-focus-group="panduan">
+                <div class="card-header card-header-teal">
+                    <div class="header-title-left">
+                        <span class="step-num">1</span>
+                        <span>Pilih Standar / Laporan (13 CSV JDIH: ILP &harr; EP)</span>
+                    </div>
+                    <span class="catalog-pill" id="catalogStatusPill">
+                        <i class="fa-solid fa-spinner fa-spin"></i> Sinkron JDIH...
+                    </span>
+                </div>
+                <div class="card-body">
+                    <div class="nav-direction-tabs cols-3" role="tablist">
+                        <button type="button" class="dir-tab active" id="tabDirByKlaster" onclick="setGuidanceDirection('by_klaster')">
+                            <i class="fa-solid fa-sitemap"></i>
+                            <span><strong>Klaster ILP</strong><small>Bidang &rarr; EP</small></span>
+                        </button>
+                        <button type="button" class="dir-tab" id="tabDirByEP" onclick="setGuidanceDirection('by_ep')">
+                            <i class="fa-solid fa-book-bookmark"></i>
+                            <span><strong>Bab &amp; EP</strong><small>EP &rarr; Laporan</small></span>
+                        </button>
+                        <button type="button" class="dir-tab" id="tabDirByMap" onclick="setGuidanceDirection('by_map')">
+                            <i class="fa-solid fa-calculator"></i>
+                            <span><strong>Smart Tool</strong><small>Cari Instrumen</small></span>
+                        </button>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom:6px;">
+                        <div class="search-input-wrap">
+                            <i class="fa-solid fa-magnifying-glass"></i>
+                            <input type="text" id="catalogSearchInput" placeholder="Cari EP (2.5, 5.1, 1.4.4), Tool (HVA, HRA, ICRA, SKM, JDIH) atau topik (CKG, TB, Lab)..." oninput="onCatalogFilterChange()">
+                            <button type="button" class="search-clear-btn" id="btnClearCatalogSearch" style="display:none;" onclick="clearCatalogSearch()">
+                                <i class="fa-solid fa-xmark"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="form-group" id="filterByKlasterWrap" style="margin-bottom:6px;">
+                        <select id="lapBidangFilter" onchange="onCatalogFilterChange()">
+                            <option value="all">Semua Klaster ILP (63 Katalog)</option>
+                            <option value="klaster1">Klaster 1 — Manajemen &amp; Tim Mutu (29 Katalog)</option>
+                            <option value="klaster2">Klaster 2 — Ibu, Anak &amp; Remaja (12 Katalog)</option>
+                            <option value="klaster3">Klaster 3 — Usia Dewasa, Lansia &amp; CKG Pengganti PIS-PK (5 Katalog)</option>
+                            <option value="klaster4">Klaster 4 — P2M, Kesling, TB &amp; PPI (6 Katalog)</option>
+                            <option value="lintas">Lintas Klaster — UKP, IGD, Ranap, RME, Lab, Farmasi &amp; KP (11 Katalog)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" id="filterByBabWrap" style="display:none; margin-bottom:6px;">
+                        <select id="lapBabFilter" onchange="onCatalogFilterChange()">
+                            <option value="all">Semua Bab (Bab I s.d. Bab V — 63 Katalog)</option>
+                            <option value="Bab I">Bab I — Kepemimpinan &amp; Manajemen Puskesmas (24 Katalog)</option>
+                            <option value="Bab II">Bab II — Penyelenggaraan UKM &amp; CKG Pengganti PIS-PK (17 Katalog)</option>
+                            <option value="Bab III">Bab III — UKP, Laboratorium &amp; Kefarmasian (9 Katalog)</option>
+                            <option value="Bab IV">Bab IV — Program Prioritas Nasional / PPN (6 Katalog)</option>
+                            <option value="Bab V">Bab V — Peningkatan Mutu Puskesmas / PMP (7 Katalog)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" id="filterByMapWrap" style="display:none; margin-bottom:6px;">
+                        <select id="lapToolFilter" onchange="onCatalogFilterChange()">
+                            <option value="all">Semua Kelompok Smart Tool (29 Instrumen)</option>
+                            <option value="mutu_risk">Mutu, Risiko &amp; KP (INM/IMPP/IMPEL, FMEA, 6 SKP, IKP, Budaya KP, ICRA)</option>
+                            <option value="mfk_k3">MFK &amp; K3 (HVA, HRA, B3/IPAL, ASPAK/Utilitas, Inspeksi)</option>
+                            <option value="sdm_doc">SDM, Dokumen &amp; SKM (File Kepegawaian 10 Item, ABK, JDIH, SKM, Kode Etik)</option>
+                            <option value="ilp_ckg_ppn">ILP, CKG &amp; PPN (CKG 5 Siklus Hidup, SMD/Supervisi, UKM, 5 PPN)</option>
+                            <option value="ukp_lab_farm">UKP, RME, Lab &amp; Farmasi (Audit Klinis, RME/KLPCM, PMI/PME, POR)</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom:7px;">
+                        <div class="section-head-inline" style="margin-bottom:3px;">
+                            <label style="margin-bottom:0;">Daftar Laporan / EP (<span id="catalogMatchCount">0</span>)</label>
+                            <div style="display:flex;gap:4px;">
+                                <button type="button" class="btn btn-xs btn-outline" id="btnLapRefreshJdihCsv" style="width:auto;" onclick="refreshLaporanCsvFromJdih()" title="Segarkan 13 CSV terbaru dari pusat JDIH">
+                                    <i class="fa-solid fa-arrows-rotate"></i> Segarkan JDIH
+                                </button>
+                                <button type="button" class="btn btn-xs btn-ghost" style="width:auto;" onclick="document.getElementById('inpCustomCatalogCSV').click()" title="Muat file CSV rujukan kustom dari komputer">
+                                    <i class="fa-solid fa-file-csv"></i> CSV Lokal
+                                </button>
+                            </div>
+                            <input type="file" id="inpCustomCatalogCSV" accept=".csv,text/csv" multiple style="display:none;" onchange="loadCustomCatalogCSVFiles(event)">
+                        </div>
+                        <select id="lapTopikPanduan" onchange="renderGuidanceDetails()"></select>
+                    </div>
+
+                    <details class="compact-details" open>
+                        <summary><i class="fa-solid fa-circle-info"></i> Lihat Rujukan EP, Regulasi, Bukti D &amp; Jebakan Surveior</summary>
+                        <div class="guidance-blueprint" id="lapGuidanceBox"></div>
+                    </details>
+
+                    <div class="guidance-action-grid">
+                        <button type="button" class="btn btn-teal btn-sm" onclick="applySelectedGuidanceToReport()">
+                            <i class="fa-solid fa-check-double"></i> Terapkan ke Laporan
+                        </button>
+                        <button type="button" class="btn btn-ai btn-sm" onclick="openAiModalWithSelectedCatalog()">
+                            <i class="fa-solid fa-wand-magic-sparkles"></i> Isi Otomatis dgn AI
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- LANGKAH 2: IDENTITAS, PERIODE & TANGGAL LAPORAN (COVER/KOP)  -->
+            <!-- ============================================================ -->
+            <div class="card" data-focus-group="identitas">
+                <div class="card-header">
+                    <div class="header-title-left">
+                        <span class="step-num step-blue">2</span>
+                        <span>Cover, Periode &amp; Tanggal Laporan</span>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="period-highlight-box">
+                        <div class="form-row" style="margin-bottom:6px;">
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label><i class="fa-solid fa-calendar-check"></i> Jenis Periode Laporan</label>
+                                <select id="lapJenisPeriode" data-focus-target="kop-cover" onchange="setPeriodType(this.value)">
+                                    <option value="bulanan">Laporan Bulanan</option>
+                                    <option value="triwulanan">Laporan Triwulanan</option>
+                                    <option value="semesteran">Laporan Semesteran</option>
+                                    <option value="tahunan">Laporan Tahunan</option>
+                                    <option value="insidentil">Laporan Insidentil / Kegiatan</option>
+                                </select>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label><i class="fa-solid fa-calendar-day"></i> Tanggal Laporan Dibuat</label>
+                                <input type="date" id="lapTanggal" data-focus-target="ttd-akhir" oninput="updateActiveField('tanggal', this.value, 'ttd-akhir')">
+                            </div>
+                        </div>
+
+                        <div class="form-row" style="margin-bottom:6px;" id="periodHelperRow">
+                            <div class="form-group" style="margin-bottom:0;" id="periodSubSelectWrap">
+                                <label id="lblPeriodSub">Pilih Bulan</label>
+                                <select id="lapPeriodSub" data-focus-target="kop-cover" onchange="syncPeriodLabelFromParts()"></select>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;">
+                                <label>Tahun Laporan</label>
+                                <input type="text" id="lapTahunLaporan" data-focus-target="kop-cover" oninput="syncPeriodLabelFromParts()">
+                            </div>
+                        </div>
+
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label>Teks Periode di Cover &amp; Header (Bebas Ubah Manual)</label>
+                            <input type="text" id="lapPeriodeLabel" data-focus-target="kop-cover" oninput="onManualPeriodLabelInput(this.value)" placeholder="Contoh: Bulan Juni 2026 / Triwulan II Tahun 2026 / 12 Juni 2026">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label>Judul Laporan</label>
+                        <textarea id="lapJudul" rows="2" data-focus-target="kop-cover" oninput="updateActiveField('judul', this.value, 'kop-cover')"></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Sub-Judul / Klaster ILP / Program</label>
+                        <input type="text" id="lapSubjudul" data-focus-target="kop-cover" oninput="updateActiveField('subjudul', this.value, 'kop-cover')">
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group" id="lapNomorGroup">
+                            <label>Nomor Laporan (Opsional)</label>
+                            <div class="lap-nomor-wrap" style="display:flex;gap:4px;align-items:center;">
+                                <input type="text" id="lapNomorLengkap" data-focus-target="kop-cover" oninput="updateActiveField('nomorLengkap', this.value, 'kop-cover')">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label>Rujukan Standar / EP Akreditasi</label>
+                            <input type="text" id="lapKodeEP" data-focus-target="kop-cover" oninput="updateActiveField('kodeEP', this.value, 'kop-cover')">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Unit / Tim Penyusun</label>
+                            <input type="text" id="lapPenyusun" list="lapKlasterSuggest" data-focus-target="kop-cover" oninput="updateActiveField('penyusun', this.value, 'kop-cover')">
+                            <datalist id="lapKlasterSuggest"></datalist>
+                        </div>
+                        <div class="form-group">
+                            <label>Lokasi Pelaksanaan</label>
+                            <input type="text" id="lapLokasi" data-focus-target="kop-naskah" oninput="updateActiveField('lokasi', this.value, 'kop-naskah')">
+                        </div>
+                    </div>
+
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label>Jabatan Penanggung Jawab (TTD)</label>
+                            <input type="text" id="lapJabatanPenyusun" data-focus-target="ttd-akhir" oninput="updateActiveField('jabatanPenyusun', this.value, 'ttd-akhir')">
+                        </div>
+                        <div class="form-group">
+                            <label>Nama Penanggung Jawab (TTD)</label>
+                            <input type="text" id="lapNamaPenyusun" list="lapPegawaiSuggest" data-focus-target="ttd-akhir" oninput="updateActiveField('namaPenyusun', this.value, 'ttd-akhir')">
+                            <datalist id="lapPegawaiSuggest"></datalist>
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label>NIP Penanggung Jawab (TTD)</label>
+                        <input type="text" id="lapNipPenyusun" data-focus-target="ttd-akhir" oninput="updateActiveField('nipPenyusun', this.value, 'ttd-akhir')">
+                    </div>
+
+                    <div class="checkbox-stack" style="margin-bottom:8px;">
+                        <label class="check-option">
+                            <input type="checkbox" id="lapShowCover" checked onchange="toggleLapFlag('showCover', this.checked, 'cover-page')">
+                            <span>Tampilkan Halaman Cover Resmi</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="lapShowKop" checked onchange="toggleLapFlag('showKop', this.checked, 'kop-naskah')">
+                            <span>Tampilkan Kop Surat Resmi di Atas Tabel Utama</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="lapSectionNewPage" checked onchange="toggleLapFlag('sectionNewPage', this.checked, 'modul-utama')">
+                            <span>Pisahkan Halaman Antar Bagian Utama (Tabel Utama / RTL / Monitoring / Foto)</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="lapShowTtd" checked onchange="toggleLapFlag('showTtd', this.checked, 'ttd-akhir')">
+                            <span>Tampilkan Tanda Tangan Sejajar (Kepala Puskesmas &amp; PJ) di Akhir Laporan</span>
+                        </label>
+                        <label class="check-option">
+                            <input type="checkbox" id="lapShowFooter" checked onchange="toggleLapFlag('showFooter', this.checked, 'modul-utama')">
+                            <span>Tampilkan Judul, Periode &amp; Nomor Halaman di Footer</span>
+                        </label>
+                    </div>
+
+                    <details class="compact-details">
+                        <summary><i class="fa-solid fa-building-columns"></i> Ubah Identitas Instansi, Logo &amp; Kop Surat (Sinkron SSO)</summary>
+                        <div class="details-inner">
+                            <div class="form-group">
+                                <label>Logo Daerah (Opsional Unggah Kustom)</label>
+                                <input type="file" id="inpLogoFile" accept="image/*" data-focus-target="kop-cover" onchange="handleLogoUpload(event)">
+                            </div>
+                            <div class="form-group"><label>Pemerintah Daerah</label><input type="text" id="cfgPemda" value="PEMERINTAH KABUPATEN BONDOWOSO" data-focus-target="kop-cover" oninput="onIdentityChange('kop-cover')"></div>
+                            <div class="form-group"><label>Dinas Kesehatan</label><input type="text" id="cfgDinas" value="DINAS KESEHATAN" data-focus-target="kop-cover" oninput="onIdentityChange('kop-cover')"></div>
+                            <div class="form-group"><label>Nama Puskesmas</label><input type="text" id="cfgPuskesmas" value="UPTD PUSKESMAS JAMBESARI" data-focus-target="kop-cover" oninput="onIdentityChange('kop-cover')"></div>
+                            <div class="form-group"><label>Alamat Kop Surat (Baris 1)</label><input type="text" id="cfgAlamat1" value="Jl. KH. Abdurrahman Wahid, Jambesari Darussholah, Bondowoso, Jawa Timur 68263" data-focus-target="kop-naskah" oninput="onIdentityChange('kop-naskah')"></div>
+                            <div class="form-group"><label>Kontak Kop Surat (Baris 2)</label><input type="text" id="cfgAlamat2" value="Telepon (0332) 3525211, Laman pkm-jambesari.bondowosokab.go.id, Pos-el puskesmasjambesari@gmail.com" data-focus-target="kop-naskah" oninput="onIdentityChange('kop-naskah')"></div>
+                            <div class="form-row">
+                                <div class="form-group"><label>Kota Penetapan</label><input type="text" id="cfgKota" value="Bondowoso" data-focus-target="ttd-akhir" oninput="onIdentityChange('ttd-akhir')"></div>
+                                <div class="form-group"><label>Kepala Puskesmas</label><input type="text" id="cfgKaPuskesmas" value="drg. Noeri Rustianti" data-focus-target="ttd-akhir" oninput="onIdentityChange('ttd-akhir')"></div>
+                            </div>
+                            <div class="form-group" style="margin-bottom:0;"><label>NIP Kepala Puskesmas</label><input type="text" id="cfgNipKa" value="19761018 200604 2 015" data-focus-target="ttd-akhir" oninput="onIdentityChange('ttd-akhir')"></div>
+                        </div>
+                    </details>
+
+                    <details class="compact-details" style="margin-top:6px;">
+                        <summary><i class="fa-solid fa-database"></i> Manajemen Draf CSV, Impor KAP/KAK &amp; Reset</summary>
+                        <div class="details-inner">
+                            <div class="form-row" style="margin-bottom:6px;">
+                                <button type="button" class="btn btn-primary btn-sm" onclick="saveToCSV()"><i class="fa-solid fa-floppy-disk"></i> Simpan CSV</button>
+                                <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('inpUploadCSV').click()"><i class="fa-solid fa-upload"></i> Upload CSV</button>
+                            </div>
+                            <button type="button" class="btn btn-outline btn-sm" style="width:100%;" onclick="document.getElementById('inpImportKAKCSV').click()">
+                                <i class="fa-solid fa-file-import" style="color:#0f766e;"></i> Impor Judul &amp; Indikator dari CSV KAP / KAK
+                            </button>
+                            <input type="file" id="inpImportKAKCSV" accept=".csv,text/csv" style="display:none;" onchange="importFromKAKCSV(event)">
+                            <div class="autosave-bar">
+                                <span id="autosaveStatusText"><i class="fa-solid fa-circle-check"></i> Draf tersimpan otomatis</span>
+                                <button type="button" class="btn btn-xs btn-ghost" style="width:auto;" onclick="resetLocalDraft()"><i class="fa-solid fa-rotate-left"></i> Reset</button>
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- LANGKAH 3: TABEL UTAMA LAPORAN (LIVE SMART TOOL TERPADU)     -->
+            <!-- ============================================================ -->
+            <div class="card card-smart-tool" id="panelMainTable" data-focus-group="smarttool">
+                <div class="card-header card-header-indigo">
+                    <div class="header-title-left">
+                        <span class="step-num step-white">3</span>
+                        <span>Tabel Utama Laporan (Live Smart Tool)</span>
+                    </div>
+                    <span class="catalog-pill" id="activeSmartToolBadge">Live Sync</span>
+                </div>
+                <div class="card-body">
+                    <div class="form-group" style="margin-bottom:6px;">
+                        <label>Bentuk Tabel / Instrumen Teknis (29 Smart Tools Bab I–V)</label>
+                        <select id="smartToolSelector" data-focus-target="modul-utama" onchange="selectSmartTool(this.value)"></select>
+                    </div>
+
+                    <div class="tool-related-bar" id="smartToolRelatedBar"></div>
+                    <div class="smart-tool-info" id="smartToolInfoBox"></div>
+
+                    <div class="form-row" style="margin-bottom:7px;">
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label>Orientasi Halaman Tabel Utama</label>
+                            <select id="lapMainTableOrient" data-focus-target="modul-utama" onchange="updateActiveField('mainTableOrient', this.value, 'modul-utama')">
+                                <option value="landscape">Landscape (Disarankan)</option>
+                                <option value="portrait">Portrait</option>
+                            </select>
+                        </div>
+                        <div class="form-group" style="margin-bottom:0;">
+                            <label>Judul Tabel Utama</label>
+                            <input type="text" id="lapMainTableTitle" data-focus-target="modul-utama" oninput="updateActiveField('mainTableTitle', this.value, 'modul-utama')">
+                        </div>
+                    </div>
+
+                    <div class="smart-tool-workspace" id="smartToolWorkspace" data-focus-target="modul-utama"></div>
+                    <div class="smart-tool-summary" id="smartToolSummaryBox"></div>
+
+                    <div class="form-group" style="margin-top:8px; margin-bottom:6px;">
+                        <div class="section-head-inline" style="margin-bottom:3px;">
+                            <label style="margin-bottom:0;">Ringkasan Analisis Hasil (Tampil di Bawah Tabel Utama)</label>
+                            <button type="button" class="btn btn-xs btn-outline" style="width:auto;" onclick="syncAutoSummaryToNarasi()">
+                                <i class="fa-solid fa-arrows-rotate"></i> Isi Otomatis
+                            </button>
+                        </div>
+                        <textarea id="lapNarasiAnalisis" rows="3" data-focus-target="ringkasan-analisis" placeholder="Kesimpulan singkat capaian/hasil pengukuran pada tabel di atas..." oninput="updateActiveField('narasiAnalisis', this.value, 'ringkasan-analisis')"></textarea>
+                    </div>
+
+                    <div class="form-group" style="margin-bottom:0;">
+                        <label>Catatan Pelaksanaan, Perubahan Jadwal/Metode &amp; Dukungan LP/LS (Opsional)</label>
+                        <textarea id="lapCatatanPelaksanaan" rows="2" data-focus-target="ringkasan-analisis" placeholder="Catat bila ada pergeseran jadwal/tempat/metode atau dukungan Lintas Program &amp; Lintas Sektor..." oninput="updateActiveField('catatanPelaksanaan', this.value, 'ringkasan-analisis')"></textarea>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ============================================================ -->
+            <!-- LANGKAH 4: OPSI LANJUTAN (RTL/TL -> MONITORING TL -> FOTO)   -->
+            <!-- ============================================================ -->
+            <div class="card" id="panelFollowUp">
+                <div class="card-header">
+                    <div class="header-title-left">
+                        <span class="step-num step-green">4</span>
+                        <span>Opsi Lanjutan: RTL/TL, Monitoring TL &amp; Foto</span>
+                    </div>
+                </div>
+                <div class="card-body">
+
+                    <div class="followup-block">
+                        <label class="followup-toggle">
+                            <input type="checkbox" id="lapUseRtl" checked onchange="toggleFollowUpOption('useRtl', this.checked, 'modul-rtl')">
+                            <span>
+                                <strong>A. Lanjutkan ke Analisis Masalah, RTL &amp; Tindak Lanjut (TL)</strong>
+                                <small>Menguraikan masalah/gap dari Tabel Utama, akar masalah, rencana &amp; realisasi perbaikan</small>
+                            </span>
+                        </label>
+
+                        <div id="lapRtlWrap" class="followup-body">
+                            <div class="form-row" style="margin-bottom:6px;">
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label>Orientasi Halaman RTL/TL</label>
+                                    <select id="lapRtlOrient" data-focus-target="modul-rtl" onchange="updateActiveField('rtlOrient', this.value, 'modul-rtl')">
+                                        <option value="landscape">Landscape (Disarankan)</option>
+                                        <option value="portrait">Portrait</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label>Judul Bagian RTL &amp; TL</label>
+                                    <input type="text" id="lapRtlJudul" data-focus-target="modul-rtl" oninput="updateActiveField('rtlJudul', this.value, 'modul-rtl')">
+                                </div>
+                            </div>
+
+                            <div class="form-row" style="margin-bottom:7px;">
+                                <button type="button" class="btn btn-xs btn-teal" onclick="autoPullGapsToRtl()" title="Deteksi otomatis baris belum target/risiko tinggi dari Tabel Utama">
+                                    <i class="fa-solid fa-bolt"></i> Tarik Gap dari Tabel Utama
+                                </button>
+                                <button type="button" class="btn btn-xs btn-primary" onclick="addRtlRow()">
+                                    <i class="fa-solid fa-plus"></i> Tambah Baris RTL/TL
+                                </button>
+                            </div>
+
+                            <div id="lapRtlRowsContainer"></div>
+                        </div>
+                    </div>
+
+                    <div class="followup-block">
+                        <label class="followup-toggle">
+                            <input type="checkbox" id="lapUseMonev" checked onchange="toggleFollowUpOption('useMonev', this.checked, 'modul-monev')">
+                            <span>
+                                <strong>B. Lanjutkan ke Hasil Monitoring &amp; Evaluasi terhadap TL</strong>
+                                <small>Membuktikan apakah Tindak Lanjut berhasil memperbaiki masalah (siklus tertutup PDCA)</small>
+                            </span>
+                        </label>
+
+                        <div id="lapMonevWrap" class="followup-body">
+                            <div class="form-row" style="margin-bottom:6px;">
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label>Orientasi Halaman Monitoring TL</label>
+                                    <select id="lapMonevOrient" data-focus-target="modul-monev" onchange="updateActiveField('monevOrient', this.value, 'modul-monev')">
+                                        <option value="landscape">Landscape (Disarankan)</option>
+                                        <option value="portrait">Portrait</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label>Judul Bagian Monitoring TL</label>
+                                    <input type="text" id="lapMonevJudul" data-focus-target="modul-monev" oninput="updateActiveField('monevJudul', this.value, 'modul-monev')">
+                                </div>
+                            </div>
+
+                            <div class="form-row" style="margin-bottom:7px;">
+                                <button type="button" class="btn btn-xs btn-teal" onclick="autoSyncMonevFromRtl()" title="Salin daftar TL dari Bagian A ke tabel Monitoring TL">
+                                    <i class="fa-solid fa-copy"></i> Salin Daftar TL dari Atas
+                                </button>
+                                <button type="button" class="btn btn-xs btn-primary" onclick="addMonevRow()">
+                                    <i class="fa-solid fa-plus"></i> Tambah Baris Monitoring
+                                </button>
+                            </div>
+
+                            <div id="lapMonevRowsContainer"></div>
+                        </div>
+                    </div>
+
+                    <div class="followup-block" style="margin-bottom:0;">
+                        <label class="followup-toggle">
+                            <input type="checkbox" id="lapUseFoto" checked onchange="toggleFollowUpOption('useFoto', this.checked, 'modul-foto')">
+                            <span>
+                                <strong>C. Lampirkan Dokumentasi Foto Kegiatan (Opsional)</strong>
+                                <small>Foto otomatis diperkecil di browser agar ringan disimpan di CSV &amp; tajam dicetak</small>
+                            </span>
+                        </label>
+
+                        <div id="lapFotoWrap" class="followup-body">
+                            <div class="form-row" style="margin-bottom:6px;">
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label>Orientasi Halaman Foto</label>
+                                    <select id="lapFotoOrient" data-focus-target="modul-foto" onchange="updateActiveField('fotoOrient', this.value, 'modul-foto')">
+                                        <option value="portrait">Portrait</option>
+                                        <option value="landscape">Landscape</option>
+                                    </select>
+                                </div>
+                                <div class="form-group" style="margin-bottom:0;">
+                                    <label>Tata Letak Grid Foto</label>
+                                    <select id="lapFotoCols" data-focus-target="modul-foto" onchange="updateActiveField('fotoCols', this.value, 'modul-foto')">
+                                        <option value="2">2 Kolom per Baris</option>
+                                        <option value="1">1 Kolom Besar</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="form-group" style="margin-bottom:6px;">
+                                <label>Judul Lampiran Foto</label>
+                                <input type="text" id="lapFotoJudul" data-focus-target="modul-foto" oninput="updateActiveField('fotoJudul', this.value, 'modul-foto')">
+                            </div>
+                            <button type="button" class="btn btn-outline btn-sm" style="width:100%; margin-bottom:6px;" onclick="document.getElementById('inpUploadFotos').click()">
+                                <i class="fa-solid fa-images" style="color:#2563eb;"></i> Pilih / Tambah Foto Kegiatan (JPG/PNG/WebP)
+                            </button>
+                            <input type="file" id="inpUploadFotos" accept="image/*" multiple style="display:none;" onchange="handleActivityFotosUpload(event)">
+                            <div id="lapFotoItemsContainer"></div>
+                        </div>
+                    </div>
+
+                    <button type="button" class="btn btn-success" onclick="printDocument()">
+                        <i class="fa-solid fa-print"></i> Cetak / Ekspor PDF
+                    </button>
+                </div>
+            </div>
+
+        </aside>
+
+        <!-- PEMBATAS GESER VERTIKAL (RESIZABLE SPLITTER) -->
+        <div class="workspace-splitter no-print" id="sidebarSplitter" role="separator" aria-orientation="vertical" title="Geser untuk mengatur lebar panel editor (klik ganda untuk reset)">
+            <div class="splitter-grip"></div>
+        </div>
+
+        <!-- AREA PREVIEW MULTI-HALAMAN -->
+        <section class="preview-area" id="previewViewport">
+            <div class="preview-canvas" id="previewAreaContainer"></div>
+        </section>
+    </main>
+
+    <!-- ====================================================================== -->
+    <!-- MODAL AI ASSISTANT v3.0 (TERINTEGRASI 13 CSV JDIH + MATRIKS 72 LAPORAN)-->
+    <!-- ====================================================================== -->
+    <div class="ai-modal-backdrop no-print" id="aiAssistantModal" role="dialog" aria-modal="true" aria-labelledby="aiModalTitle" style="display:none;">
+        <div class="ai-modal-dialog">
+            <div class="ai-modal-header">
+                <div class="ai-modal-title-wrap">
+                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    <div>
+                        <h3 id="aiModalTitle">AI Assistant v3.0 — Analisis Tabel, RTL/TL &amp; Monitoring TL</h3>
+                        <span class="ai-modal-sub" id="aiActiveModeSubtitle">Gemini 3.5 Flash Lite &rarr; Groq GPT-OSS &rarr; Cloudflare AI &bull; Terintegrasi 13 CSV JDIH &times; CKG</span>
+                    </div>
+                </div>
+                <button type="button" class="ai-modal-close" onclick="closeAiModal()" aria-label="Tutup">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="ai-modal-body">
+                <div class="ai-catalog-context-box" id="aiCatalogContextBox"></div>
+
+                <!-- Slot Pemilih 72 Laporan Monev & RTL Wajib dari Matriks Slot #13 JDIH -->
+                <div id="lapMatriksAiSlot" style="margin-bottom:10px;"></div>
+
+                <div class="ai-mode-tabs" role="tablist">
+                    <button type="button" class="ai-mode-tab active" id="tabAiGenerate" onclick="setAiActionMode('generate')">
+                        <i class="fa-solid fa-file-circle-plus"></i>
+                        <span>
+                            <strong>Buat / Isi Laporan Baru</strong>
+                            <small>Susun narasi analisis, RTL/TL &amp; Monitoring TL dari data/file acuan</small>
+                        </span>
+                    </button>
+                    <button type="button" class="ai-mode-tab" id="tabAiRevise" onclick="setAiActionMode('revise')">
+                        <i class="fa-solid fa-pen-to-square"></i>
+                        <span>
+                            <strong>Analisis &amp; Lengkapi Laporan Aktif</strong>
+                            <small>Baca angka Tabel Utama Anda &rarr; turunkan RTL/TL &amp; Monitoring TL yang nyambung</small>
+                        </span>
+                    </button>
+                </div>
+
+                <div class="form-group">
+                    <label>Mesin AI (Fallback Otomatis di Cloudflare Worker)</label>
+                    <select id="aiProviderPref">
+                        <option value="auto">Otomatis (Gemini 3.5 Flash Lite &rarr; Groq GPT-OSS &rarr; Cloudflare AI)</option>
+                        <option value="gemini">Prioritaskan Gemini 3.5 Flash Lite (Terbaik untuk PDF/Gambar)</option>
+                        <option value="groq">Prioritaskan Groq (GPT-OSS-120B/20B — Sangat Cepat untuk Teks/Excel)</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <div class="section-head-inline" style="margin-bottom:4px;">
+                        <label id="lblAiPrompt" style="margin-bottom:0;">Instruksi / Data Lapangan untuk AI</label>
+                        <span class="ai-security-pill"><i class="fa-solid fa-shield-halved"></i> Terhubung Aman</span>
+                    </div>
+                    <textarea id="aiPromptInput" rows="4" placeholder="Ceritakan singkat data/temuan lapangan Anda, atau klik pilihan cepat di bawah agar AI langsung membaca Tabel Utama dan menyusun RTL, TL serta Monitoring TL..."></textarea>
+
+                    <div class="ai-quick-header">
+                        <small id="aiQuickCountLabel">Pilihan Cepat Narasi AI:</small>
+                    </div>
+                    <div class="ai-quick-prompts" id="aiQuickPrompts"></div>
+                </div>
+
+                <div class="form-group">
+                    <div class="section-head-inline" style="margin-bottom:5px;">
+                        <label style="margin-bottom:0;"><i class="fa-solid fa-paperclip"></i> Unggah File Acuan (Opsional — Maks. 4 MB)</label>
+                        <button type="button" class="btn btn-xs btn-ghost" id="btnResetAiFiles" style="width:auto; display:none;" onclick="resetAiReferenceFiles()">
+                            <i class="fa-solid fa-rotate-left"></i> Reset File
+                        </button>
+                    </div>
+                    <div class="ai-upload-dropzone" id="aiDropzone" onclick="document.getElementById('aiRefFilesInput').click()">
+                        <i class="fa-solid fa-cloud-arrow-up"></i>
+                        <div>
+                            <strong>Klik untuk memilih berkas acuan</strong> atau seret ke sini
+                            <small>Mendukung Excel (.xlsx/.xls), CSV, Word (.docx), PDF, TXT, serta Foto catatan/tabel (JPG/PNG).</small>
+                        </div>
+                    </div>
+                    <input type="file" id="aiRefFilesInput" multiple accept=".pdf,.docx,.xlsx,.xls,.csv,.txt,.md,.json,.jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleAiFilesSelected(event)">
+                    <div class="ai-file-list" id="aiFileListContainer"></div>
+                </div>
+
+                <div class="checkbox-stack" style="margin-bottom:0.7rem;">
+                    <label class="check-option">
+                        <input type="checkbox" id="aiKeepIdentity" checked>
+                        <span>Pertahankan Identitas Instansi, Periode, Tanggal Laporan, PJ &amp; Foto saat ini</span>
+                    </label>
+                    <label class="check-option">
+                        <input type="checkbox" id="aiAutoEnableFollowUp" checked>
+                        <span>Otomatis aktifkan bagian RTL/TL dan Monitoring TL bila AI mengisi rekomendasinya</span>
+                    </label>
+                </div>
+
+                <div class="ai-status-box" id="aiStatusBox" style="display:none;"></div>
+            </div>
+
+            <div class="ai-modal-footer">
+                <button type="button" class="btn btn-ghost btn-sm" id="btnUndoAi" style="width:auto; display:none;" onclick="undoLastAiChange()">
+                    <i class="fa-solid fa-clock-rotate-left"></i> Batalkan Hasil AI
+                </button>
+                <div class="ai-modal-footer-right">
+                    <button type="button" class="btn btn-outline btn-sm" style="width:auto;" onclick="closeAiModal()">Tutup</button>
+                    <button type="button" class="btn btn-ai" id="btnRunAiAssistant" style="width:auto;" onclick="runAiAssistant()">
+                        <i class="fa-solid fa-sparkles"></i> Proses dengan AI
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 5 FILE JS INTI ASLI v3.0 (TIDAK DIUBAH — 100% KOMPATIBEL CSV LAMA & IMPOR KAP/KAK) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+    <script src="js-core-presets.js?v=3.0"></script>
+    <script src="js-smart-tools.js?v=3.0"></script>
+    <script src="js-builders.js?v=3.0"></script>
+    <script src="js-preview-pagination.js?v=3.0"></script>
+    <script src="js-csv-ai.js?v=3.0"></script>
+
+    <!-- INTEGRASI EKOSISTEM JDIH v4.6.5 (13 CSV TERPUSAT JDIH TANPA FOLDER ASSETS LOKAL) -->
+    <script src="/jdih/js/config.js?v=4.6.5"></script>
+    <script src="/jdih/js/generator-bridge.js?v=4.6.5"></script>
+    <script src="/jdih/js/generator-auto-adapter.js?v=4.6.5" data-pkm-app="laporan" data-pkm-name="Generator Laporan Kegiatan (29 Smart Tools)" data-pkm-autofill="false"></script>
+    <script src="./laporan-ecosystem-hook.js?v=4.6.5"></script>
+</body>
+</html>
