@@ -1549,4 +1549,3 @@ function uploadFromCSV(event) {
     reader.readAsText(file, 'UTF-8');
     event.target.value = '';
 }
-```[cite: 7]
