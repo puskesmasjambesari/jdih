@@ -1,5 +1,5 @@
 // ==========================================================================
-// Dokumen Akreditasi Puskesmas Builder Pro v2.8 — File 3/4: preview-engine.js
+// Dokumen Akreditasi Puskesmas Builder Pro v2.9 — File 3/4: preview-engine.js
 // Berisi:
 // 1. Parser teks terformat & tabel dinamis menjadi blok alir paginasi
 // 2. Mesin paginasi otomatis multi-orientasi (Portrait / Landscape per bagian)
@@ -8,8 +8,9 @@
 //    - Opsi tampil/sembunyi "Memperhatikan" (default nonaktif)
 //    - Catchword HANYA berlaku di batang tubuh SK (tidak berlaku pada Lampiran)
 //    - Penetapan "Ditetapkan di ... pada tanggal ..." identik di batang tubuh & tiap Lampiran
-// 4. Renderer Pedoman & Panduan (Cover, Pengesahan, Kata Pengantar, Daftar Isi Multi-Hal, Footer)
-// 5. Simpan & Upload CSV v2.8 (kompatibel mundur penuh v2.1 s.d. v2.8)
+// 4. Renderer Pedoman & Panduan (Cover, Pengesahan, Kata Pengantar, Daftar Isi Multi-Hal,
+//    Opsi Kop Surat Resmi di Halaman 1 di atas BAB I, Footer)
+// 5. Simpan & Upload CSV v2.9 (kompatibel mundur penuh v2.1 s.d. v2.9)
 // ==========================================================================
 
 // ==========================================================================
@@ -648,7 +649,7 @@ function renderSKPreview(container, idData) {
 }
 
 // ==========================================================================
-// RENDER 2 & 3: PEDOMAN & PANDUAN AKREDITASI (DAFTAR ISI MULTI-HALAMAN)
+// RENDER 2 & 3: PEDOMAN & PANDUAN AKREDITASI (DAFTAR ISI MULTI-HALAMAN + KOP)
 // ==========================================================================
 
 function buildCoverPage(book, idData) {
@@ -822,9 +823,40 @@ function insertPaginatedTOCPages(container, insertBeforeNode, tocEntries, startR
     return createdCount;
 }
 
-function buildBookBodyBlocks(book) {
+function buildBookKopHtml(idData) {
+    var addrHtml = '';
+    if (idData.alamat1) addrHtml += '<div class="sk-kop-addr">' + escapeHtml(idData.alamat1) + '</div>';
+    if (idData.alamat2) addrHtml += '<div class="sk-kop-addr">' + escapeHtml(idData.alamat2) + '</div>';
+    if (idData.alamat3) addrHtml += '<div class="sk-kop-addr">' + escapeHtml(idData.alamat3) + '</div>';
+
+    return '<div>' +
+        '<div class="sk-kop-wrap">' +
+            logoImgHtml('sk-kop-logo', idData.logoSrc) +
+            '<div class="sk-kop-text">' +
+                '<div class="sk-kop-pemda">' + escapeHtml(idData.pemda) + '</div>' +
+                '<div class="sk-kop-dinas">' + escapeHtml(idData.dinas) + '</div>' +
+                '<div class="sk-kop-pusk">' + escapeHtml(idData.puskesmas) + '</div>' +
+                addrHtml +
+            '</div>' +
+        '</div>' +
+        '<div class="sk-kop-double-line"></div>' +
+    '</div>';
+}
+
+function buildBookBodyBlocks(book, idData) {
     var blocks = [];
     var chapters = book.chapters || [];
+    idData = idData || getIdentityData();
+
+    if (book.showKop) {
+        var firstOrient = (chapters.length > 0) ? normalizeOrientation(chapters[0].orientation, false) : 'portrait';
+        blocks.push({
+            orientation: firstOrient,
+            previewKey: 'book-kop',
+            html: buildBookKopHtml(idData),
+            keepWithNext: true
+        });
+    }
 
     for (var i = 0; i < chapters.length; i++) {
         var ch = chapters[i];
@@ -931,7 +963,7 @@ function renderBookPreview(container, book, idData) {
 
     var judulUpper = escapeHtml((book.judul || '').trim().toUpperCase());
     var nomorSafe = escapeHtml(nomor);
-    var bodyBlocks = buildBookBodyBlocks(book);
+    var bodyBlocks = buildBookBodyBlocks(book, idData);
     var bodyResult = paginateFlowBlocks(container, bodyBlocks, function (idx, orient) {
         if (book.showFooter) {
             return createDocPageShell({
@@ -1027,7 +1059,7 @@ function updatePreview() {
 }
 
 // ==========================================================================
-// SIMPAN & UPLOAD CSV TERSTRUKTUR v2.8 (KOMPATIBEL PENUH v2.1 s.d. v2.8)
+// SIMPAN & UPLOAD CSV TERSTRUKTUR v2.9 (KOMPATIBEL PENUH v2.1 s.d. v2.9)
 // ==========================================================================
 
 function csvEscape(val) {
@@ -1073,7 +1105,7 @@ function saveToCSV() {
 
     var a3El = document.getElementById('cfgAlamat3');
     var metaPairs = [
-        ['app', 'DokumenAkreditasiBuilderPro_v2.8'],
+        ['app', 'DokumenAkreditasiBuilderPro_v2.9'],
         ['docMode', currentDocMode],
         ['paperSize', currentPaperSize],
         ['paperMode', currentPaperSize + '-portrait'],
@@ -1148,6 +1180,7 @@ function saveToCSV() {
             ['penyusun', bk.penyusun],
             ['tahunCover', bk.tahunCover],
             ['tanggal', bk.tanggal],
+            ['showKop', bk.showKop ? '1' : '0'],
             ['showPengesahan', bk.showPengesahan ? '1' : '0'],
             ['showKataPengantar', bk.showKataPengantar ? '1' : '0'],
             ['showDaftarIsi', bk.showDaftarIsi ? '1' : '0'],
@@ -1465,6 +1498,7 @@ function uploadFromCSV(event) {
                 bk.penyusun = bkMeta.penyusun || '';
                 bk.tahunCover = bkMeta.tahunCover || getDefaultYear();
                 bk.tanggal = bkMeta.tanggal || getTodayISO();
+                bk.showKop = (bkMeta.showKop !== undefined) ? (bkMeta.showKop === '1') : false;
                 bk.showPengesahan = (bkMeta.showPengesahan !== '0');
                 bk.showKataPengantar = (bkMeta.showKataPengantar === '1');
                 bk.showDaftarIsi = (bkMeta.showDaftarIsi !== '0');
@@ -1515,3 +1549,4 @@ function uploadFromCSV(event) {
     reader.readAsText(file, 'UTF-8');
     event.target.value = '';
 }
+```[cite: 7]
