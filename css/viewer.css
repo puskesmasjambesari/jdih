@@ -326,3 +326,47 @@
     print-color-adjust: exact;
   }
 }
+
+/* ============================================================================
+ * FIX CETAK PDF BER-WATERMARK & QR: 1 HALAMAN PDF = TEPAT 1 LEMBAR CETAK
+ * Mencegah halaman F4 / Legal terpotong ke halaman ke-2 saat dicetak di A4
+ * ============================================================================ */
+@media print {
+  #printAreaRoot {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    width: 100% !important;
+  }
+
+  #printAreaRoot .print-pdf-page {
+    display: block !important;
+    width: 100% !important;
+    height: 98.5vh !important;
+    max-height: 98.5vh !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    text-align: center !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  #printAreaRoot .print-pdf-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
+  #printAreaRoot .print-pdf-page img {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    max-width: 100% !important;
+    max-height: 98.5vh !important;
+    object-fit: contain !important;
+    margin: 0 auto !important;
+  }
+}
